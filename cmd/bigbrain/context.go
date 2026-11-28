@@ -184,13 +184,19 @@ func contextCommand(o *options, args []string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if in.Text != "" {
+		// A cold hybrid query can outlast the timeout for setup and ID lookups.
+		ctx = daemon.WithQueryProgress(context.Background(), o.progress)
+	}
 	matches, fallback, err := recallMatches(ctx, b, dir, in, true)
 	if err != nil {
 		return nil, err
 	}
 	packet := projectContext(matches, fallback, nil)
 	if !*preview {
-		err = updateState(ctx, b.sessionFile(dir, "recall"), func(s *recallState) error {
+		stateCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		err = updateState(stateCtx, b.sessionFile(dir, "recall"), func(s *recallState) error {
 			s.Last = &packet.Receipt
 			s.Selection = packet.Receipt.Memories
 			s.Source = ""
