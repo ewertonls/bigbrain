@@ -180,16 +180,16 @@ timings and process RSS. The store tests count actual document encodes on
 restart, scope changes and interrupted rebuilds. The CLI check uses a real
 terminal for stderr and parses stdout independently.
 
-The release workflow fetches and verifies the pinned bundle during setup.
-The Linux amd64 job runs inference in an empty network namespace and checks
-that IPv4 and IPv6 have no external route while Unix IPC works. The macOS
-ARM64 job runs the relocated package outside the checkout and verifies the
-loaded LadybugDB dylib. It tests a per-process sandbox for IPv4/IPv6 denial
-and named Unix IPC before running the CLI. The job fails if the host cannot
-enforce that profile.
-Both jobs exercise the configured Codex plugin launcher, generate official
-reference vectors and save per-query results, timings and RSS as JSON artifacts.
-[Release validation workflow](../.github/workflows/blink-release.yml)
+Use the manual validation commands below. The completed release validation
+fetched and verified the pinned bundle during setup. The Linux amd64 job
+ran inference in an empty network namespace and checked that IPv4 and IPv6
+had no external route while Unix IPC worked. The macOS ARM64 job ran the
+relocated package outside the checkout and verified the loaded LadybugDB
+dylib, IPv4/IPv6 denial and named Unix IPC.
+Both jobs exercised the configured Codex plugin launcher, generated official
+reference vectors and saved per-query results, timings and RSS as JSON artifacts.
+The offline checks and release test harness remain available for manual runs.
+[Offline checks](../tests/memory/check-offline.py) · [Release test harness](../tests/memory/validate-release.sh)
 
 ```sh
 ./scripts/download-blink.sh build/models/blink
