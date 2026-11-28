@@ -263,10 +263,11 @@ the new encoder and rebuilds affected scopes on demand. Restart the daemon
 after changing the path in its environment. To force a complete rebuild,
 stop the daemon and move `memory.lbug.vectors` aside.
 
-While a query has pending work, a terminal on stderr shows the phase
-(`invalidation` or `recalculation`), scope and completed/total memories.
-Each count advances after a durable cache change. Interrupting the rebuild
-preserves completed entries. Cache hits are quiet, and `--json` writes its
+While `query`, `graph` or `context --text` has pending work, a terminal on
+stderr shows the phase (`invalidation` or `recalculation`), scope and
+completed/total memories.
+The count advances when a batch commits. Interrupting the rebuild preserves
+the committed batches. Cache hits are quiet, and `--json` writes its
 regular response to stdout.
 
 A missing or malformed bundle, unavailable cache, or text without a usable

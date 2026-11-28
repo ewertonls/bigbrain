@@ -33,6 +33,7 @@ CASES = [
     ("added_words", "東京東京都!目录：東京都ward MiXeDaMiXeD mixed", None),
     ("normalization", "A\u0001B\u200dC\ue000 Ｋ İ Σ 中한\ufffd? $ + ✨", None),
     ("category_boundaries", "a\U0001cf00b c\u0378d e\U00011fffz f\u1734g q\u111c9v", None),
+    ("chinese_range_boundary", "a\U0002b892b c\U0002b91fd e\U0002b920f", None),
     ("long_word", "ação" * 54 + "x", None),
     ("long_sequence", "queue " * 550 + "recovery " * 90, None),
     ("unknown_before_limit", "\U0010ffff ! ! ! ! queue recovery", 5),
@@ -48,7 +49,7 @@ def synthetic_bundle(path):
     pieces = list("abcdefghijklmnopqrstuvwxyz0123456789.,:/_()-?[]!$+")
     vocab = list(dict.fromkeys(specials + words + pieces + ["##" + c for c in pieces]))
     tokenizer = Tokenizer(models.WordPiece({w: i for i, w in enumerate(vocab)}, unk_token="[UNK]"))
-    tokenizer.normalizer = normalizers.BertNormalizer(clean_text=True, handle_chinese_chars=False, strip_accents=True, lowercase=True)
+    tokenizer.normalizer = normalizers.BertNormalizer(clean_text=True, handle_chinese_chars=True, strip_accents=True, lowercase=True)
     tokenizer.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.BertPreTokenizer(), pre_tokenizers.FixedLength(32)])
     tokenizer.add_special_tokens(specials)
     tokenizer.add_tokens([AddedToken(text, normalized=False) for text in ("東京", "東京都", "MiXeD")])

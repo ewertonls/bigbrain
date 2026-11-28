@@ -9,11 +9,14 @@ import (
 	"hash/crc32"
 	"math"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
 	bolt "go.etcd.io/bbolt"
 )
+
+const vectorBatchSize = 64
 
 // One bucket per scope, one current entry per memory ID. Only LadybugDB's
 // active records can become candidates, even after a crash between stores.
@@ -91,7 +94,7 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 	}
 	scope := []byte(idx.scope)
 	var stale, pending []string
-	idx.embeddedDocs = 0
+	embeddedDocs := 0
 	err := s.cache.View(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(scope)
 		for id, doc := range idx.docs {
@@ -110,7 +113,7 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 					stale = append(stale, id)
 				}
 			} else if len(doc.vector) != 0 {
-				idx.embeddedDocs++
+				embeddedDocs++
 			}
 		}
 		if bucket == nil {
@@ -126,10 +129,22 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 	if err != nil {
 		return err
 	}
+	recalculate := func(bucket *bolt.Bucket, key []byte) error {
+		doc := idx.docs[string(key)]
+		doc.vector = model.encode(doc.Text)
+		if len(doc.vector) != 0 {
+			embeddedDocs++
+		}
+		return bucket.Put(key, packVector(vectorKey(model, doc), doc.vector))
+	}
 	for _, phase := range []struct {
-		name string
-		ids  []string
-	}{{"invalidation", stale}, {"recalculation", pending}} {
+		name  string
+		ids   []string
+		write func(*bolt.Bucket, []byte) error
+	}{
+		{"invalidation", stale, (*bolt.Bucket).Delete},
+		{"recalculation", pending, recalculate},
+	} {
 		if len(phase.ids) == 0 {
 			continue
 		}
@@ -137,34 +152,32 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 		if report != nil {
 			report(update)
 		}
-		for _, id := range phase.ids {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+		for batch := range slices.Chunk(phase.ids, vectorBatchSize) {
 			err := s.cache.Update(func(tx *bolt.Tx) error {
 				bucket, err := tx.CreateBucketIfNotExists(scope)
 				if err != nil {
 					return err
 				}
-				if phase.name == "invalidation" {
-					return bucket.Delete([]byte(id))
+				for _, id := range batch {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					if err := phase.write(bucket, []byte(id)); err != nil {
+						return err
+					}
 				}
-				doc := idx.docs[id]
-				doc.vector = model.encode(doc.Text)
-				if len(doc.vector) != 0 {
-					idx.embeddedDocs++
-				}
-				return bucket.Put([]byte(id), packVector(vectorKey(model, doc), doc.vector))
+				return ctx.Err()
 			})
 			if err != nil {
 				return err
 			}
-			update.Completed++
+			update.Completed += len(batch)
 			if report != nil {
 				report(update)
 			}
 		}
 	}
+	idx.embeddedDocs = embeddedDocs
 	idx.indexedBy = model
 	return nil
 }

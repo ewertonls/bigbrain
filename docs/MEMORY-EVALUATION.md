@@ -120,7 +120,7 @@ irrelevant results on that fixture.
 | Original | 6/7 | 3/15 | 5/7 | 10/21 |
 | Held-out | 8/8 | 9/17 | 4/8 | 6/10 |
 
-The Go encoder matched token IDs and all 256 coordinates across 14 cases
+The Go encoder matched token IDs and all 256 coordinates across 15 cases
 on the verified release against the pinned Model2Vec reference, with an
 absolute coordinate tolerance of `1e-6`.
 
@@ -185,8 +185,8 @@ The Linux amd64 job runs inference in an empty network namespace and checks
 that IPv4 and IPv6 have no external route while Unix IPC works. The macOS
 ARM64 job runs the relocated package outside the checkout and verifies the
 loaded LadybugDB dylib. It tests a per-process sandbox for IPv4/IPv6 denial
-and named Unix IPC before running the CLI. If the host cannot enforce that
-profile, the log identifies the run as native macOS with networking available.
+and named Unix IPC before running the CLI. The job fails if the host cannot
+enforce that profile.
 Both jobs exercise the configured Codex plugin launcher, generate official
 reference vectors and save per-query results, timings and RSS as JSON artifacts.
 [Release validation workflow](../.github/workflows/blink-release.yml)

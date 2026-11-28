@@ -87,6 +87,16 @@ def main(binary, bundle):
                 assert phase + b" project:blink-smoke [" in bar
             assert bar.count(b"2/2") == 2, bar
 
+            run("record", "--current-project", "--key", "third", "--text", "queue audit", "--source", "Audit log")
+            context = ["--json", "context", "--text", "queue", "--session", "blink-smoke",
+                       "--state-dir", str(root / "context-state")]
+            raw, bar = run(*context, terminal=True)
+            packet = json.loads(raw)["result"]
+            assert any(m["id"] == first["id"] for m in packet["receipt"]["memories"])
+            assert b"recalculation project:blink-smoke [" in bar and b"1/1" in bar, bar
+            raw, bar = run(*context, "--preview", terminal=True)
+            assert json.loads(raw)["result"]["text"] == packet["text"] and not bar, bar
+
             rules.write_text("{}")
             raw, diagnostic = run("--json", *query)
             assert json.loads(raw)["result"]["fallback"] == "model_unavailable"

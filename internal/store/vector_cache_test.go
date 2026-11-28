@@ -131,8 +131,9 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
 	path := filepath.Join(dir, "memory.lbug")
 	s := openTestStore(t, path)
-	const n = 5
-	q := protocol.QueryRequest{Scope: "global", Text: "lookup", Mode: "hybrid"}
+	const remaining = 3
+	const n = vectorBatchSize + remaining
+	q := protocol.QueryRequest{Scope: "global", Text: "lookup", Mode: "hybrid", Limit: protocol.MaxQueryLimit}
 	for i := range n {
 		recordForTest(t, s, protocol.RecordRequest{Scope: "global", Key: fmt.Sprint(i), Text: "car", Source: "test"})
 	}
@@ -149,24 +150,30 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 	calls := countDocumentEncodes(t, s)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	// Interrupt the second batch after it has encoded some uncommitted rows.
+	encode := s.model.encode
+	s.model.encode = func(text string) []float32 {
+		vector := encode(text)
+		if *calls == vectorBatchSize+2 {
+			cancel()
+		}
+		return vector
+	}
 	var got []protocol.IndexProgress
 	_, err = s.QueryWithProgress(ctx, q, func(p protocol.IndexProgress) {
 		got = append(got, p)
-		if p.Phase == "recalculation" && p.Completed == 2 {
-			cancel()
-		}
 	})
-	if !errors.Is(err, context.Canceled) || *calls != 2 {
+	if !errors.Is(err, context.Canceled) || *calls != vectorBatchSize+2 {
 		t.Fatalf("interrupted: err=%v encodes=%d", err, *calls)
 	}
 	var want []protocol.IndexProgress
-	phase := func(name string, total, done int) {
-		for i := 0; i <= done; i++ {
-			want = append(want, protocol.IndexProgress{Phase: name, Scope: "global", Total: total, Completed: i})
+	phase := func(name string, total int, completed ...int) {
+		for _, count := range completed {
+			want = append(want, protocol.IndexProgress{Phase: name, Scope: "global", Total: total, Completed: count})
 		}
 	}
-	phase("invalidation", n, n)
-	phase("recalculation", n, 2)
+	phase("invalidation", n, 0, vectorBatchSize, n)
+	phase("recalculation", n, 0, vectorBatchSize)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("interrupted progress: %+v", got)
 	}
@@ -176,8 +183,8 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 	calls = countDocumentEncodes(t, s)
 	got, want = nil, nil
 	result, err := s.QueryWithProgress(context.Background(), q, func(p protocol.IndexProgress) { got = append(got, p) })
-	phase("recalculation", n-2, n-2)
-	if err != nil || len(result.Matches) != n || *calls != n-2 || !reflect.DeepEqual(got, want) {
+	phase("recalculation", remaining, 0, remaining)
+	if err != nil || len(result.Matches) != min(n, q.Limit) || *calls != remaining || !reflect.DeepEqual(got, want) {
 		t.Fatalf("resumed: %+v, err=%v encodes=%d progress=%v", result, err, *calls, got)
 	}
 	// Simulate restoring a record with the same ID but different text.
@@ -187,7 +194,7 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 	}
 	clear(s.indexes)
 	queryForTest(t, s, q)
-	if *calls != n-1 {
+	if *calls != remaining+1 {
 		t.Fatalf("changed text: wanted one additional encode; total=%d", *calls)
 	}
 }

@@ -7,10 +7,9 @@ binary="$work/relocated/bin/bigbrain"
 export BIGBRAIN_BLINK_BUNDLE="$work/model" BIGBRAIN_EMBEDDINGS="$work/model" BIGBRAIN_VECTOR_INDEX=
 cd "$work"
 
+python3 "$repo/tests/memory/check-offline.py"
 case "$(uname -sm)" in
-  "Linux x86_64")
-    python3 "$repo/tests/memory/check-offline.py"
-    ;;
+  "Linux x86_64") ;;
   "Darwin arm64")
     unset DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH
     otool -L "$binary"
