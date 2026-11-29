@@ -38,6 +38,10 @@ type Store struct {
 }
 
 func Open(path string) (*Store, error) {
+	return openStore(path, lbug.DefaultSystemConfig())
+}
+
+func openStore(path string, config lbug.SystemConfig) (*Store, error) {
 	info, err := os.Lstat(path)
 	switch {
 	case err == nil && (!info.Mode().IsRegular() || info.Size() == 0):
@@ -46,7 +50,6 @@ func Open(path string) (*Store, error) {
 		return nil, protocol.NewError("DATABASE_UNAVAILABLE", "Cannot access the database file: "+err.Error())
 	}
 
-	config := lbug.DefaultSystemConfig()
 	config.MaxNumThreads = 2
 	database, err := lbug.OpenDatabase(path, config)
 	if err != nil {
