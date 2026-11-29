@@ -247,6 +247,9 @@ clears the global selection and preserves explicit project choices.
 `~/.local/share/bigbrain/models`. An absolute directory override applies to
 every project and database using the same settings file. Each revision occupies
 one `<directory>/<alias>/<revision>` directory.
+The store and its parent directories must be owned by you or root and protected
+from writes by other users. Root-owned sticky directories such as `/tmp` are
+accepted.
 
 ```sh
 ./build/bigbrain model dir "/absolute/path/to/shared models"

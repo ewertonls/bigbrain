@@ -75,7 +75,8 @@ func (m modelInspection) matches(path string, pinned bool, files []modelFile) bo
 func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle, inspectOnly bool) modelInspection {
 	pinned := bundle != nil
 	files, err := modelFiles(path, pinned)
-	if err == nil {
+	// A store ancestor's permissions can change while the model files stay the same.
+	if err == nil && (!pinned || bundle.CheckStorePath() == nil) {
 		if s.activeModel.matches(path, pinned, files) {
 			return s.activeModel
 		}
@@ -87,8 +88,12 @@ func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle, inspectOnly 
 	var pinnedModel modelcatalog.Model
 	if pinned {
 		failure = "model_incompatible"
-		pinnedModel = bundle.Inspect()
+		var inspectErr error
+		pinnedModel, inspectErr = bundle.Inspect()
 		switch {
+		case inspectErr != nil:
+			err = inspectErr
+			files = nil // Permissions can change without replacing model files.
 		case pinnedModel.Problem != "":
 			err = errors.New(pinnedModel.Problem)
 		case !pinnedModel.Installed:

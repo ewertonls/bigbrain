@@ -73,3 +73,33 @@ func TestModelStatusReusesVerificationUntilFilesChange(t *testing.T) {
 		t.Fatal("the first hybrid query must load a working encoder")
 	}
 }
+
+func TestModelStatusRechecksStorePermissions(t *testing.T) {
+	cfg, ref := installedModelSettings(t)
+	cfg.Global = &ref
+	saveModelSettings(t, cfg)
+	s := &Store{}
+	checkStatus := func(mode os.FileMode, want string) {
+		t.Helper()
+		if err := os.Chmod(cfg.Directory, mode); err != nil {
+			t.Fatal(err)
+		}
+		status, err := s.ModelStatus(protocol.ModelStatusRequest{Scope: "global"})
+		if err != nil || status.State != want || status.Ready != (want == "ready") {
+			t.Fatalf("store mode %o: got %+v, %v; want %s", mode, status, err, want)
+		}
+	}
+	// Warm the status cache before any query loads the model.
+	checkStatus(0700, "ready")
+	checkStatus(0770, "incompatible")
+	checkStatus(0700, "ready")
+	model, _, fallback := s.vectorModel("global")
+	if model == nil || fallback != "" {
+		t.Fatalf("could not load the model: %s", fallback)
+	}
+	checkStatus(0770, "incompatible")
+	checkStatus(0700, "ready")
+	if s.model != model {
+		t.Fatal("checking permissions evicted the query encoder")
+	}
+}

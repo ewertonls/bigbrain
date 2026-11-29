@@ -101,9 +101,10 @@ func (s *Store) resolveVectorModel(scope string, describe bool) protocol.ActiveM
 	}
 	if model.fallback != "" {
 		st.Fallback = model.fallback
+		keepProjectModel := model.fallback == "model_not_configured" && len(cfg.Projects) > 0
 		if describe {
 			st.State, st.Problem = modelProblem(model.fallback, st.Model, model.problem)
-		} else if model.path == "" {
+		} else if model.path == "" && !keepProjectModel {
 			s.setQueryModel(nil, model)
 		}
 		return st

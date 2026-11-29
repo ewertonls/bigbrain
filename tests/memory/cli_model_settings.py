@@ -42,7 +42,10 @@ def check(binary, blink, glove, root):
         p = subprocess.run([binary, "--json", "--db", str(root / "db"), *args],
                            env=env | (client or {}), cwd=cwd, capture_output=True, timeout=60)
         assert p.returncode == 0, (args, p.stdout, p.stderr)
-        return json.loads(p.stdout)["result"]
+        result = json.loads(p.stdout)["result"]
+        if args[0] == "query" and result.get("fallback") in ("model_missing", "model_incompatible", "model_settings_invalid"):
+            assert os.fsencode(root / "db/daemon.log") in p.stderr, p.stderr
+        return result
 
     def status(*args, client=None, cwd=root):
         return run("model", "status", *args, client=client, cwd=cwd)
@@ -154,7 +157,14 @@ def check(binary, blink, glove, root):
         assert run("status", client=data_b) == daemon and path.stat().st_ino == inode and bundle_files(path) == files
         reset = run("model", "dir", "--reset")
         assert reset["directory_source"] == "default" and reset["models_directory"] == str(default_dir)
-        assert query("A")["fallback"] == "model_missing"
+        # The client can see an installed revision while the daemon's default store is empty.
+        client_config = root / "config-B"
+        (client_config / "bigbrain").mkdir(parents=True)
+        (client_config / "bigbrain/models.json").write_bytes(saved)
+        other_client = data_b | {"XDG_CONFIG_HOME": str(client_config)}
+        assert run("model", "dir", client=other_client)["configured"][0]["state"] == "installed"
+        assert query("A", client=other_client)["fallback"] == "model_missing"
+        assert str(default_dir / model_id / revision) in (root / "db/daemon.log").read_text()
         run("model", "dir", str(directory))
         blink_hit("A")
         # Change a weight in place. The file remains a loadable int8 table.

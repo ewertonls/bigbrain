@@ -109,14 +109,19 @@ func inspectSelection(store *modelcatalog.Store, ref modelsettings.Reference) co
 		s.Problem = err.Error()
 		return s
 	}
-	m := bundle.Inspect()
-	s.ID, s.Revision, s.Path = m.ID, m.Revision, m.Path
-	s.State, s.Problem = installedState(m)
+	s.Path = bundle.Path
+	m, err := bundle.Inspect()
+	if err == nil {
+		s.ID, s.Revision = m.ID, m.Revision
+	}
+	s.State, s.Problem = installedState(m, err)
 	return s
 }
 
-func installedState(m modelcatalog.Model) (string, string) {
+func installedState(m modelcatalog.Model, err error) (string, string) {
 	switch {
+	case err != nil:
+		return "incompatible", err.Error()
 	case m.Installed:
 		return "installed", ""
 	case m.Problem != "":
@@ -138,6 +143,18 @@ func writeModelSettings(action, scope, arg string) (modelsettings.Settings, erro
 	defer cancel()
 	var saved modelsettings.Settings
 	err = updateStateWithReader(ctx, path, modelsettings.ReadFile, func(s *modelsettings.Settings) error {
+		if action == "dir" {
+			if arg == "" {
+				s.Directory = ""
+			} else if err := s.SetDirectory(arg); err != nil {
+				return err
+			}
+		}
+		// Commands that report a models directory must resolve it before committing.
+		dir, _, err := s.ModelsDirectory()
+		if action != "cutoff" && err != nil {
+			return err
+		}
 		switch action {
 		case "cutoff":
 			var cutoff *float64
@@ -149,12 +166,6 @@ func writeModelSettings(action, scope, arg string) (modelsettings.Settings, erro
 				cutoff = &value
 			}
 			s.SetCutoff(scope, cutoff)
-		case "dir":
-			if arg == "" {
-				s.Directory = ""
-			} else if err := s.SetDirectory(arg); err != nil {
-				return err
-			}
 		case "use":
 			id, rev, pinned := strings.Cut(arg, "@")
 			if id == "" {
@@ -162,10 +173,6 @@ func writeModelSettings(action, scope, arg string) (modelsettings.Settings, erro
 			}
 			if pinned && rev == "" {
 				return errors.New("supply a revision after @")
-			}
-			dir, _, err := s.ModelsDirectory()
-			if err != nil {
-				return err
 			}
 			m := inspectSelection(modelcatalog.New(dir), modelsettings.Reference{ID: id, Revision: rev})
 			if m.State != "installed" {

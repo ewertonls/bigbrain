@@ -1,9 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -66,8 +66,9 @@ func TestViewerInstallOutlivesRequestAndCancelsPartialTransfer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch filepath.Base(r.URL.Path) {
 		case "config.json":
-			w.Header().Set("Content-Length", "84")
-			_, _ = w.Write(bytes.Repeat([]byte("x"), 84))
+			// The installer checks the pinned bytes before requesting the tokenizer.
+			const config = "{\r\n    \"max_length\": null,\r\n    \"normalize\": true,\r\n    \"embedding_dtype\": \"int8\"\r\n}"
+			_, _ = io.WriteString(w, config)
 			return
 		case "tokenizer.json":
 			w.Header().Set("Content-Length", "7417320")
@@ -132,8 +133,8 @@ func TestViewerInstallOutlivesRequestAndCancelsPartialTransfer(t *testing.T) {
 	call("cancel", `{"scope":"global","job":"`+job.ID+`"}`)
 	await(func(j installJob) bool { return j.State == "canceled" })
 	files, err := os.ReadDir(filepath.Join(dir, "blink-multilingual"))
-	if err != nil || len(files) != 0 {
-		t.Fatalf("canceled transfer left data: %v %v", files, err)
+	if err != nil || len(files) != 1 || files[0].Name() != ".install.lock" || !files[0].Type().IsRegular() {
+		t.Fatalf("expected only the persistent install lock after cancellation: %v %v", files, err)
 	}
 	if _, err := os.Stat(v.db); !os.IsNotExist(err) {
 		t.Fatalf("viewer started a daemon: %v", err)

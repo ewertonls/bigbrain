@@ -20,6 +20,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // A two-row WordPiece bundle exercises the real loader without release files.
@@ -154,6 +156,15 @@ func TestConcurrentInstall(t *testing.T) {
 			if !output.Scan() || output.Text() != "waiting for lock" {
 				t.Fatalf("second installer did not reach the lock: %s", output.Text())
 			}
+			lock, err := os.OpenFile(filepath.Join(store.dir, e.ID, ".install.lock"), os.O_RDWR, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+			lock.Close()
+			if !errors.Is(err, unix.EWOULDBLOCK) {
+				t.Fatalf("model lock file should be held during download: %v", err)
+			}
 			models, err := store.List()
 			if err != nil || len(models) != 0 || requests.Load() != 1 {
 				t.Fatalf("partial installation visible or duplicate transfer: %v, %v, requests=%d", models, err, requests.Load())
@@ -209,6 +220,7 @@ func TestConcurrentInstall(t *testing.T) {
 func assertTree(t *testing.T, root string, e entry, data map[string][]byte) {
 	t.Helper()
 	want := map[string][]byte{".": nil, e.ID: nil, filepath.Join(e.ID, e.Revision): nil}
+	want[filepath.Join(e.ID, ".install.lock")] = []byte{}
 	for name, body := range data {
 		want[filepath.Join(e.ID, e.Revision, name)] = body
 	}
@@ -257,7 +269,9 @@ func TestFailedInstallPreservesPreviousRevision(t *testing.T) {
 			if tc.fault == "incompatible bundle" {
 				next.files[0] = pin{int64(len(badConfig)), fmt.Sprintf("%x", sha256.Sum256(badConfig))}
 			}
+			var requests atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
 				name := filepath.Base(r.URL.Path)
 				payload := bytes.Clone(data[name])
 				if name == "config.json" {
@@ -283,6 +297,9 @@ func TestFailedInstallPreservesPreviousRevision(t *testing.T) {
 			_, err := nextStore.Install(t.Context(), next.ID, nil)
 			if err == nil || !strings.Contains(err.Error(), tc.diagnostic) || !strings.Contains(err.Error(), "config.json") {
 				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.fault != "incompatible bundle" && requests.Load() != 1 {
+				t.Fatalf("download continued after invalid config.json: %d requests", requests.Load())
 			}
 			assertTree(t, root, e, data)
 			models, err := original.List()
@@ -340,6 +357,59 @@ func TestDamagedLocalBundle(t *testing.T) {
 	}
 }
 
+func TestInstalledBundlePermissions(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read files with mode 000")
+	}
+	e, data := fixture()
+	store := New(t.TempDir())
+	store.entries = []entry{e}
+	dir := filepath.Join(store.dir, e.ID, e.Revision)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range data {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config := filepath.Join(dir, "config.json")
+	if err := os.Chmod(config, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.List(); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("list: want permission error, got %v", err)
+	}
+	if _, err := store.Search(e.ID); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("search: want permission error, got %v", err)
+	}
+	if _, err := store.Install(t.Context(), e.ID, nil); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("install: want permission error, got %v", err)
+	}
+	bundle, err := store.Resolve(e.ID, e.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bundle.Inspect(); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("inspect: want permission error, got %v", err)
+	}
+	if err := os.Chmod(config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if models, err := store.List(); err != nil || len(models) != 1 || !models[0].Installed {
+		t.Fatalf("list after restoring read access: %v, %v", models, err)
+	}
+	// A previously published revision can be verified without creating a lock.
+	parent := filepath.Dir(dir)
+	if err := os.Chmod(parent, 0500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(parent, 0700) })
+	if m, err := store.Install(t.Context(), e.ID, nil); err != nil || !m.Installed {
+		t.Fatalf("repeat install in read-only store: %v, %v", m, err)
+	}
+}
+
 func TestDownloadRedirects(t *testing.T) {
 	for _, tc := range []struct {
 		url string
@@ -392,5 +462,71 @@ func TestStorePaths(t *testing.T) {
 	}
 	if children, err := os.ReadDir(outside); err != nil || len(children) != 0 {
 		t.Fatalf("escaped store: %v, %v", children, err)
+	}
+}
+
+func TestInstallRejectsWritableStoreAncestors(t *testing.T) {
+	e, _ := fixture()
+	for _, throughSymlink := range []bool{false, true} {
+		t.Run(fmt.Sprintf("symlink_%t", throughSymlink), func(t *testing.T) {
+			base := t.TempDir()
+			shared := filepath.Join(base, "shared")
+			if err := os.Mkdir(shared, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(shared, 0777); err != nil {
+				t.Fatal(err)
+			}
+			root := filepath.Join(shared, "models")
+			if throughSymlink {
+				link := filepath.Join(base, "link")
+				if err := os.Symlink(shared, link); err != nil {
+					t.Fatal(err)
+				}
+				root = filepath.Join(link, "models")
+			}
+			store := New(root)
+			store.entries = []entry{e}
+			if _, err := store.Search(e.ID); err == nil || !strings.Contains(err.Error(), "protected from other users") {
+				t.Fatalf("catalog trusted writable store ancestor: %v", err)
+			}
+			if _, err := store.List(); err == nil || !strings.Contains(err.Error(), "protected from other users") {
+				t.Fatalf("list trusted writable store ancestor: %v", err)
+			}
+			if _, err := store.Install(t.Context(), e.ID, nil); err == nil || !strings.Contains(err.Error(), "protected from other users") {
+				t.Fatalf("accepted writable store ancestor: %v", err)
+			}
+			bundle, err := store.Resolve(e.ID, e.Revision)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := bundle.Inspect(); err == nil || !strings.Contains(err.Error(), "protected from other users") {
+				t.Fatalf("inspect trusted writable store ancestor: %v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(shared, "models")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("created files below writable ancestor: %v", err)
+			}
+		})
+	}
+}
+
+func TestInstallRejectsWritableLockFile(t *testing.T) {
+	e, _ := fixture()
+	root := t.TempDir()
+	parent := filepath.Join(root, e.ID)
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(parent, ".install.lock")
+	if err := os.WriteFile(lock, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(lock, 0666); err != nil {
+		t.Fatal(err)
+	}
+	store := New(root)
+	store.entries = []entry{e}
+	if _, err := store.Install(t.Context(), e.ID, nil); err == nil || !strings.Contains(err.Error(), "private regular file") {
+		t.Fatalf("accepted writable lock file: %v", err)
 	}
 }

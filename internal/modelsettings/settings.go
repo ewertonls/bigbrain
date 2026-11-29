@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -31,11 +32,14 @@ type Settings struct {
 
 func File() (string, error) {
 	dir := os.Getenv("XDG_CONFIG_HOME")
-	if dir == "" {
-		var err error
-		dir, err = os.UserConfigDir()
+	if !filepath.IsAbs(dir) {
+		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
+		}
+		dir = filepath.Join(home, ".config")
+		if runtime.GOOS == "darwin" {
+			dir = filepath.Join(home, "Library", "Application Support")
 		}
 	}
 	if !filepath.IsAbs(dir) {
@@ -187,8 +191,8 @@ func (s Settings) ModelsDirectory() (path, source string, err error) {
 		return s.Directory, "global", nil
 	}
 	data, err := DataDirectory()
-	if err != nil {
-		return "", "", err
+	if err != nil || !filepath.IsAbs(data) {
+		return "", "", errors.New("Set XDG_DATA_HOME to an absolute path or configure an absolute home directory.")
 	}
 	return filepath.Join(data, "models"), "default", nil
 }
