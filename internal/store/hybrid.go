@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"github.com/ewertonls/bigbrain/internal/modelcatalog"
-	"github.com/ewertonls/bigbrain/internal/modelsettings"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 	"golang.org/x/sys/unix"
 )
@@ -58,64 +57,6 @@ func modelFiles(path string, pinned bool) ([]modelFile, error) {
 		files = append(files, f)
 	}
 	return files, nil
-}
-
-// Resolve both fields from one settings snapshot and the serving process's environment.
-func (s *Store) vectorModel(scope string) (*encoder, float64, string) {
-	if os.Getenv("BIGBRAIN_VECTOR_INDEX") == "off" {
-		return nil, 0, "vector_index_disabled"
-	}
-	path, raw := os.Getenv("BIGBRAIN_EMBEDDINGS"), os.Getenv("BIGBRAIN_VECTOR_MIN_COSINE")
-	var cfg modelsettings.Settings
-	var err error
-	if path == "" || raw == "" {
-		cfg, err = modelsettings.Read()
-		if err != nil {
-			s.replaceModel("", false, nil, nil, "model_settings_invalid", err)
-			return nil, 0, "model_settings_invalid"
-		}
-	}
-	cutoff, _ := cfg.Cutoff(scope)
-	if raw != "" {
-		value, err := modelsettings.ParseCutoff(raw)
-		if err != nil {
-			return nil, 0, "invalid_vector_cutoff"
-		}
-		cutoff = &value
-	}
-	var model *encoder
-	var fallback string
-	if path == "" {
-		model, fallback = s.configuredModel(cfg, scope)
-	} else {
-		model, fallback = s.loadModel(path, nil)
-	}
-	if model == nil {
-		return nil, 0, fallback
-	}
-	if cutoff == nil {
-		cutoff = model.defaultMinCosine
-	}
-	if cutoff == nil {
-		return nil, 0, "model_cutoff_required"
-	}
-	return model, *cutoff, ""
-}
-
-func (s *Store) configuredModel(cfg modelsettings.Settings, scope string) (*encoder, string) {
-	ref, _ := cfg.Selection(scope)
-	if ref.ID == "" {
-		return s.replaceModel("", false, nil, nil, "model_not_configured", nil)
-	}
-	dir, _, err := cfg.ModelsDirectory()
-	if err != nil {
-		return s.replaceModel("", false, nil, nil, "model_settings_invalid", err)
-	}
-	b, err := modelcatalog.New(dir).Resolve(ref.ID, ref.Revision)
-	if err != nil {
-		return s.replaceModel("", false, nil, nil, "model_incompatible", err)
-	}
-	return s.loadModel(b.Path, &b)
 }
 
 func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle) (*encoder, string) {

@@ -44,6 +44,19 @@ def check(binary, blink, glove, root):
         assert p.returncode == 0, (args, p.stdout, p.stderr)
         return json.loads(p.stdout)["result"]
 
+    def status(*args, client=None, cwd=root):
+        return run("model", "status", *args, client=client, cwd=cwd)
+
+    stopped = status(client={"BIGBRAIN_EMBEDDINGS": "/client-only"})
+    assert stopped["scope"] == "global" and stopped["active"] is None
+    assert stopped["daemon"]["state"] == "stopped" and not (root / "db").exists()
+
+    bad_db = root / "not-a-database"
+    bad_db.write_text("fixture")
+    unreachable = run("--db", str(bad_db), "model", "status", "--global")
+    assert unreachable["daemon"]["state"] == "unavailable" and unreachable["active"] is None
+    assert unreachable["problem"] and bad_db.read_text() == "fixture" and not (root / "db").exists()
+
     def query(project, text="queue", client=None, cwd=root):
         scope = ["--project", project] if project else ["--current-project"]
         return run("query", *scope, "--include-global", "--mode", "hybrid", "--text", text, client=client, cwd=cwd)
@@ -93,6 +106,22 @@ def check(binary, blink, glove, root):
         ref = {"id": model_id, "revision": revision}
         assert json.loads(settings.read_bytes()) == {"version": 1, "models_directory": str(directory),
                                                     "global": ref, "projects": {"A": ref}}
+        report = status(client=session | {"BIGBRAIN_VECTOR_MIN_COSINE": "-1"}, cwd=second)
+        active = report["active"]
+        assert report["scope"] == "project:A" and report["daemon"] == daemon
+        assert active["ready"] and active["state"] == "ready" and "fallback" not in active
+        assert report["configured"]["state"] == "installed"
+        assert active["model"] == report["configured"]["model"] == {
+            "id": model_id, "repo": entry["repo"], "revision": revision, "format": "blink",
+            "path": str(path), "source": "project", "identity_source": "catalog", "path_source": "global"}
+        assert active["models_directory"] == str(directory) and active["directory_source"] == "global"
+        assert active["min_cosine"] == entry["default_min_cosine"] and active["cutoff_source"] == "catalog"
+        assert active["vector_enabled"] and active["vector_source"] == "default"
+        run("model", "cutoff", "--set", "0.83", "--project", "A")
+        updated = status("--project", "A")
+        assert updated["daemon"] == daemon and updated["active"]["min_cosine"] == 0.83
+        assert updated["active"]["cutoff_source"] == "project"
+        run("model", "cutoff", "--reset", "--project", "A")
         blink_hit("A", client=session)
         blink_hit("B", client=data_b)
         assert run("status", client=data_b) == daemon
@@ -104,6 +133,7 @@ def check(binary, blink, glove, root):
         inherited, = run("model", "inherit", cwd=second)["configured"]
         assert inherited["scope"] == "project:A" and inherited["source"] == "global"
         assert "projects" not in json.loads(settings.read_bytes())
+        assert status("--project", "A")["active"]["model"]["source"] == "global"
         # An unavailable pin must never float to the catalog head or fall through to global.
         saved = settings.read_bytes()
         bad = json.loads(saved) | {"projects": {"A": ref | {"revision": "0" * 40}}}
@@ -118,6 +148,9 @@ def check(binary, blink, glove, root):
         assert selected["path"] == str(empty / model_id / revision)
         assert run("model", "list") == [] and not run("model", "search")[0]["installed"]
         assert query("A", client=data_b)["fallback"] == "model_missing" and not empty.exists()
+        missing = status("--project", "A", client=data_b)
+        assert missing["configured"]["state"] == missing["active"]["state"] == "missing"
+        assert not missing["active"]["ready"] and "install" in missing["active"]["problem"]
         assert run("status", client=data_b) == daemon and path.stat().st_ino == inode and bundle_files(path) == files
         reset = run("model", "dir", "--reset")
         assert reset["directory_source"] == "default" and reset["models_directory"] == str(default_dir)
@@ -132,6 +165,9 @@ def check(binary, blink, glove, root):
             f.write(bytes([original[0] ^ 1]))
             assert query("A")["fallback"] == "model_incompatible"
             assert run("model", "dir")["configured"][0]["state"] == "incompatible"
+            broken = status("--global")
+            assert broken["configured"]["state"] == broken["active"]["state"] == "incompatible"
+            assert broken["active"]["fallback"] == "model_incompatible" and "aside" in broken["active"]["problem"]
             f.seek(-1, os.SEEK_END)
             f.write(original)
         blink_hit("B")
@@ -148,13 +184,28 @@ def check(binary, blink, glove, root):
             match = next(m for m in result["matches"] if m["source"] == "royal")
             actual = match["reason"]["cosine"]
             assert abs(actual - expected) <= 1e-6 and "fallback" not in result, result
+        report = status("--project", "A", client=session)
+        assert report["configured"]["state"] == "missing" and report["active"]["ready"]
+        assert report["active"]["model"] == {"path": str(glove), "format": "word2vec", "source": "environment", "path_source": "environment"}
+        assert report["active"]["min_cosine"] == 0.45 and report["active"]["cutoff_source"] == "default"
         print(f"GloVe daemon {run('status')['instance_id']}: king/queen cosine {actual:.9f}, "
               f"reference {expected:.9f}, client-only overrides ignored")
         assert str(glove) not in settings.read_text() and not empty.exists()
         run("shutdown")
         assert query("A", client=session)["fallback"] == "vector_index_disabled"
         assert query("A")["fallback"] == "vector_index_disabled"
+        active = status("--global")["active"]
+        assert not active["ready"] and not active["vector_enabled"] and active["vector_source"] == "environment"
+        assert active["fallback"] == "vector_index_disabled"
         print(f"Disabled daemon {run('status')['instance_id']}: vector_index_disabled on both clients")
+        run("shutdown")
+        query("A", client={"BIGBRAIN_EMBEDDINGS": str(blink), "BIGBRAIN_VECTOR_MIN_COSINE": "0.72"})
+        active = status("--global")["active"]
+        assert active["ready"] and active["min_cosine"] == 0.72 and active["cutoff_source"] == "environment"
+        assert active["model"]["path"] == str(blink) and active["model"]["source"] == "environment"
+        assert active["model"]["repo"] == entry["repo"] and active["model"]["revision"] == revision
+        print(f"Daemon-effective status: recognized local Blink, environment minimum {active['min_cosine']}, "
+              "configured intent independent of client overrides")
     finally:
         run("shutdown")
 

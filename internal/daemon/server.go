@@ -194,6 +194,7 @@ func (s *serverState) routes() http.Handler {
 	mux.HandleFunc("POST /v1/delete", operation(s, s.database.Delete))
 	mux.HandleFunc("POST /v1/browse", operation(s, s.database.Browse))
 	mux.HandleFunc("POST /v1/history", operation(s, s.database.History))
+	mux.HandleFunc("POST /v1/model-status", operation(s, s.database.ModelStatus))
 	mux.HandleFunc("POST /v1/query", requestOperation(s, s.queryWithProgress))
 	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.verifyRequest(r); err != nil {

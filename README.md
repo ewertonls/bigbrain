@@ -277,6 +277,34 @@ forces associative fallback. Restart the daemon to change its environment.
 Variables set only on a later client leave the running daemon's choices intact.
 The settings file contains only persistent choices.
 
+**Model status.** Inspect the current project, an explicit project ID, or the
+global settings. Outside a configured project the command shows global settings.
+
+```sh
+./build/bigbrain model status
+./build/bigbrain model status --project my-project --json
+./build/bigbrain model status --global
+```
+
+The JSON result pairs local `configured` intent with `active` from the serving
+daemon for the requested scope. `daemon` identifies the process. `active` is
+null when live status is unavailable. Reading status leaves a stopped daemon
+stopped. A ready model can encode a new query. A particular query can still
+lack a usable embedding or visible documents.
+
+The model source identifies the selection. The identity source identifies
+catalog metadata, and the path source identifies the models directory or the
+daemon environment override. The cutoff and vector switch each have their own
+source. A local word2vec file reports its format and path. A local Blink path
+gets a repository and revision when its bytes uniquely match a catalog entry.
+Use the reported fallback and recovery action when a model cannot serve queries.
+
+Explorer **Settings** uses this same report. Select **Refresh status** after a
+CLI edit. The folder selector controls project or global model selection.
+**Inherit global model** clears the project's choice. Catalog search and status
+work offline. **Install model** starts an explicit download with progress and
+cancellation. The directory picker applies globally and accepts absolute paths.
+
 **Minimum cosine.** Hybrid search admits a vector candidate when its cosine
 is at least the cutoff. The serving daemon resolves this field independently
 of the model choice. In order, it uses `BIGBRAIN_VECTOR_MIN_COSINE` from its

@@ -222,3 +222,21 @@ func (e entry) inspect(path string) Model {
 	}
 	return m
 }
+
+// Metadata describes a resolved catalog revision without inspecting its files.
+func (b Bundle) Metadata() Model { return b.entry.Model }
+
+// LocalIdentity identifies a local Blink bundle only if its bytes identify a
+// unique catalog revision. The cutoff can still be shared by multiple releases.
+func LocalIdentity(hashes [len(filenames)][sha256.Size]byte) *Model {
+	var match *Model
+	for _, e := range builtins {
+		if e.matches(hashes) {
+			if match != nil {
+				return nil
+			}
+			match = &e.Model
+		}
+	}
+	return match
+}

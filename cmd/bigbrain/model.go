@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/ewertonls/bigbrain/internal/modelcatalog"
 	"github.com/ewertonls/bigbrain/internal/modelsettings"
@@ -17,7 +18,7 @@ import (
 
 func isModelAction(s string) bool {
 	switch s {
-	case "search", "install", "list", "use", "inherit", "reset", "dir", "cutoff":
+	case "search", "install", "list", "use", "inherit", "reset", "dir", "cutoff", "status":
 		return true
 	}
 	return false
@@ -49,7 +50,7 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 		})
 		flags.BoolVar(&reset, "reset", false, "clear this scope's cutoff override")
 		fallthrough
-	case "use", "inherit", "reset":
+	case "use", "inherit", "reset", "status":
 		if action != "inherit" {
 			flags.BoolVar(&scope.global, "global", false, "select the global model setting")
 		}
@@ -69,6 +70,24 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 		}
 	}
 	switch action {
+	case "status":
+		if hasArg {
+			return nil, invalid("Run bigbrain help model status for usage.")
+		}
+		selected, err := scope.resolve(flags)
+		if !scope.current && !scope.global && scope.project == "" && (errors.Is(err, errProjectUnavailable) || errors.Is(err, errProjectNotConfigured)) {
+			selected, err = "global", nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		report := getModelStatus(ctx, o.db, selected)
+		if o.json {
+			return report, nil
+		}
+		return report.text(), nil
 	case "cutoff":
 		if hasArg || (cutoff != nil && (reset || *cutoff == "")) {
 			return nil, invalid("Run bigbrain help model cutoff for usage.")

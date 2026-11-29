@@ -111,16 +111,19 @@ func inspectSelection(store *modelcatalog.Store, ref modelsettings.Reference) co
 	}
 	m := bundle.Inspect()
 	s.ID, s.Revision, s.Path = m.ID, m.Revision, m.Path
+	s.State, s.Problem = installedState(m)
+	return s
+}
+
+func installedState(m modelcatalog.Model) (string, string) {
 	switch {
 	case m.Installed:
-		s.State = "installed"
+		return "installed", ""
 	case m.Problem != "":
-		s.Problem = m.Problem + ". Move the damaged revision aside and reinstall it."
+		return "incompatible", m.Problem + ". Move the damaged revision aside and reinstall it."
 	default:
-		s.State = "missing"
-		s.Problem = "Run bigbrain model install " + m.ID + " or choose the directory containing this revision."
+		return "missing", "Run bigbrain model install " + m.ID + " or choose the directory containing this revision."
 	}
-	return s
 }
 
 func writeModelSettings(action, scope, arg string) (modelsettings.Settings, error) {

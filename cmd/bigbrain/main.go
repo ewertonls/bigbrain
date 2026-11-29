@@ -596,7 +596,9 @@ func helpText(flags *flag.FlagSet) string {
 	case "project init":
 		out.WriteString("Usage: bigbrain project init [flags] ID\n")
 	case "model":
-		out.WriteString("Usage: bigbrain model [flags] search [TERM] | install ID | list | use ID | inherit | reset | dir [PATH] | cutoff\n")
+		out.WriteString("Usage: bigbrain model [flags] search [TERM] | install ID | list | use ID | inherit | reset | dir [PATH] | cutoff | status\n")
+	case "model status":
+		out.WriteString("Usage: bigbrain model status [--global | --project ID | --current-project] [--json]\n\nShow saved intent and the serving daemon's active model for this scope. With no configured project, show global settings.\n")
 	case "model cutoff":
 		out.WriteString("Usage: bigbrain model cutoff [--set VALUE | --reset] [--global | --project ID | --current-project]\n\nShow or change this scope's configured minimum cosine. A reset restores inheritance for this field.\n")
 	case "model search":
