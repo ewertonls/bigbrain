@@ -23,6 +23,8 @@ type Store struct {
 	connection     *lbug.Connection
 	indexes        map[string]*scopeIndex
 	model          *encoder
+	modelPath      string
+	modelPinned    bool
 	modelFiles     []modelFile
 	modelError     string
 	cachePath      string

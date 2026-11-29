@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ewertonls/bigbrain/internal/modelcatalog"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
@@ -38,7 +39,7 @@ func TestBlinkCutoffCalibration(t *testing.T) {
 	}
 	s := openTestStore(t, filepath.Join(t.TempDir(), "calibration.lbug"))
 	defer s.Close()
-	model, fallback := s.vectorModel()
+	model, fallback := s.vectorModel("global")
 	if model == nil {
 		t.Fatal(fallback)
 	}
@@ -90,7 +91,7 @@ func TestBlinkCutoffCalibration(t *testing.T) {
 		}
 	}
 	t.Logf("best cutoffs %v: %d/%d expected sources, %d irrelevant", winners, bestHits, len(fixture.Questions), fewestIrrelevant)
-	if !slices.Contains(winners, blinkMinCosine) {
-		t.Errorf("configured cutoff %.3f is outside the best-performing values", blinkMinCosine)
+	if !slices.Contains(winners, modelcatalog.MultilingualMinCosine) {
+		t.Errorf("configured cutoff %.3f is outside the best-performing values", modelcatalog.MultilingualMinCosine)
 	}
 }

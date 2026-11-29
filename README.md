@@ -214,6 +214,8 @@ or keyword. List shows verified installations. Both commands work offline.
 ./build/bigbrain model search Portuguese
 ./build/bigbrain model install blink-multilingual
 ./build/bigbrain model list --json
+./build/bigbrain model use blink-multilingual --global
+./build/bigbrain query --current-project --mode hybrid --text 'cópias de segurança'
 ```
 
 Install accepts the alias or full repository name. It downloads `config.json`,
@@ -224,25 +226,58 @@ A repeat install verifies the files locally. Byte progress goes to stderr.
 Use `--json` for a versioned result or error on stdout.
 [Model release](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/de97a396996d93b039aa48463ab34f5459657529) · [Checksums](scripts/blink.sha256)
 
-On Linux and macOS the shared store is `$XDG_DATA_HOME/bigbrain/models` when
-`XDG_DATA_HOME` is absolute, otherwise `~/.local/share/bigbrain/models`.
-Each revision has its own directory under the alias. Search reports damaged
-files. Move the damaged revision aside and run install again to recover.
-To select a verified installation for a daemon, set the existing path
-override to the absolute directory printed by install and restart the daemon.
+**Model selection.** Install makes the revision available to every project.
+`model use` selects an installed revision by alias or repository name and saves
+its exact revision. A project inherits the global selection until it sets its
+own. Without either selection, hybrid queries fall back to associative search.
 
 ```sh
-export BIGBRAIN_EMBEDDINGS="/absolute/path/printed/by/install"
-./build/bigbrain shutdown
-./build/bigbrain --json query --current-project --text 'cópias de segurança' --limit 3
+./build/bigbrain model use blink-multilingual@de97a396996d93b039aa48463ab34f5459657529 --current-project
+./build/bigbrain model inherit --project my-project
+./build/bigbrain model reset --global
 ```
 
-For an offline installation, copy the verified directory and point
-`BIGBRAIN_EMBEDDINGS` at its absolute path before starting BigBrain. Recording
-and querying use the local binary, its existing LadybugDB library and the
-bundle. Model installation is always explicit.
+`use`, `inherit` and `reset` use the current project by default. Linked Git
+worktrees share their project ID. Use `--project ID` outside the repository to
+address the same choice. A project reset restores inheritance. A global reset
+clears the global selection and preserves explicit project choices.
 
-A regular file selects the existing word2vec backend. It accepts plain or
+**Shared model directory.** On Linux and macOS the default is
+`$XDG_DATA_HOME/bigbrain/models` when `XDG_DATA_HOME` is absolute, otherwise
+`~/.local/share/bigbrain/models`. An absolute directory override applies to
+every project and database using the same settings file. Each revision occupies
+one `<directory>/<alias>/<revision>` directory.
+
+```sh
+./build/bigbrain model dir "/absolute/path/to/shared models"
+./build/bigbrain model dir --json
+./build/bigbrain model dir --reset
+```
+
+Changing or resetting this setting only changes where BigBrain looks. Files
+stay where they are. `model dir` shows the configured selections, expected
+paths and local availability. If a revision is missing, switch back to the
+directory containing it or run `model install` explicitly in the new directory.
+If its files are damaged, move that revision aside and install it again.
+For an offline setup, copy a verified revision into the same directory layout
+and select it with `model use`.
+
+Settings are stored in `$XDG_CONFIG_HOME/bigbrain/models.json` when
+`XDG_CONFIG_HOME` is set to an absolute path. The default file on Linux is
+`~/.config/bigbrain/models.json`. On macOS it is
+`~/Library/Application Support/bigbrain/models.json`. Clients and a daemon
+using that file and an explicit models directory resolve the same installation,
+even with different data homes. The daemon reads settings for each hybrid
+query. A query already in progress finishes with the model it started with.
+
+**Session overrides.** A serving daemon's `BIGBRAIN_EMBEDDINGS` takes precedence
+over project and global choices. Set it to a local Blink bundle directory or
+a word2vec file. `BIGBRAIN_VECTOR_INDEX=off` takes precedence over both and
+forces associative fallback. Restart the daemon to change its environment.
+Variables set only on a later client leave the running daemon's choices intact.
+The settings file contains only persistent choices.
+
+A regular file selects the word2vec backend. It accepts plain or
 gzipped text with a vocabulary size and dimension in the header, and preserves
 the original case lookup with lowercase fallback. Use the 50-dimensional GloVe
 Wiki/Gigaword model to reproduce the baseline.

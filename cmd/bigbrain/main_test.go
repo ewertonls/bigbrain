@@ -209,6 +209,7 @@ func TestJSONOutputWithHelpAndInvalidFlags(t *testing.T) {
 func TestOfflineModelCatalog(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", root)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, tc := range []struct {
 		args  []string
 		count int

@@ -1,16 +1,20 @@
 package store
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/ewertonls/bigbrain/internal/modelcatalog"
+	"github.com/ewertonls/bigbrain/internal/modelsettings"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
 func TestHybridExplainsSemanticAndGraphResults(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	model := filepath.Join(dir, "model.txt")
 	if err := os.WriteFile(model, []byte("3 2\ncar 1 0\nautomobile 1 0\nforest 0 1\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -59,5 +63,69 @@ func TestHybridExplainsSemanticAndGraphResults(t *testing.T) {
 			t.Fatalf("fallback %s: %+v", test.want, actual)
 		}
 		db.Close()
+	}
+}
+
+func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
+	bundle := os.Getenv("BIGBRAIN_BLINK_BUNDLE")
+	if bundle == "" {
+		t.Skip("set BIGBRAIN_BLINK_BUNDLE to the verified release")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("BIGBRAIN_EMBEDDINGS", "")
+	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	directory := t.TempDir()
+	models, err := modelcatalog.New(directory).Search("blink-multilingual")
+	if err != nil || len(models) != 1 {
+		t.Fatalf("multilingual entry: %v, %v", models, err)
+	}
+	ref := modelsettings.Reference{ID: models[0].ID, Revision: models[0].Revision}
+	if err := os.CopyFS(filepath.Join(directory, ref.ID, ref.Revision), os.DirFS(bundle)); err != nil {
+		t.Fatal(err)
+	}
+	path, err := modelsettings.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	save := func(selected *modelsettings.Reference) {
+		t.Helper()
+		data, err := json.Marshal(modelsettings.Settings{Version: 1, Directory: directory, Global: selected})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path+".new", data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".new", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(&ref)
+	db := openTestStore(t, filepath.Join(t.TempDir(), "db.lbug"))
+	defer db.Close()
+	for _, scope := range []string{"project:A", "global"} {
+		recordForTest(t, db, protocol.RecordRequest{Scope: scope, Key: "queue-" + scope, Text: "queue", Source: "test"})
+	}
+	q := protocol.QueryRequest{Scope: "project:A", IncludeGlobal: true, Text: "queue", Mode: "hybrid"}
+	reset := false
+	got, err := db.QueryWithProgress(t.Context(), q, func(p protocol.IndexProgress) {
+		if !reset && p.Phase == "recalculation" {
+			save(nil)
+			reset = true
+		}
+	})
+	if err != nil || !reset || got.Fallback != "" || len(got.Matches) != 2 {
+		t.Fatalf("query overlapping reset: %+v, %v (reset %t)", got, err, reset)
+	}
+	for _, m := range got.Matches {
+		if m.Reason.Cosine < .999 {
+			t.Errorf("%s lost its query model: %+v", m.Scope, m.Reason)
+		}
+	}
+	if next := queryForTest(t, db, q); next.Fallback != "model_not_configured" {
+		t.Fatalf("next query missed the reset: %+v", next)
 	}
 }

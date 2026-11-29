@@ -13,19 +13,20 @@ import (
 )
 
 type Model struct {
-	ID         string `json:"id"`
-	Publisher  string `json:"publisher"`
-	Repo       string `json:"repo"`
-	Revision   string `json:"revision"`
-	ModelCard  string `json:"model_card"`
-	Purpose    string `json:"purpose"`
-	Languages  string `json:"languages"`
-	DType      string `json:"dtype"`
-	Dimensions int    `json:"dimensions"`
-	Bytes      int64  `json:"bytes"`
-	Installed  bool   `json:"installed"`
-	Path       string `json:"path,omitempty"`
-	Problem    string `json:"problem,omitempty"`
+	ID               string  `json:"id"`
+	Publisher        string  `json:"publisher"`
+	Repo             string  `json:"repo"`
+	Revision         string  `json:"revision"`
+	ModelCard        string  `json:"model_card"`
+	Purpose          string  `json:"purpose"`
+	Languages        string  `json:"languages"`
+	DType            string  `json:"dtype"`
+	Dimensions       int     `json:"dimensions"`
+	DefaultMinCosine float64 `json:"default_min_cosine"`
+	Bytes            int64   `json:"bytes"`
+	Installed        bool    `json:"installed"`
+	Path             string  `json:"path,omitempty"`
+	Problem          string  `json:"problem,omitempty"`
 }
 
 // The loader consumes exactly these files. Neither a repository nor an HTTP
@@ -42,13 +43,16 @@ type entry struct {
 	files [len(filenames)]pin
 }
 
+// MultilingualMinCosine was selected on the original retrieval fixture.
+const MultilingualMinCosine = 0.15
+
 var multilingual = entry{
 	Model: Model{
 		ID: "blink-multilingual", Repo: "minishlab/blink-multilingual-64M-int8",
 		Revision:  "de97a396996d93b039aa48463ab34f5459657529",
 		Purpose:   "Model2Vec semantic retrieval and sentence similarity",
 		Languages: "Multilingual (100+ languages, including English and Portuguese)",
-		DType:     "int8", Dimensions: 256,
+		DType:     "int8", Dimensions: 256, DefaultMinCosine: MultilingualMinCosine,
 	},
 	files: [...]pin{
 		{84, "07b3e49b8367ff035905f8aafeddbcdaad03199e56611158ba1fc68f619f5387"},
@@ -112,6 +116,33 @@ func (e entry) describe() Model {
 
 func (s *Store) Search(term string) ([]Model, error) { return s.models(term, false) }
 func (s *Store) List() ([]Model, error)              { return s.models("", true) }
+
+// Bundle identifies the expected on-disk path even when the revision is missing.
+type Bundle struct {
+	Path  string
+	entry entry
+}
+
+// Resolve accepts a catalog alias or repository. An empty revision selects the catalog pin.
+func (s *Store) Resolve(id, revision string) (Bundle, error) {
+	for _, e := range s.entries {
+		if !strings.EqualFold(id, e.ID) && !strings.EqualFold(id, e.Repo) {
+			continue
+		}
+		if revision != "" && revision != e.Revision {
+			continue
+		}
+		path, err := e.location(s.dir)
+		return Bundle{Path: path, entry: e}, err
+	}
+	return Bundle{}, fmt.Errorf("unknown model %q at revision %q. Use bigbrain model search", id, revision)
+}
+
+func (b Bundle) Inspect() Model {
+	m := b.entry.inspect(b.Path)
+	m.Path = b.Path
+	return m
+}
 
 func (s *Store) models(term string, installedOnly bool) ([]Model, error) {
 	result := []Model{}

@@ -18,7 +18,7 @@ import (
 // that produce no vector. The counter wraps the encoder used by real queries.
 func countDocumentEncodes(t *testing.T, s *Store) *int {
 	t.Helper()
-	model, reason := s.vectorModel()
+	model, reason := s.vectorModel("global")
 	if model == nil {
 		t.Fatalf("load model: %s", reason)
 	}

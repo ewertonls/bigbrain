@@ -12,10 +12,8 @@ import (
 	"strings"
 
 	"github.com/ewertonls/bigbrain/internal/blink"
+	"github.com/ewertonls/bigbrain/internal/modelcatalog"
 )
-
-// Selected on the original retrieval fixture by TestBlinkCutoffCalibration.
-const blinkMinCosine = 0.15
 
 type encoder struct {
 	encode      func(string) []float32
@@ -41,7 +39,7 @@ func loadEmbeddings(path string) (*encoder, error) {
 			}
 			return vector[:]
 		}
-		return &encoder{encode, blink.Dimension, model.Fingerprint, blinkMinCosine}, nil
+		return &encoder{encode, blink.Dimension, model.Fingerprint, modelcatalog.MultilingualMinCosine}, nil
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: expected a Blink bundle directory or a regular word2vec file", path)

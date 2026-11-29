@@ -3,12 +3,15 @@ package store
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
 
+	"github.com/ewertonls/bigbrain/internal/modelcatalog"
+	"github.com/ewertonls/bigbrain/internal/modelsettings"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 	"golang.org/x/sys/unix"
 )
@@ -22,9 +25,13 @@ type modelFile struct {
 	directory     bool
 }
 
-func statModelFile(path string) (modelFile, error) {
+func statModelFile(path string, pinned bool) (modelFile, error) {
 	var info unix.Stat_t
-	if err := unix.Stat(path, &info); err != nil {
+	stat := unix.Stat
+	if pinned {
+		stat = unix.Lstat
+	}
+	if err := stat(path, &info); err != nil {
 		return modelFile{}, &os.PathError{Op: "stat", Path: path, Err: err}
 	}
 	return modelFile{
@@ -33,17 +40,18 @@ func statModelFile(path string) (modelFile, error) {
 	}, nil
 }
 
-func modelFiles(path string) ([]modelFile, error) {
-	info, err := statModelFile(path)
+func modelFiles(path string, pinned bool) ([]modelFile, error) {
+	info, err := statModelFile(path, pinned)
 	if err != nil {
 		return nil, err
 	}
 	if !info.directory {
 		return []modelFile{info}, nil
 	}
-	var files []modelFile
+	// A changed directory can also contain an unexpected fourth file.
+	files := []modelFile{info}
 	for _, name := range []string{"config.json", "tokenizer.json", "model.safetensors"} {
-		f, err := statModelFile(filepath.Join(path, name))
+		f, err := statModelFile(filepath.Join(path, name), pinned)
 		if err != nil {
 			return nil, err
 		}
@@ -52,39 +60,89 @@ func modelFiles(path string) ([]modelFile, error) {
 	return files, nil
 }
 
-func (s *Store) vectorModel() (*encoder, string) {
-	path := os.Getenv("BIGBRAIN_EMBEDDINGS")
+// These variables belong to the serving process. A query carries only its scope.
+func resolveModel(scope string) (path string, bundle *modelcatalog.Bundle, fallback string, err error) {
 	if os.Getenv("BIGBRAIN_VECTOR_INDEX") == "off" {
-		return nil, "vector_index_disabled"
+		return "", nil, "vector_index_disabled", nil
 	}
-	if path == "" {
-		return nil, "model_not_configured"
+	if path := os.Getenv("BIGBRAIN_EMBEDDINGS"); path != "" {
+		return path, nil, "", nil
 	}
-	files, err := modelFiles(path)
-	if err == nil && slices.Equal(s.modelFiles, files) {
+	cfg, err := modelsettings.Read()
+	if err != nil {
+		return "", nil, "model_settings_invalid", err
+	}
+	ref, _ := cfg.Selection(scope)
+	if ref.ID == "" {
+		return "", nil, "model_not_configured", nil
+	}
+	dir, _, err := cfg.ModelsDirectory()
+	if err != nil {
+		return "", nil, "model_settings_invalid", err
+	}
+	b, err := modelcatalog.New(dir).Resolve(ref.ID, ref.Revision)
+	if err != nil {
+		return "", nil, "model_incompatible", err
+	}
+	return b.Path, &b, "", nil
+}
+
+func (s *Store) vectorModel(scope string) (*encoder, string) {
+	path, bundle, fallback, err := resolveModel(scope)
+	pinned := bundle != nil
+	if fallback != "" {
+		return s.replaceModel(path, pinned, nil, nil, fallback, err)
+	}
+	files, err := modelFiles(path, pinned)
+	if err == nil && path == s.modelPath && pinned == s.modelPinned && slices.Equal(s.modelFiles, files) {
 		return s.model, s.vectorFallback
+	}
+	failure := "model_unavailable"
+	var cutoff float64
+	if pinned {
+		failure = "model_incompatible"
+		m := bundle.Inspect()
+		switch {
+		case m.Installed:
+			cutoff = m.DefaultMinCosine
+		case m.Problem != "":
+			err = errors.New(m.Problem)
+		default:
+			failure, err = "model_missing", fmt.Errorf("missing installed revision %s", path)
+		}
 	}
 	var model *encoder
 	if err == nil {
 		model, err = loadEmbeddings(path)
 		if err == nil {
 			var after []modelFile
-			after, err = modelFiles(path)
+			after, err = modelFiles(path, pinned)
 			if err == nil && !slices.Equal(files, after) {
 				err = fmt.Errorf("model files changed during loading")
 				files = nil // Retry with a coherent snapshot on the next query.
 			}
 		}
 	}
-	// Release references to the old encoder even in scopes not searched now.
-	for _, idx := range s.indexes {
-		idx.indexedBy = nil
-	}
-	s.model, s.modelFiles, s.vectorFallback = model, files, ""
 	if err != nil {
-		s.model, s.vectorFallback = nil, "model_unavailable"
+		return s.replaceModel(path, pinned, files, nil, failure, err)
+	}
+	if pinned {
+		model.minCosine = cutoff
+		log.Printf("Loaded configured model %s for %s (minimum cosine %g)", path, scope, cutoff)
+	}
+	return s.replaceModel(path, pinned, files, model, "", nil)
+}
+
+func (s *Store) replaceModel(path string, pinned bool, files []modelFile, model *encoder, fallback string, err error) (*encoder, string) {
+	if s.model != model {
+		for _, idx := range s.indexes {
+			idx.indexedBy = nil
+		}
+	}
+	s.model, s.modelPath, s.modelPinned, s.modelFiles, s.vectorFallback = model, path, pinned, files, fallback
+	if err != nil {
 		if s.modelError != err.Error() {
-			log.Printf("Cannot load BIGBRAIN_EMBEDDINGS %q: %v. Check the local model files and their checksums.", path, err)
+			log.Printf("Hybrid fallback %s for %q: %v. Check the local model settings and files.", fallback, path, err)
 		}
 		s.modelError = err.Error()
 	} else {
@@ -93,12 +151,12 @@ func (s *Store) vectorModel() (*encoder, string) {
 	return s.model, s.vectorFallback
 }
 
-func (s *Store) queryVector(ctx context.Context, text string, indexes collection, progress func(protocol.IndexProgress)) ([]float32, string, error) {
-	model, fallback := s.vectorModel()
+func (s *Store) queryVector(ctx context.Context, request protocol.QueryRequest, indexes collection, progress func(protocol.IndexProgress)) ([]float32, string, error) {
+	model, fallback := s.vectorModel(request.Scope)
 	if model == nil {
 		return nil, fallback, nil
 	}
-	vector := model.encode(text)
+	vector := model.encode(request.Text)
 	if len(vector) == 0 {
 		return nil, "no_query_embedding", nil
 	}

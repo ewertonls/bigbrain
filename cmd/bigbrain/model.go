@@ -7,15 +7,21 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 
 	"github.com/ewertonls/bigbrain/internal/modelcatalog"
+	"github.com/ewertonls/bigbrain/internal/modelsettings"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
-func isModelAction(s string) bool { return s == "search" || s == "install" || s == "list" }
+func isModelAction(s string) bool {
+	switch s {
+	case "search", "install", "list", "use", "inherit", "reset", "dir":
+		return true
+	}
+	return false
+}
 
 func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 	if err := o.parse(flags, args); err != nil {
@@ -27,11 +33,23 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 	}
 	if !isModelAction(action) {
 		o.json = requestsJSON(flags, flags.Args()[1:], o.json)
-		return nil, invalid("Choose model search, install or list.")
+		return nil, invalid("Run bigbrain help model for available commands.")
 	}
 	args = flags.Args()[1:]
 	flags = newFlags("model " + action)
 	o.register(flags)
+	var scope scopeOptions
+	var resetDir bool
+	switch action {
+	case "use", "inherit", "reset":
+		if action != "inherit" {
+			flags.BoolVar(&scope.global, "global", false, "select the global model setting")
+		}
+		flags.StringVar(&scope.project, "project", "", "select a project by ID")
+		flags.BoolVar(&scope.current, "current-project", false, "select the configured project")
+	case "dir":
+		flags.BoolVar(&resetDir, "reset", false, "return to the default models directory")
+	}
 	if err := o.parse(flags, args); err != nil {
 		return parseError(flags, err)
 	}
@@ -42,15 +60,35 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 			return parseError(flags, err)
 		}
 	}
+	switch action {
+	case "use", "inherit", "reset":
+		if (action == "use" && arg == "") || (action != "use" && hasArg) {
+			return nil, invalid("Run bigbrain help model " + action + " for usage.")
+		}
+		selected, err := scope.resolve(flags)
+		if err != nil {
+			return nil, err
+		}
+		return configureModel(o, action, selected, arg, false)
+	case "dir":
+		if hasArg && (resetDir || arg == "") {
+			return nil, invalid("Choose an absolute models directory or --reset.")
+		}
+		return configureModel(o, action, "", arg, resetDir)
+	}
 	if (action == "install" && arg == "") || (action == "list" && hasArg) {
 		return nil, invalid("Run bigbrain help model " + action + " for usage.")
 	}
 	// The model store is shared across projects and database overrides.
-	data, err := databasePath("")
+	cfg, err := modelsettings.Read()
 	if err != nil {
-		return nil, err
+		return nil, protocol.NewError("MODEL_SETTINGS_ERROR", err.Error())
 	}
-	store := modelcatalog.New(filepath.Join(data, "models"))
+	dir, _, err := cfg.ModelsDirectory()
+	if err != nil {
+		return nil, protocol.NewError("MODEL_SETTINGS_ERROR", err.Error())
+	}
+	store := modelcatalog.New(dir)
 	if action == "install" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
