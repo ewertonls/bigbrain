@@ -120,11 +120,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintln(stderr, "Hybrid search used associative fallback. This local Blink revision has no catalog cutoff. Set one with bigbrain model cutoff --set VALUE for the project or --global.")
 		case "invalid_vector_cutoff":
 			fmt.Fprintln(stderr, "Hybrid search used associative fallback. Set BIGBRAIN_VECTOR_MIN_COSINE to a finite number between -1 and 1, or unset it, and restart the daemon.")
-		case "model_settings_invalid":
-			fmt.Fprintln(stderr, "Hybrid search used associative fallback (model_settings_invalid). Run bigbrain model cutoff --global to see the settings error.")
-		case "model_missing", "model_incompatible":
-			fmt.Fprintf(stderr, "Hybrid search used associative fallback (%s). Run bigbrain model dir to check configured paths and revisions.\n", q.Fallback)
-		case "model_unavailable", "vector_cache_unavailable":
+		case "model_missing", "model_incompatible", "model_settings_invalid", "model_unavailable", "vector_cache_unavailable":
 			path, _ := databasePath(options.db)
 			fmt.Fprintf(stderr, "Hybrid search used associative fallback (%s). See %s for the affected file and recovery details.\n", q.Fallback, filepath.Join(path, "daemon.log"))
 		}

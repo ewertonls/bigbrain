@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -102,7 +103,7 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 	// The model store is shared across projects and database overrides.
 	cfg, err := modelsettings.Read()
 	// Catalog commands can use the default store without a configuration home.
-	if err != nil && (os.Getenv("XDG_CONFIG_HOME") != "" || os.Getenv("HOME") != "") {
+	if err != nil && (filepath.IsAbs(os.Getenv("XDG_CONFIG_HOME")) || os.Getenv("HOME") != "") {
 		return nil, protocol.NewError("MODEL_SETTINGS_ERROR", err.Error())
 	}
 	dir, _, err := cfg.ModelsDirectory()

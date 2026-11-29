@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -31,11 +32,14 @@ type Settings struct {
 
 func File() (string, error) {
 	dir := os.Getenv("XDG_CONFIG_HOME")
-	if dir == "" {
-		var err error
-		dir, err = os.UserConfigDir()
+	if !filepath.IsAbs(dir) {
+		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
+		}
+		dir = filepath.Join(home, ".config")
+		if runtime.GOOS == "darwin" {
+			dir = filepath.Join(home, "Library", "Application Support")
 		}
 	}
 	if !filepath.IsAbs(dir) {

@@ -71,7 +71,7 @@ func (s *Store) vectorModel(scope string) (*encoder, float64, string) {
 	if path == "" || raw == "" {
 		cfg, err = modelsettings.Read()
 		if err != nil {
-			s.replaceModel("", false, nil, nil, "model_settings_invalid", err)
+			s.clearModel("model_settings_invalid", err)
 			return nil, 0, "model_settings_invalid"
 		}
 	}
@@ -105,23 +105,32 @@ func (s *Store) vectorModel(scope string) (*encoder, float64, string) {
 func (s *Store) configuredModel(cfg modelsettings.Settings, scope string) (*encoder, string) {
 	ref, _ := cfg.Selection(scope)
 	if ref.ID == "" {
-		return s.replaceModel("", false, nil, nil, "model_not_configured", nil)
+		if len(cfg.Projects) == 0 {
+			return s.clearModel("model_not_configured", nil)
+		}
+		// Another project's next query can reuse the resident model and indexes.
+		return nil, "model_not_configured"
 	}
 	dir, _, err := cfg.ModelsDirectory()
 	if err != nil {
-		return s.replaceModel("", false, nil, nil, "model_settings_invalid", err)
+		return s.clearModel("model_settings_invalid", err)
 	}
-	b, err := modelcatalog.New(dir).Resolve(ref.ID, ref.Revision)
+	bundle, err := modelcatalog.New(dir).Resolve(ref.ID, ref.Revision)
 	if err != nil {
-		return s.replaceModel("", false, nil, nil, "model_incompatible", err)
+		return s.clearModel("model_incompatible", err)
 	}
-	return s.loadModel(b.Path, &b)
+	return s.loadModel(bundle.Path, &bundle)
 }
 
 func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle) (*encoder, string) {
 	pinned := bundle != nil
 	files, err := modelFiles(path, pinned)
 	if err == nil && path == s.modelPath && pinned == s.modelPinned && slices.Equal(s.modelFiles, files) {
+		if pinned {
+			if err := bundle.CheckStorePath(); err != nil {
+				return s.replaceModel(path, pinned, nil, nil, "model_incompatible", err)
+			}
+		}
 		return s.model, s.vectorFallback
 	}
 	failure := "model_unavailable"
@@ -160,6 +169,10 @@ func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle) (*encoder, s
 		log.Printf("Loaded configured model %s", path)
 	}
 	return s.replaceModel(path, pinned, files, model, "", nil)
+}
+
+func (s *Store) clearModel(fallback string, err error) (*encoder, string) {
+	return s.replaceModel("", false, nil, nil, fallback, err)
 }
 
 func (s *Store) replaceModel(path string, pinned bool, files []modelFile, model *encoder, fallback string, err error) (*encoder, string) {

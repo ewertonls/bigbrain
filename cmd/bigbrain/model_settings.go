@@ -140,6 +140,18 @@ func writeModelSettings(action, scope, arg string) (modelsettings.Settings, erro
 	defer cancel()
 	var saved modelsettings.Settings
 	err = updateStateWithReader(ctx, path, modelsettings.ReadFile, func(s *modelsettings.Settings) error {
+		if action == "dir" {
+			if arg == "" {
+				s.Directory = ""
+			} else if err := s.SetDirectory(arg); err != nil {
+				return err
+			}
+		}
+		// Commands that report a models directory must resolve it before committing.
+		dir, _, err := s.ModelsDirectory()
+		if action != "cutoff" && err != nil {
+			return err
+		}
 		switch action {
 		case "cutoff":
 			var cutoff *float64
@@ -151,12 +163,6 @@ func writeModelSettings(action, scope, arg string) (modelsettings.Settings, erro
 				cutoff = &value
 			}
 			s.SetCutoff(scope, cutoff)
-		case "dir":
-			if arg == "" {
-				s.Directory = ""
-			} else if err := s.SetDirectory(arg); err != nil {
-				return err
-			}
 		case "use":
 			id, rev, pinned := strings.Cut(arg, "@")
 			if id == "" {
@@ -164,10 +170,6 @@ func writeModelSettings(action, scope, arg string) (modelsettings.Settings, erro
 			}
 			if pinned && rev == "" {
 				return errors.New("supply a revision after @")
-			}
-			dir, _, err := s.ModelsDirectory()
-			if err != nil {
-				return err
 			}
 			m := inspectSelection(modelcatalog.New(dir), modelsettings.Reference{ID: id, Revision: rev})
 			if m.State != "installed" {
