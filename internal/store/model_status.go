@@ -13,29 +13,26 @@ import (
 // Queries and status resolve the same immutable model and settings snapshot.
 // Status may also describe saved fields bypassed by explicit daemon overrides.
 func (s *Store) vectorModel(scope string) (*encoder, float64, string) {
-	model, state := s.resolveVectorModel(scope, false)
+	state := s.resolveVectorModel(scope, false)
 	if !state.Ready {
 		return nil, 0, state.Fallback
 	}
-	return model, *state.MinCosine, ""
+	return s.model, *state.MinCosine, ""
 }
 
 func (s *Store) ModelStatus(req protocol.ModelStatusRequest) (protocol.ActiveModel, error) {
-	// Inspect another scope without replacing the encoder or invalidating
-	// in-memory document indexes used by an ongoing sequence of queries.
-	probe := Store{model: s.model, modelPath: s.modelPath, modelPinned: s.modelPinned,
-		modelFiles: s.modelFiles, modelError: s.modelError, vectorFallback: s.vectorFallback}
-	_, state := probe.resolveVectorModel(req.Scope, true)
-	return state, nil
+	return s.resolveVectorModel(req.Scope, true), nil
 }
 
-func (s *Store) resolveVectorModel(scope string, describe bool) (*encoder, protocol.ActiveModel) {
+func (s *Store) resolveVectorModel(scope string, describe bool) protocol.ActiveModel {
+	s.modelMu.Lock()
+	defer s.modelMu.Unlock()
 	path, raw := os.Getenv("BIGBRAIN_EMBEDDINGS"), os.Getenv("BIGBRAIN_VECTOR_MIN_COSINE")
 	off := os.Getenv("BIGBRAIN_VECTOR_INDEX") == "off"
 	st := protocol.ActiveModel{}
 	if off && !describe {
 		st.Fallback = "vector_index_disabled"
-		return nil, st
+		return st
 	}
 	var cfg modelsettings.Settings
 	var cfgErr error
@@ -75,37 +72,41 @@ func (s *Store) resolveVectorModel(scope string, describe bool) (*encoder, proto
 	if off {
 		st.VectorSource, st.Fallback, st.State = "environment", "vector_index_disabled", "disabled"
 		st.Problem = "Unset BIGBRAIN_VECTOR_INDEX in the daemon environment and restart the daemon to enable vector search."
-		return nil, st
+		return st
 	}
 	if cfgErr != nil && (path == "" || raw == "") {
-		s.replaceModel("", false, nil, nil, "model_settings_invalid", cfgErr)
+		if !describe {
+			s.setQueryModel(nil, modelInspection{fallback: "model_settings_invalid", problem: cfgErr.Error()})
+		}
 		st.Fallback, st.State, st.Problem = "model_settings_invalid", "invalid_settings", cfgErr.Error()
-		return nil, st
+		return st
 	}
 	if cutoffErr != nil {
 		st.State, st.Fallback, st.Problem = "invalid_cutoff", "invalid_vector_cutoff", cutoffErr.Error()
-		return nil, st
+		return st
 	}
-	var model *encoder
+	var model modelInspection
 	switch {
 	case path != "":
-		model, st.Fallback = s.loadModel(path, nil)
+		model = s.loadModel(path, nil, describe)
 	case st.Model.ID == "":
-		_, st.Fallback = s.replaceModel("", false, nil, nil, "model_not_configured", nil)
+		model.fallback = "model_not_configured"
 	case resolveErr != nil:
-		reason := "model_incompatible"
+		model.fallback, model.problem = "model_incompatible", resolveErr.Error()
 		if st.ModelsDirectory == "" {
-			reason = "model_settings_invalid"
+			model.fallback = "model_settings_invalid"
 		}
-		_, st.Fallback = s.replaceModel("", false, nil, nil, reason, resolveErr)
 	default:
-		model, st.Fallback = s.loadModel(bundle.Path, bundle)
+		model = s.loadModel(bundle.Path, bundle, describe)
 	}
-	if model == nil {
+	if model.fallback != "" {
+		st.Fallback = model.fallback
 		if describe {
-			st.State, st.Problem = modelProblem(st.Fallback, st.Model, s.modelError)
+			st.State, st.Problem = modelProblem(model.fallback, st.Model, model.problem)
+		} else if model.path == "" {
+			s.setQueryModel(nil, model)
 		}
-		return nil, st
+		return st
 	}
 	if path != "" {
 		st.Model.Format = model.format
@@ -123,10 +124,10 @@ func (s *Store) resolveVectorModel(scope string, describe bool) (*encoder, proto
 	if st.MinCosine == nil {
 		st.Fallback, st.State = "model_cutoff_required", "cutoff_required"
 		st.Problem = "Set a cutoff for this local model with bigbrain model cutoff --set VALUE."
-		return nil, st
+		return st
 	}
 	st.State, st.Ready = "ready", true
-	return model, st
+	return st
 }
 
 func modelProblem(reason string, model protocol.ModelIdentity, detail string) (string, string) {

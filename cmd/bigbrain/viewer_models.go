@@ -10,6 +10,7 @@ import (
 
 	"github.com/ewertonls/bigbrain/internal/modelcatalog"
 	"github.com/ewertonls/bigbrain/internal/modelsettings"
+	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
 type modelInput struct {
@@ -45,10 +46,10 @@ func (i *viewerInstall) start(dir, id string) (installJob, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.closed {
-		return installJob{}, errors.New("This Explorer is closing.")
+		return installJob{}, invalid("This Explorer is closing.")
 	}
 	if i.cancel != nil {
-		return i.job, errors.New("An installation is already running in this Explorer.")
+		return i.job, invalid("An installation is already running in this Explorer.")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	i.cancel, i.done = cancel, make(chan struct{})
@@ -81,7 +82,7 @@ func (i *viewerInstall) status(cancelID string) (installJob, error) {
 	defer i.mu.Unlock()
 	if cancelID != "" {
 		if i.job.ID != cancelID {
-			return installJob{}, errors.New("The displayed installation has changed. Refresh its status.")
+			return installJob{}, invalid("The displayed installation has changed. Refresh its status.")
 		}
 		if i.cancel != nil {
 			i.cancel()
@@ -144,8 +145,10 @@ func (v *viewer) modelOperation(ctx context.Context, op string, q modelInput) (a
 		default:
 			return nil, invalid("Unknown model setting.")
 		}
-		_, err := writeModelSettings(q.Action, q.Scope, q.Value)
-		return struct{}{}, err
+		if _, err := writeModelSettings(q.Action, q.Scope, q.Value); err != nil {
+			return nil, protocol.NewError("MODEL_SETTINGS_ERROR", err.Error())
+		}
+		return struct{}{}, nil
 	case "model_job":
 		return v.install.status("")
 	case "model_cancel":
@@ -156,20 +159,24 @@ func (v *viewer) modelOperation(ctx context.Context, op string, q modelInput) (a
 	}
 	cfg, err := modelsettings.Read()
 	if err != nil {
-		return nil, err
+		return nil, protocol.NewError("MODEL_SETTINGS_ERROR", err.Error())
 	}
 	dir, _, err := cfg.ModelsDirectory()
 	if err != nil {
-		return nil, err
+		return nil, protocol.NewError("MODEL_SETTINGS_ERROR", err.Error())
 	}
 	switch op {
 	case "model_directories":
 		return modelDirectories(dir, q.Value)
 	case "model_catalog":
-		return modelcatalog.New(dir).Search(q.Value)
+		models, err := modelcatalog.New(dir).Search(q.Value)
+		if err != nil {
+			return nil, protocol.NewError("MODEL_STORE_ERROR", err.Error())
+		}
+		return models, nil
 	case "model_install":
 		if _, err := modelcatalog.New(dir).Resolve(q.Value, ""); err != nil {
-			return nil, err
+			return nil, protocol.NewError("MODEL_INSTALL_FAILED", err.Error())
 		}
 		return v.install.start(dir, q.Value)
 	}
@@ -193,12 +200,12 @@ func modelDirectories(configured, path string) (directoryChoices, error) {
 		}
 	}
 	if !filepath.IsAbs(path) {
-		return directoryChoices{}, errors.New("Choose an absolute directory.")
+		return directoryChoices{}, invalid("Choose an absolute directory.")
 	}
 	path = filepath.Clean(path)
 	entries, err := os.ReadDir(path)
 	if err != nil {
-		return directoryChoices{}, err
+		return directoryChoices{}, protocol.NewError("MODEL_STORE_ERROR", err.Error())
 	}
 	result := directoryChoices{Path: path, Parent: filepath.Dir(path), Children: []string{}}
 	for _, e := range entries {

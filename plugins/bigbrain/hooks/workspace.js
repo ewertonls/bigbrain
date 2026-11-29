@@ -109,6 +109,10 @@ export function workspace($, p) {
       if (value === p.scope) return
       const page = p.page
       p.scope = value
+      p.modelStatus = null
+      p.automation = null
+      p.picker = null
+      p.install = null
       p.trail = []
       p.term = ''
       // Remove the previous scope's rows even when the next read fails.

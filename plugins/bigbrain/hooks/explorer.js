@@ -70,12 +70,12 @@ async function open($) {
       panel.daemon = status.daemon?.state || 'unknown'
       panel.scope = status.binding.models_only ? 'global' : status.binding.include_global === false ? 'project' : 'combined'
       panel.actions = workspace($, panel)
-      if (status.binding.models_only || panel.daemon !== 'running') await panel.actions.settings()
-      else await panel.actions.overview()
     } catch (err) {
       await stopViewer(panel)
       throw err
     }
+    if (panel.binding.models_only || panel.daemon !== 'running') await panel.actions.settings()
+    else await panel.actions.overview()
   })
 }
 

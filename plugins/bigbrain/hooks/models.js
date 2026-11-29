@@ -1,8 +1,7 @@
 // Model state comes from the viewer serving this pane and its pinned workspace.
 export function modelActions(p, api) {
-  const call = (op, args = {}) => api('model_' + op, {
-    scope: p.scope === 'global' ? 'global' : p.binding.scope, ...args,
-  })
+  const selectedScope = () => p.scope === 'global' ? 'global' : p.binding.scope
+  const call = (op, args = {}) => api('model_' + op, { scope: selectedScope(), ...args })
   async function catalogSearch(value) {
     try {
       const models = await call('catalog', { value })
@@ -14,9 +13,11 @@ export function modelActions(p, api) {
     }
   }
   async function refresh() {
+    const scope = selectedScope()
     const [status, catalog, job] = await Promise.all([
       call('status'), catalogSearch(p.modelTerm || ''), call('job'),
     ])
+    if (p.closed || scope !== selectedScope()) return
     p.modelStatus = status
     p.daemon = status.daemon.state
     p.catalog = catalog
@@ -37,10 +38,11 @@ export function modelActions(p, api) {
       p.modelTerm = value.trim()
       p.catalog = await catalogSearch(p.modelTerm)
     },
-    async save(action, value = '') {
-      const args = { action, value }
-      if (action === 'dir') args.scope = 'global'
-      await call('edit', args)
+    async save(scope, action, value = '') {
+      if (action !== 'dir' && (scope !== selectedScope() || scope !== p.modelStatus?.scope)) {
+        throw new Error('The selected scope changed. Refresh model settings.')
+      }
+      await call('edit', { scope, action, value })
       p.picker = null
       await refresh()
     },
@@ -80,9 +82,9 @@ export function modelControls(p, { heading, txt, muted, button, select, input, c
   body.push(card('Configured intent', result.configured),
     card('Active daemon', result.active, result.active ? 'PID ' + result.daemon.pid : result.problem || 'No live model status.'))
   if (global) {
-    if (result.configured.model.source === 'global') body.push(button('model-reset', 'Clear global model', () => a.save('reset')))
+    if (result.configured.model.source === 'global') body.push(button('model-reset', 'Clear global model', () => a.save(result.scope, 'reset')))
   } else {
-    body.push(button('model-inherit', 'Inherit global model', () => a.save('inherit'), {
+    body.push(button('model-inherit', 'Inherit global model', () => a.save(result.scope, 'inherit'), {
       disabled: result.configured.model.source !== 'project',
     }))
   }
@@ -92,7 +94,7 @@ export function modelControls(p, { heading, txt, muted, button, select, input, c
       muted(m.repo + ' · ' + m.revision))
     if (m.problem) body.push(txt(m.problem + '. Move the damaged revision aside before reinstalling.'))
     else if (m.installed) body.push(button('model-use-' + m.id, global ? 'Use globally' : 'Use for project',
-      () => a.save('use', m.id + '@' + m.revision)))
+      () => a.save(result.scope, 'use', m.id + '@' + m.revision)))
     else body.push(button('model-install-' + m.id, 'Install model', () => a.install(m.id), { disabled: p.install?.state === 'running' }))
   }
   if (!p.catalog.length) body.push(muted(p.catalogProblem || 'No matching models.'))
@@ -107,14 +109,14 @@ export function modelControls(p, { heading, txt, muted, button, select, input, c
   }
   body.push(heading('Global models directory'), txt(result.configured.models_directory),
     button('model-directory', 'Choose directory', () => a.browse()),
-    button('model-default-dir', 'Reset to default', () => a.save('dir')))
+    button('model-default-dir', 'Reset to default', () => a.save('global', 'dir')))
   if (p.picker) {
     const d = p.picker
     body.push(txt(d.path), button('model-parent', 'Parent directory', () => a.browse(d.parent)))
     if (d.children.length) body.push(select('model-children', '', d.children.map((name) => ({ value: name, label: name })),
       (name) => a.browse(d.path.replace(/\/$/, '') + '/' + name), 'Subdirectory'))
-    body.push(input('model-path', 'Absolute models directory', d.path, (path) => a.save('dir', path)),
-      button('model-choose', 'Use this directory', () => a.save('dir', d.path)),
+    body.push(input('model-path', 'Absolute models directory', d.path, (path) => a.save('global', 'dir', path)),
+      button('model-choose', 'Use this directory', () => a.save('global', 'dir', d.path)),
       button('model-close-picker', 'Close picker', () => { p.picker = null }))
   }
   return body

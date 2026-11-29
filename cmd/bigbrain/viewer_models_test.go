@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
 // Redirect only the fixed catalog request to an isolated, paused HTTP body.
@@ -27,6 +29,31 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	local := r.Clone(r.Context())
 	local.URL.Scheme, local.URL.Host, local.Host = f.target.Scheme, f.target.Host, f.target.Host
 	return f.client.RoundTrip(local)
+}
+
+func TestViewerReturnsModelValidationErrors(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", root)
+	v := viewer{host: "127.0.0.1:8000", token: "test", workspace: pluginOptions{cwd: root}, db: filepath.Join(root, "db")}
+	for _, tc := range []struct{ op, body, code, message string }{
+		{"edit", `{"scope":"global","action":"dir","value":"relative"}`, "MODEL_SETTINGS_ERROR", "use an absolute path"},
+		{"edit", `{"scope":"global","action":"use","value":"unknown"}`, "MODEL_SETTINGS_ERROR", "cannot select"},
+		{"directories", `{"scope":"global","value":"relative"}`, "INVALID_REQUEST", "absolute directory"},
+		{"cancel", `{"scope":"global","job":"old"}`, "INVALID_REQUEST", "installation has changed"},
+	} {
+		req := httptest.NewRequest("POST", "http://"+v.host+"/api/model_"+tc.op, strings.NewReader(tc.body))
+		req.Header.Set("Origin", "http://"+v.host)
+		req.Header.Set("Authorization", "Bearer test")
+		w := httptest.NewRecorder()
+		v.ServeHTTP(w, req)
+		var reply protocol.Response
+		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != http.StatusBadRequest || reply.Error == nil || reply.Error.Code != tc.code || !strings.Contains(reply.Error.Message, tc.message) {
+			t.Errorf("%s: %d %s", tc.op, w.Code, w.Body.String())
+		}
+	}
 }
 
 func TestViewerInstallOutlivesRequestAndCancelsPartialTransfer(t *testing.T) {

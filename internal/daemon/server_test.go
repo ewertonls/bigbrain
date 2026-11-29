@@ -9,8 +9,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
+	"github.com/ewertonls/bigbrain/internal/store"
 )
 
 func TestConnectOnlyDoesNotStartDatabase(t *testing.T) {
@@ -52,4 +54,32 @@ func TestOperationReleasesDatabaseLockAfterPanic(t *testing.T) {
 		t.Fatal("database lock is still held after operation panicked")
 	}
 	state.databaseMu.Unlock()
+}
+
+func TestModelStatusIsIndependentOfGraphOperations(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("BIGBRAIN_VECTOR_INDEX", "off")
+	state := &serverState{database: &store.Store{}, identity: protocol.StatusResult{InstanceID: "test"}}
+	request := httptest.NewRequest(http.MethodPost, "/v1/model-status", strings.NewReader(`{"scope":"global"}`))
+	request.Header.Set(instanceHeader, state.identity.InstanceID)
+	request.Header.Set(versionHeader, strconv.Itoa(protocol.Version))
+	response := httptest.NewRecorder()
+	done := make(chan struct{})
+	state.databaseMu.Lock()
+	defer func() {
+		state.databaseMu.Unlock()
+		<-done
+	}()
+	go func() {
+		defer close(done)
+		state.routes().ServeHTTP(response, request)
+	}()
+	select {
+	case <-done:
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"state":"disabled"`) {
+			t.Fatalf("unexpected model status: %d %s", response.Code, response.Body.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("model status waited for the graph lock")
+	}
 }

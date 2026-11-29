@@ -200,6 +200,7 @@ test(
       last: null,
     }
     const requests: string[] = []
+    let failGlobalStatus = true
     on('session.id', () => ({ value: 'desktop-chat' }))
     on('session.cwd', () => ({ value: '/workspace' }))
     on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -225,6 +226,11 @@ test(
       let result: unknown
       switch (op) {
         case 'model_status': {
+          if (data.scope === 'global' && failGlobalStatus) {
+            failGlobalStatus = false
+            return { value: { ok: false, status: 503, headers: {},
+              text: JSON.stringify({ error: { message: 'Model status unavailable' } }) } }
+          }
           const config = {
             state: 'installed', model: { id: 'blink-multilingual', source: 'project' },
             models_directory: '/models', directory_source: 'global', min_cosine: 0.15,
@@ -234,9 +240,12 @@ test(
             active: { ...config, state: 'ready', min_cosine: 0.6, cutoff_source: 'environment' } }
           break
         }
-        case 'model_catalog': result = []; break
+        case 'model_catalog': result = [{ id: 'blink', revision: 'rev', installed: true }]; break
         case 'model_job': result = {}; break
-        case 'model_edit': expect(data.action).toBe('inherit'); result = {}; break
+        case 'model_edit':
+          if (data.scope === 'global') expect(data).toEqual({ scope: 'global', action: 'use', value: 'blink@rev' })
+          else expect(data.action).toBe('inherit')
+          result = {}; break
         case 'status':
           result = {
             binding: { scope: 'project:demo', include_global: true, session_id: 'desktop-chat' },
@@ -346,5 +355,14 @@ test(
     expect(requests).toContain('model_edit:project:demo:undefined')
     await ui.press({ key: 'pause' })
     expect(await ui.find({ key: 'pause', text: 'Resume recall' })).toBeDefined()
+    expect(await ui.find({ key: 'model-use-blink', text: 'Use for project' })).toBeDefined()
+    await ui.select({ key: 'scope', value: 'global' })
+    expect(await ui.find({ type: 'Text', text: 'Model status unavailable' })).toBeDefined()
+    expect(await ui.find({ key: 'model-use-blink' })).toBeUndefined()
+    expect(await ui.find({ key: 'pause' })).toBeUndefined()
+    await ui.press({ key: 'model-refresh' })
+    expect(await ui.find({ key: 'model-use-blink', text: 'Use globally' })).toBeDefined()
+    await ui.press({ key: 'model-use-blink' })
+    expect(requests).toContain('model_edit:global:undefined')
   },
 )

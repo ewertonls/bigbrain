@@ -1,7 +1,7 @@
 // The browser viewer and the Codex panel use the same model operations.
 async function mountModelSettings(host, api, scope, current, daemonStatus) {
   const call = (op, args = {}) => api("model_" + op, { scope, ...args });
-  const refresh = action("Refresh status", loadStatus, "text-button");
+  const refresh = action("Refresh status", refreshSettings, "text-button");
   const status = section("Embedding model", refresh);
   const cards = element("div", null, "model-cards");
   status.append(cards);
@@ -31,7 +31,7 @@ async function mountModelSettings(host, api, scope, current, daemonStatus) {
   );
   directory.append(location, controls, picker);
   host.append(status, catalog, directory);
-  let jobGeneration = 0, catalogGeneration = 0;
+  let jobGeneration = 0, catalogGeneration = 0, statusGeneration = 0;
   let displayedJob, transferTitle, progressBar, progressText;
 
   function configCard(title, config, detail, unavailable) {
@@ -70,8 +70,9 @@ async function mountModelSettings(host, api, scope, current, daemonStatus) {
     return card;
   }
   async function loadStatus() {
+    const gen = ++statusGeneration;
     const next = await call("status");
-    if (!current()) return;
+    if (!current() || gen !== statusGeneration) return;
     daemonStatus(next.daemon.state);
     cards.replaceChildren(
       configCard("Configured intent", next.configured),
@@ -139,7 +140,12 @@ async function mountModelSettings(host, api, scope, current, daemonStatus) {
   function watchJob(job) {
     const gen = ++jobGeneration;
     if (!current()) return;
-    if (!job.id) return;
+    for (const button of results.querySelectorAll("[data-install]")) button.disabled = job.state === "running";
+    if (!job.id) {
+      displayedJob = null;
+      transfer.replaceChildren();
+      return;
+    }
     if (displayedJob?.id !== job.id || displayedJob.state !== job.state) {
       transferTitle = element("strong");
       transfer.replaceChildren(transferTitle, element("small", job.model + " · " + job.directory));
@@ -155,7 +161,6 @@ async function mountModelSettings(host, api, scope, current, daemonStatus) {
     const label = "Installation · " + (job.state === "running" ? job.phase : job.state);
     if (transferTitle.textContent !== label) transferTitle.textContent = label;
     displayedJob = job;
-    for (const button of results.querySelectorAll("[data-install]")) button.disabled = job.state === "running";
     if (job.state !== "running") return;
     if (job.total) {
       progressBar.max = job.total;
@@ -173,5 +178,13 @@ async function mountModelSettings(host, api, scope, current, daemonStatus) {
       } catch (e) { if (current()) el("notice").textContent = e.message; }
     }, 400);
   }
-  await Promise.all([loadStatus(), loadCatalog(), call("job").then(watchJob)]);
+  async function refreshSettings() {
+    const gen = ++jobGeneration;
+    const job = await call("job");
+    if (!current()) return;
+    if (gen === jobGeneration) watchJob(job);
+    el("notice").textContent = "";
+    await Promise.all([loadStatus(), loadCatalog()]);
+  }
+  await refreshSettings();
 }

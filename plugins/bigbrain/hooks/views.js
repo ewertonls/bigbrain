@@ -363,6 +363,7 @@ export function draw($, event, p, run, reopen) {
     if (p.modelStatus) body.push(...modelControls(p, { heading, txt, muted, button, select, col, row,
       input: (key, placeholder, value, submit) => Input({ key, placeholder, value, onSubmit: (v) => run(() => submit(v)) }),
     }, ui))
+    else body.push(button('model-refresh', 'Refresh status', a.settings))
     if (!p.binding.models_only && p.daemon === 'stopped') body.push(button('start-daemon', 'Start daemon', a.start))
     if (p.automation) {
       const { policy, last, hooks } = p.automation

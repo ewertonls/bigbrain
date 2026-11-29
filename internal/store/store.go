@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -22,15 +23,13 @@ type Store struct {
 	database       *lbug.Database
 	connection     *lbug.Connection
 	indexes        map[string]*scopeIndex
+	modelMu        sync.Mutex // Status can inspect model files independently of graph operations.
 	model          *encoder
-	modelPath      string
-	modelPinned    bool
-	modelFiles     []modelFile
-	modelError     string
+	activeModel    modelInspection
+	inspectedModel modelInspection
 	cachePath      string
 	cache          *bolt.DB
 	projectIndex   string
-	vectorFallback string
 
 	// The process-level acceptance tests use these transaction boundaries.
 	BeforeCommit func()

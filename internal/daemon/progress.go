@@ -65,5 +65,7 @@ func (s *serverState) queryWithProgress(w http.ResponseWriter, r *http.Request, 
 			_ = controller.SetWriteDeadline(time.Time{})
 		}
 	}
+	s.databaseMu.Lock()
+	defer s.databaseMu.Unlock()
 	return s.database.QueryWithProgress(r.Context(), request, report)
 }

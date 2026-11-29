@@ -59,11 +59,29 @@ func modelFiles(path string, pinned bool) ([]modelFile, error) {
 	return files, nil
 }
 
-func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle) (*encoder, string) {
+// A status probe retains verification metadata, never a second set of weights.
+type modelInspection struct {
+	path   string
+	pinned bool
+	files  []modelFile
+	modelMetadata
+	fallback, problem string
+}
+
+func (m modelInspection) matches(path string, pinned bool, files []modelFile) bool {
+	return m.path == path && m.pinned == pinned && slices.Equal(m.files, files)
+}
+
+func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle, inspectOnly bool) modelInspection {
 	pinned := bundle != nil
 	files, err := modelFiles(path, pinned)
-	if err == nil && path == s.modelPath && pinned == s.modelPinned && slices.Equal(s.modelFiles, files) {
-		return s.model, s.vectorFallback
+	if err == nil {
+		if s.activeModel.matches(path, pinned, files) {
+			return s.activeModel
+		}
+		if inspectOnly && s.inspectedModel.matches(path, pinned, files) {
+			return s.inspectedModel
+		}
 	}
 	failure := "model_unavailable"
 	var pinnedModel modelcatalog.Model
@@ -89,32 +107,35 @@ func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle) (*encoder, s
 			}
 		}
 	}
+	result := modelInspection{path: path, pinned: pinned, files: files}
 	if err != nil {
-		return s.replaceModel(path, pinned, files, nil, failure, err)
+		result.fallback, result.problem = failure, err.Error()
+		model = nil
+	} else {
+		if pinned {
+			model.defaultMinCosine = &pinnedModel.DefaultMinCosine
+			log.Printf("Loaded configured model %s", path)
+		}
+		result.modelMetadata = model.modelMetadata
 	}
-	if pinned {
-		model.defaultMinCosine = &pinnedModel.DefaultMinCosine
-		log.Printf("Loaded configured model %s", path)
+	if !inspectOnly {
+		s.setQueryModel(model, result)
+	} else if err == nil {
+		s.inspectedModel = result
 	}
-	return s.replaceModel(path, pinned, files, model, "", nil)
+	return result
 }
 
-func (s *Store) replaceModel(path string, pinned bool, files []modelFile, model *encoder, fallback string, err error) (*encoder, string) {
+func (s *Store) setQueryModel(model *encoder, result modelInspection) {
 	if s.model != model {
 		for _, idx := range s.indexes {
 			idx.indexedBy = nil
 		}
 	}
-	s.model, s.modelPath, s.modelPinned, s.modelFiles, s.vectorFallback = model, path, pinned, files, fallback
-	if err != nil {
-		if s.modelError != err.Error() {
-			log.Printf("Hybrid fallback %s for %q: %v. Check the local model settings and files.", fallback, path, err)
-		}
-		s.modelError = err.Error()
-	} else {
-		s.modelError = ""
+	if result.problem != "" && s.activeModel.problem != result.problem {
+		log.Printf("Hybrid fallback %s for %q: %s. Check the local model settings and files.", result.fallback, result.path, result.problem)
 	}
-	return s.model, s.vectorFallback
+	s.model, s.activeModel = model, result
 }
 
 type queryEmbedding struct {

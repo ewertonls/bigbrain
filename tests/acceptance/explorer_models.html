@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Explorer model settings regression</title>
+<div id="notice"></div>
+<main></main>
+<output>Running</output>
+<script src="../../cmd/bigbrain/web/dom.js"></script>
+<script src="../../cmd/bigbrain/web/models.js"></script>
+<script>
+async function testRefresh() {
+  const host = document.querySelector("main");
+  const button = label => [...host.querySelectorAll("button")].find(b => b.textContent === label);
+  function check(ok, message) { if (!ok) throw new Error(message); }
+  async function waitFor(condition, message) {
+    for (let i = 0; i < 100 && !condition(); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    check(condition(), message);
+  }
+  let directory = "/installed", installed = true, job = {}, failPoll = false;
+  async function api(op) {
+    switch (op) {
+      case "model_status":
+        return { daemon: { state: "stopped" }, configured: { model: {}, models_directory: directory } };
+      case "model_catalog":
+        return [{ id: "fixture", revision: "v1", installed }];
+      case "model_job":
+        if (failPoll) {
+          failPoll = false;
+          throw new Error("Progress unavailable");
+        }
+        return { ...job };
+      default: throw new Error("Unexpected operation " + op);
+    }
+  }
+  await mountModelSettings(host, api, "global", () => true, () => {});
+  check(button("Use globally"), "Installed model missing");
+  directory = "/empty";
+  installed = false;
+  await button("Refresh status").onclick();
+  check(host.querySelector(".model-path").textContent === directory, "Directory is stale");
+  check(button("Install model") && !button("Use globally"), "Catalog is stale");
+
+  job = { id: "transfer", model: "fixture", directory, state: "running", received: 1, total: 8 };
+  await button("Refresh status").onclick();
+  check(button("Cancel installation") && button("Install model").disabled, "Running job missing");
+  failPoll = true;
+  await waitFor(() => el("notice").textContent === "Progress unavailable", "Poll failure was not observed");
+  await button("Refresh status").onclick();
+  job.state = "installed";
+  installed = true;
+  await waitFor(() => button("Use globally") && !button("Cancel installation"), "Polling did not resume");
+  check(el("notice").textContent === "", "Old error is still displayed");
+}
+testRefresh().then(() => document.querySelector("output").textContent = "PASS")
+  .catch(error => document.querySelector("output").textContent = "FAIL: " + error.message);
+</script>
