@@ -100,7 +100,7 @@ func checkGoldens(t *testing.T, dir, path string) {
 			any := false
 			for i, v := range got {
 				want := math.Float32frombits(binary.LittleEndian.Uint32(c.F32LE[i*4:]))
-				if math.IsNaN(float64(v)) || math.Abs(float64(v-want)) > 1e-6 {
+				if diff := math.Abs(float64(v) - float64(want)); !(diff <= 1e-6) {
 					t.Fatalf("coordinate %d = %g, reference %g", i, v, want)
 				}
 				any = any || want != 0
@@ -161,5 +161,17 @@ func TestBertAccentNormalization(t *testing.T) {
 		if got := stripAccents(text); got != want {
 			t.Errorf("%q → %q, want %q", text, got, want)
 		}
+	}
+}
+
+// With accent stripping disabled, U+0130 expands before the fixed-length
+// split. Greek sigma lowercases independently of its position in the word.
+func TestScalarLowercaseWithoutAccentStripping(t *testing.T) {
+	tok := tokenizer{
+		lowercase: true, chunk: 2, maxWord: 100, longestPiece: 2,
+		vocab: map[string]int{"οσ": 1, "ος": 2, "i\u0307": 3, "x": 4},
+	}
+	if got, want := tok.ids("ΟΣ İX"), []int{1, 3, 4}; !slices.Equal(got, want) {
+		t.Fatalf("scalar lowercase IDs = %v, want %v", got, want)
 	}
 }

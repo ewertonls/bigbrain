@@ -49,7 +49,7 @@
       "special": true
     },
     {
-      "id": 133,
+      "id": 144,
       "content": "東京",
       "single_word": false,
       "lstrip": false,
@@ -58,7 +58,7 @@
       "special": false
     },
     {
-      "id": 134,
+      "id": 145,
       "content": "東京都",
       "single_word": false,
       "lstrip": false,
@@ -67,7 +67,7 @@
       "special": false
     },
     {
-      "id": 135,
+      "id": 146,
       "content": "MiXeD",
       "single_word": false,
       "lstrip": false,
@@ -235,7 +235,18 @@
       "##]": 129,
       "##!": 130,
       "##$": 131,
-      "##+": 132
+      "##+": 132,
+      "ɤ": 133,
+      "ꟓ": 134,
+      "ꟕ": 135,
+      "ƛ": 136,
+      "ɷ": 137,
+      "ɼ": 138,
+      "ꭋ": 139,
+      "ꭌ": 140,
+      "οσ": 141,
+      "ος": 142,
+      "i̇": 143
     }
   }
 }

@@ -1,0 +1,24 @@
+diff --git a/src/model.rs b/src/model.rs
+index 5b188fc..efdaac4 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -25,2 +25,3 @@ pub const DEFAULT_MAX_LENGTH: usize = 512;
+ thread_local! {
++    static POOLED_IDS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+     static TOKEN_IDS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+@@ -332,2 +333,9 @@ fn resolve_hub_model_files(repo: &ApiRepo, prefix: &str) -> Result<ModelFiles> {
+ impl StaticModel {
++    /// Trace the accepted IDs in this thread's int8 pooling loop during a single encode.
++    pub fn encode_single_with_ids(&self, text: &str) -> (Vec<usize>, Vec<f32>) {
++        POOLED_IDS.with_borrow_mut(Vec::clear);
++        let vector = self.encode_single(text);
++        (POOLED_IDS.take(), vector)
++    }
++
+     /// Load a Model2Vec model directly from in-memory bytes.
+@@ -1062,3 +1070,4 @@ impl StaticModel {
+             .map(|&id| id as usize)
+-            .filter(|&tok| Some(tok) != model.tokenizer.unk_token_id);
++            .filter(|&tok| Some(tok) != model.tokenizer.unk_token_id)
++            .inspect(|&id| POOLED_IDS.with_borrow_mut(|trace| trace.push(id)));
+         match &model.token_mapping {
