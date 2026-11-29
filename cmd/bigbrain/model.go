@@ -46,9 +46,9 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 		return nil, invalid("Run bigbrain help model " + action + " for usage.")
 	}
 	// The model store is shared across projects and database overrides.
-	data, err := databasePath("")
-	if err != nil {
-		return nil, err
+	data, err := defaultDataDirectory()
+	if err != nil || !filepath.IsAbs(data) {
+		return nil, protocol.NewError("MODEL_STORE_ERROR", "Set XDG_DATA_HOME to an absolute path or configure an absolute home directory.")
 	}
 	store := modelcatalog.New(filepath.Join(data, "models"))
 	if action == "install" {

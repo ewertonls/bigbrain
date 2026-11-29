@@ -243,6 +243,21 @@ func TestOfflineModelCatalog(t *testing.T) {
 	}
 }
 
+func TestModelStoreDirectoryError(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	var stdout, stderr bytes.Buffer
+	err := run([]string{"model", "list", "--db", t.TempDir(), "--json"}, &stdout, &stderr)
+	var reply protocol.Response
+	if decodeErr := json.Unmarshal(stdout.Bytes(), &reply); decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	if err == nil || reply.Error == nil || reply.Error.Code != "MODEL_STORE_ERROR" ||
+		!strings.Contains(reply.Error.Message, "XDG_DATA_HOME") || strings.Contains(reply.Error.Message, "--db") {
+		t.Fatalf("unexpected directory error: %s, %v", stdout.String(), err)
+	}
+}
+
 func TestGlobalWeightReviewRejectsProjectSelectionOutsideGit(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var stdout, stderr bytes.Buffer

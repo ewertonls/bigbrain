@@ -514,11 +514,19 @@ func databasePath(override string) (string, error) {
 	if override != "" {
 		return override, nil
 	}
+	dir, err := defaultDataDirectory()
+	if err != nil {
+		return "", protocol.NewError("DATABASE_UNAVAILABLE", "Set --db or configure a home directory.")
+	}
+	return dir, nil
+}
+
+func defaultDataDirectory() (string, error) {
 	base := os.Getenv("XDG_DATA_HOME")
 	if !filepath.IsAbs(base) {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return "", protocol.NewError("DATABASE_UNAVAILABLE", "Set --db or configure a home directory.")
+			return "", err
 		}
 		base = filepath.Join(home, ".local", "share")
 	}
