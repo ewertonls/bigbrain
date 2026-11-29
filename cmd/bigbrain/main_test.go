@@ -260,6 +260,16 @@ func TestModelStoreDirectoryError(t *testing.T) {
 	}
 }
 
+func TestModelListWithOnlyDataHome(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "relative")
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"model", "list"}, &stdout, &stderr); err != nil || stdout.String() != "No verified models installed.\n" {
+		t.Fatalf("model list: %s, %v", &stdout, err)
+	}
+}
+
 func TestGlobalWeightReviewRejectsProjectSelectionOutsideGit(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var stdout, stderr bytes.Buffer

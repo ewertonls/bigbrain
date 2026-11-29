@@ -116,9 +116,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	result, err := execute(args, &options)
 	if q, ok := result.(protocol.QueryResult); ok {
 		switch q.Fallback {
-		case "model_missing", "model_incompatible", "model_settings_invalid":
-			fmt.Fprintf(stderr, "Hybrid search used associative fallback (%s). Run bigbrain model dir to check configured paths and revisions.\n", q.Fallback)
-		case "model_unavailable", "vector_cache_unavailable":
+		case "model_missing", "model_incompatible", "model_settings_invalid", "model_unavailable", "vector_cache_unavailable":
 			path, _ := databasePath(options.db)
 			fmt.Fprintf(stderr, "Hybrid search used associative fallback (%s). See %s for the affected file and recovery details.\n", q.Fallback, filepath.Join(path, "daemon.log"))
 		}

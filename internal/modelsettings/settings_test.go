@@ -9,7 +9,6 @@ import (
 func TestDirectoryDefaults(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_DATA_HOME", "relative")
 	cfg := Settings{}
 	dir, source, err := cfg.ModelsDirectory()
@@ -20,8 +19,11 @@ func TestDirectoryDefaults(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		config = filepath.Join(home, "Library/Application Support")
 	}
-	if path, err := File(); err != nil || path != filepath.Join(config, "bigbrain/models.json") {
-		t.Fatalf("default settings file: %q, %v", path, err)
+	for _, value := range []string{"", "relative"} {
+		t.Setenv("XDG_CONFIG_HOME", value)
+		if path, err := File(); err != nil || path != filepath.Join(config, "bigbrain/models.json") {
+			t.Fatalf("default settings file with XDG_CONFIG_HOME=%q: %q, %v", value, path, err)
+		}
 	}
 	config, data := t.TempDir(), t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)

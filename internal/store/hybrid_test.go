@@ -66,7 +66,8 @@ func TestHybridExplainsSemanticAndGraphResults(t *testing.T) {
 	}
 }
 
-func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
+func installedModelSettings(t *testing.T) (modelsettings.Settings, modelsettings.Reference) {
+	t.Helper()
 	bundle := os.Getenv("BIGBRAIN_BLINK_BUNDLE")
 	if bundle == "" {
 		t.Skip("set BIGBRAIN_BLINK_BUNDLE to the verified release")
@@ -83,6 +84,11 @@ func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
 	if err := os.CopyFS(filepath.Join(directory, ref.ID, ref.Revision), os.DirFS(bundle)); err != nil {
 		t.Fatal(err)
 	}
+	return modelsettings.Settings{Version: 1, Directory: directory}, ref
+}
+
+func saveModelSettings(t *testing.T, cfg modelsettings.Settings) {
+	t.Helper()
 	path, err := modelsettings.File()
 	if err != nil {
 		t.Fatal(err)
@@ -90,20 +96,22 @@ func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	save := func(selected *modelsettings.Reference) {
-		t.Helper()
-		data, err := json.Marshal(modelsettings.Settings{Version: 1, Directory: directory, Global: selected})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path+".new", data, 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(path+".new", path); err != nil {
-			t.Fatal(err)
-		}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	save(&ref)
+	if err := os.WriteFile(path+".new", data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
+	cfg, ref := installedModelSettings(t)
+	cfg.Global = &ref
+	saveModelSettings(t, cfg)
 	db := openTestStore(t, filepath.Join(t.TempDir(), "db.lbug"))
 	defer db.Close()
 	for _, scope := range []string{"project:A", "global"} {
@@ -113,7 +121,8 @@ func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
 	reset := false
 	got, err := db.QueryWithProgress(t.Context(), q, func(p protocol.IndexProgress) {
 		if !reset && p.Phase == "recalculation" {
-			save(nil)
+			cfg.Global = nil
+			saveModelSettings(t, cfg)
 			reset = true
 		}
 	})
@@ -128,4 +137,49 @@ func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
 	if next := queryForTest(t, db, q); next.Fallback != "model_not_configured" {
 		t.Fatalf("next query missed the reset: %+v", next)
 	}
+	if db.model != nil {
+		t.Fatal("retained the encoder after the last selection was reset")
+	}
+}
+
+func TestModelSettingsCachedProjectModel(t *testing.T) {
+	cfg, ref := installedModelSettings(t)
+	cfg.SetSelection("project:A", &ref)
+	saveModelSettings(t, cfg)
+	db := openTestStore(t, filepath.Join(t.TempDir(), "db.lbug"))
+	defer db.Close()
+	recordForTest(t, db, protocol.RecordRequest{Scope: "global", Key: "queue", Text: "queue", Source: "test"})
+	q := protocol.QueryRequest{Scope: "project:A", IncludeGlobal: true, Text: "queue", Mode: "hybrid"}
+	checkHit := func() {
+		t.Helper()
+		got := queryForTest(t, db, q)
+		if got.Fallback != "" || len(got.Matches) != 1 || got.Matches[0].Reason.Cosine < .999 {
+			t.Fatalf("configured project lost its vector match: %+v", got)
+		}
+	}
+	checkHit()
+	model := db.model
+	other := q
+	other.Scope = "project:B"
+	if got := queryForTest(t, db, other); got.Fallback != "model_not_configured" {
+		t.Fatalf("unconfigured project: %+v", got)
+	}
+	if db.indexes["global"].indexedBy != model {
+		t.Fatal("the unconfigured project invalidated the shared index")
+	}
+	checkHit()
+	if db.model != model {
+		t.Fatal("reloaded the encoder when returning to the configured project")
+	}
+
+	if err := os.Chmod(cfg.Directory, 0770); err != nil {
+		t.Fatal(err)
+	}
+	if got := queryForTest(t, db, q); got.Fallback != "model_incompatible" {
+		t.Fatalf("expected a fallback for a writable store: %+v", got)
+	}
+	if err := os.Chmod(cfg.Directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	checkHit()
 }

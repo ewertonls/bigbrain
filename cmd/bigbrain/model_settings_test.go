@@ -142,3 +142,27 @@ func TestModelSettingsRejectSpecialFiles(t *testing.T) {
 		t.Fatal("replaced a FIFO with settings")
 	}
 }
+
+func TestModelSettingsFailedDirectoryResetPreservesOverride(t *testing.T) {
+	path := modelSettingsFile(t)
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	dir := t.TempDir()
+	if _, err := writeModelSettings("dir", "", dir); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	err = run([]string{"model", "dir", "--reset", "--json"}, &stdout, &stderr)
+	var reply protocol.Response
+	if err == nil || json.Unmarshal(stdout.Bytes(), &reply) != nil || reply.Error == nil || reply.Error.Code != "MODEL_SETTINGS_ERROR" {
+		t.Fatalf("reset with no default directory: %s, %v", &stdout, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("failed reset changed settings: %s, %v", after, err)
+	}
+}

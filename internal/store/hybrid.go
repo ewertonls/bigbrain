@@ -61,40 +61,45 @@ func modelFiles(path string, pinned bool) ([]modelFile, error) {
 }
 
 // These variables belong to the serving process. A query carries only its scope.
-func resolveModel(scope string) (path string, bundle *modelcatalog.Bundle, fallback string, err error) {
+func (s *Store) vectorModel(scope string) (*encoder, string) {
 	if os.Getenv("BIGBRAIN_VECTOR_INDEX") == "off" {
-		return "", nil, "vector_index_disabled", nil
+		return s.clearModel("vector_index_disabled", nil)
 	}
 	if path := os.Getenv("BIGBRAIN_EMBEDDINGS"); path != "" {
-		return path, nil, "", nil
+		return s.loadVectorModel(scope, path, nil)
 	}
 	cfg, err := modelsettings.Read()
 	if err != nil {
-		return "", nil, "model_settings_invalid", err
+		return s.clearModel("model_settings_invalid", err)
 	}
 	ref, _ := cfg.Selection(scope)
 	if ref.ID == "" {
-		return "", nil, "model_not_configured", nil
+		if len(cfg.Projects) == 0 {
+			return s.clearModel("model_not_configured", nil)
+		}
+		// Another project's next query can reuse the resident model and indexes.
+		return nil, "model_not_configured"
 	}
 	dir, _, err := cfg.ModelsDirectory()
 	if err != nil {
-		return "", nil, "model_settings_invalid", err
+		return s.clearModel("model_settings_invalid", err)
 	}
-	b, err := modelcatalog.New(dir).Resolve(ref.ID, ref.Revision)
+	bundle, err := modelcatalog.New(dir).Resolve(ref.ID, ref.Revision)
 	if err != nil {
-		return "", nil, "model_incompatible", err
+		return s.clearModel("model_incompatible", err)
 	}
-	return b.Path, &b, "", nil
+	return s.loadVectorModel(scope, bundle.Path, &bundle)
 }
 
-func (s *Store) vectorModel(scope string) (*encoder, string) {
-	path, bundle, fallback, err := resolveModel(scope)
+func (s *Store) loadVectorModel(scope, path string, bundle *modelcatalog.Bundle) (*encoder, string) {
 	pinned := bundle != nil
-	if fallback != "" {
-		return s.replaceModel(path, pinned, nil, nil, fallback, err)
-	}
 	files, err := modelFiles(path, pinned)
 	if err == nil && path == s.modelPath && pinned == s.modelPinned && slices.Equal(s.modelFiles, files) {
+		if pinned {
+			if err := bundle.CheckStorePath(); err != nil {
+				return s.replaceModel(path, pinned, nil, nil, "model_incompatible", err)
+			}
+		}
 		return s.model, s.vectorFallback
 	}
 	failure := "model_unavailable"
@@ -134,6 +139,10 @@ func (s *Store) vectorModel(scope string) (*encoder, string) {
 		log.Printf("Loaded configured model %s for %s (minimum cosine %g)", path, scope, cutoff)
 	}
 	return s.replaceModel(path, pinned, files, model, "", nil)
+}
+
+func (s *Store) clearModel(fallback string, err error) (*encoder, string) {
+	return s.replaceModel("", false, nil, nil, fallback, err)
 }
 
 func (s *Store) replaceModel(path string, pinned bool, files []modelFile, model *encoder, fallback string, err error) (*encoder, string) {

@@ -144,6 +144,11 @@ func (b Bundle) Inspect() (Model, error) {
 	return m, err
 }
 
+// CheckStorePath revalidates the store ancestors before reusing verified model bytes.
+func (b Bundle) CheckStorePath() error {
+	return trustedModelPath(filepath.Dir(b.Path), false)
+}
+
 func (s *Store) models(term string, installedOnly bool) ([]Model, error) {
 	result := []Model{}
 	for _, e := range s.entries {
