@@ -128,8 +128,12 @@ func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle) (*encoder, s
 	var pinnedModel modelcatalog.Model
 	if pinned {
 		failure = "model_incompatible"
-		pinnedModel = bundle.Inspect()
+		var inspectErr error
+		pinnedModel, inspectErr = bundle.Inspect()
 		switch {
+		case inspectErr != nil:
+			err = inspectErr
+			files = nil // Permissions can change without replacing model files.
 		case pinnedModel.Problem != "":
 			err = errors.New(pinnedModel.Problem)
 		case !pinnedModel.Installed:

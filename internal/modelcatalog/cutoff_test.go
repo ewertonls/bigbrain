@@ -33,7 +33,14 @@ func TestLocalCutoffNeedsAnUnambiguousRelease(t *testing.T) {
 		t.Fatal("assigned a revision-specific cutoff from an ambiguous local path")
 	}
 	bundle, err := New(t.TempDir()).Resolve(other.ID, other.Revision)
-	if err != nil || bundle.Inspect().DefaultMinCosine != .35 {
-		t.Fatalf("named revision lost its own cutoff: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, err := bundle.Inspect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if model.DefaultMinCosine != other.DefaultMinCosine {
+		t.Fatalf("named revision cutoff = %v, want %v", model.DefaultMinCosine, other.DefaultMinCosine)
 	}
 }

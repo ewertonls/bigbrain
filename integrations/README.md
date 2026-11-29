@@ -47,6 +47,12 @@ are independent. An explicit query can start the daemon. Automatic recall skips
 a stopped daemon. The desktop hook review is described in the
 [Codex hooks guide](https://learn.chatgpt.com/docs/hooks).
 
+On startup, resume, and after compaction, SessionStart also asks the agent to
+suggest durable decisions, verified findings, or reusable lessons when it
+finishes substantive work. This guidance is available without a previous handoff.
+The agent shows the proposed text, source, and destination in its reply. It
+stages and saves the proposal through checkpoint after the user approves it.
+
 In a sandboxed Codex shell, a preview can return `DAEMON_UNAVAILABLE` with
 `connect: operation not permitted`. The error identifies the database's Unix
 socket. A shell needs permission to connect to that socket even for a read-only

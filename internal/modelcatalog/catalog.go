@@ -167,10 +167,10 @@ func (s *Store) Resolve(id, revision string) (Bundle, error) {
 	return Bundle{}, fmt.Errorf("unknown model %q at revision %q. Use bigbrain model search", id, revision)
 }
 
-func (b Bundle) Inspect() Model {
-	m := b.entry.inspect(b.Path)
+func (b Bundle) Inspect() (Model, error) {
+	m, err := b.entry.inspect(b.Path)
 	m.Path = b.Path
-	return m
+	return m, err
 }
 
 func (s *Store) models(term string, installedOnly bool) ([]Model, error) {
@@ -191,7 +191,10 @@ func (s *Store) models(term string, installedOnly bool) ([]Model, error) {
 		if err != nil {
 			return nil, err
 		}
-		m := e.inspect(path)
+		m, err := e.inspect(path)
+		if err != nil {
+			return nil, err
+		}
 		if !installedOnly || m.Installed {
 			result = append(result, m)
 		}
@@ -201,24 +204,31 @@ func (s *Store) models(term string, installedOnly bool) ([]Model, error) {
 
 // Only the final revision path is visible. Its pinned bytes establish the
 // same identity checked by the native loader at publication.
-func (e entry) inspect(path string) Model {
+func (e entry) inspect(path string) (Model, error) {
+	if err := trustedModelPath(filepath.Dir(path), false); err != nil {
+		return Model{}, err
+	}
 	m := e.describe()
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return m
-	}
-	m.Path = path
-	if err == nil {
-		if !info.IsDir() {
-			err = fmt.Errorf("%s must be a directory", path)
-		} else {
-			err = e.verify(path)
-		}
+		return m, nil
 	}
 	if err != nil {
+		return Model{}, err
+	}
+	m.Path = path
+	if !info.IsDir() {
+		m.Problem = fmt.Sprintf("%s must be a directory", path)
+		return m, nil
+	}
+	err = e.verify(path)
+	switch {
+	case errors.Is(err, errInvalidBundle):
 		m.Problem = err.Error()
-	} else {
+	case err != nil:
+		return Model{}, err
+	default:
 		m.Installed = true
 	}
-	return m
+	return m, nil
 }
