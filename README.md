@@ -375,9 +375,11 @@ can keep its previous size.
 
 Older cache files upgrade in place. When a namespaced entry is missing or
 invalid, BigBrain checks the old slot against the selected encoder and current
-text. A match moves into the namespace in one transaction. One unmatched
-legacy slot per memory can remain available for a different encoder. New or changed text is encoded on demand. Invalidation and
-deletion remove a memory from retrieval as soon as the graph write commits
+text. A match moves into the namespace in one transaction. An intact legacy
+slot can remain available for a different encoder. BigBrain discards a slot
+with an invalid checksum once a valid replacement exists. New or changed
+text is encoded on demand. Invalidation and deletion remove a memory from
+retrieval as soon as the graph write commits
 and clear its cached copies. After an interrupted deletion, a search still
 uses the graph's visible IDs and cleans up leftover entries when it reads
 the affected namespace. Restart the daemon after changing its model path

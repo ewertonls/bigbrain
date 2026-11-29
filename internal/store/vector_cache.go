@@ -101,24 +101,29 @@ func writableNamespace(tx *bolt.Tx, scope string, model *encoder) (*bolt.Bucket,
 	return bucket, bucket.SetSequence(order)
 }
 
-func (b vectorBuckets) delete(ids []string) error {
-	remove := func(bucket *bolt.Bucket) error {
+func deleteVectorIDs(bucket *bolt.Bucket, ids []string) error {
+	if bucket != nil {
 		for _, id := range ids {
 			if err := bucket.Delete([]byte(id)); err != nil {
 				return err
 			}
 		}
-		return nil
 	}
-	if b.legacy != nil {
-		if err := remove(b.legacy); err != nil {
-			return err
-		}
+	return nil
+}
+
+func (b vectorBuckets) deleteLegacy(ids []string) error {
+	return deleteVectorIDs(b.legacy, ids)
+}
+
+func (b vectorBuckets) delete(ids []string) error {
+	if err := b.deleteLegacy(ids); err != nil {
+		return err
 	}
 	if b.namespaces == nil {
 		return nil
 	}
-	return b.namespaces.ForEachBucket(func(fp []byte) error { return remove(b.namespaces.Bucket(fp)) })
+	return b.namespaces.ForEachBucket(func(fp []byte) error { return deleteVectorIDs(b.namespaces.Bucket(fp), ids) })
 }
 
 func (s *Store) removeVector(scope, id string) error {
@@ -153,13 +158,28 @@ func packVector(key [sha256.Size]byte, vector []float32) []byte {
 	return binary.LittleEndian.AppendUint32(data, crc32.ChecksumIEEE(data))
 }
 
+func validVectorChecksum(data []byte) bool {
+	if len(data) < sha256.Size+crc32.Size {
+		return false
+	}
+	end := len(data) - crc32.Size
+	return crc32.ChecksumIEEE(data[:end]) == binary.LittleEndian.Uint32(data[end:])
+}
+
+func hasDamagedVector(bucket *bolt.Bucket, key []byte) bool {
+	if bucket == nil {
+		return false
+	}
+	data := bucket.Get(key)
+	return data != nil && !validVectorChecksum(data)
+}
+
 func unpackVector(data []byte, key [sha256.Size]byte, dim int) ([]float32, bool) {
 	const header = sha256.Size + 4
 	if len(data) != header && len(data) != header+4*dim {
 		return nil, false
 	}
-	if !bytes.Equal(data[:sha256.Size], key[:]) ||
-		crc32.ChecksumIEEE(data[:len(data)-4]) != binary.LittleEndian.Uint32(data[len(data)-4:]) {
+	if !bytes.Equal(data[:sha256.Size], key[:]) || !validVectorChecksum(data) {
 		return nil, false
 	}
 	if len(data) == header {
@@ -188,7 +208,7 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 	}
 	// A canceled load must never leave a partially ready index.
 	idx.indexedBy, idx.embeddedDocs = nil, 0
-	var migrate, pending []string
+	var migrate, pending, damagedDuplicates []string
 	orphaned := make(map[string]struct{})
 	err := s.cache.View(func(tx *bolt.Tx) error {
 		b := vectorsForScope(tx, idx.scope)
@@ -205,6 +225,9 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 				} else {
 					pending = append(pending, id)
 				}
+			} else if hasDamagedVector(b.legacy, []byte(id)) {
+				// Older builds may already have rebuilt this ID but left the damaged slot.
+				damagedDuplicates = append(damagedDuplicates, id)
 			}
 			doc.vector = vector
 			if len(vector) != 0 {
@@ -234,12 +257,14 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 	}
 
 	for _, phase := range []struct {
-		name string
-		ids  []string
+		name   string
+		ids    []string
+		remove func(vectorBuckets, []string) error
 	}{
-		{"invalidation", slices.Collect(maps.Keys(orphaned))},
-		{"migration", migrate},
-		{"recalculation", pending},
+		{"invalidation", slices.Collect(maps.Keys(orphaned)), vectorBuckets.delete},
+		{"invalidation", damagedDuplicates, vectorBuckets.deleteLegacy},
+		{"migration", migrate, nil},
+		{"recalculation", pending, nil},
 	} {
 		if len(phase.ids) == 0 {
 			continue
@@ -250,6 +275,15 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 		}
 		for batch := range slices.Chunk(phase.ids, vectorBatchSize) {
 			err := s.cache.Update(func(tx *bolt.Tx) error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if phase.remove != nil {
+					if err := phase.remove(vectorsForScope(tx, idx.scope), batch); err != nil {
+						return err
+					}
+					return ctx.Err()
+				}
 				return writeVectorBatch(ctx, tx, idx, model, phase.name, batch)
 			})
 			if err != nil {
@@ -271,16 +305,7 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 // Only the current fingerprint is written. Namespace creation and any eviction
 // commit together with the first batch of actual entries.
 func writeVectorBatch(ctx context.Context, tx *bolt.Tx, idx *scopeIndex, model *encoder, phase string, ids []string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	b := vectorsForScope(tx, idx.scope)
-	if phase == "invalidation" {
-		if err := b.delete(ids); err != nil {
-			return err
-		}
-		return ctx.Err()
-	}
 	dest, err := writableNamespace(tx, idx.scope, model)
 	if err != nil {
 		return err
@@ -303,6 +328,11 @@ func writeVectorBatch(ctx context.Context, tx *bolt.Tx, idx *scopeIndex, model *
 			}
 			if err := dest.Put(key, packVector(vectorKey(model, doc), doc.vector)); err != nil {
 				return err
+			}
+			if hasDamagedVector(b.legacy, key) {
+				if err := b.legacy.Delete(key); err != nil {
+					return err
+				}
 			}
 		}
 		if err := ctx.Err(); err != nil {

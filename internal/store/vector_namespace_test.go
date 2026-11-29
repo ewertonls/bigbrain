@@ -52,22 +52,28 @@ func TestVectorNamespacesFollowQuerySnapshot(t *testing.T) {
 	recordForTest(t, s, protocol.RecordRequest{Scope: "global", Key: "empty", Text: "unknown", Source: "empty"})
 
 	var progress func(protocol.IndexProgress)
-	check := func(scope string, reads, encodes int, writes bool, sources ...string) *encoder {
+	check := func(scope string, reads, rebuilt int, writes bool, sources ...string) *encoder {
 		t.Helper()
-		calls := countDocumentEncodes(t, s)
 		if err := s.openVectorCache(); err != nil {
 			t.Fatal(err)
 		}
 		before := s.cache.Stats()
 		q := protocol.QueryRequest{Scope: scope, Text: "lookup", Mode: "hybrid", IncludeGlobal: true}
-		result, err := s.QueryWithProgress(t.Context(), q, progress)
+		recalculated := 0
+		result, err := s.QueryWithProgress(t.Context(), q, func(p protocol.IndexProgress) {
+			if p.Phase == "recalculation" && p.Completed == p.Total {
+				recalculated += p.Total
+			}
+			if progress != nil {
+				progress(p)
+			}
+		})
+		if err != nil || result.Fallback != "" {
+			t.Fatalf("query: %+v, error %v", result, err)
+		}
 		after := s.cache.Stats()
 		readTx := after.TxN - before.TxN
 		pageWrites := after.TxStats.GetWrite() - before.TxStats.GetWrite()
-		t.Logf("%s %x: read tx=%d, document encodes=%d, bbolt writes=%d", scope, s.model.fingerprint[:4], readTx, *calls, pageWrites)
-		if err != nil || result.Fallback != "" || readTx != reads || *calls != encodes || (pageWrites > 0) != writes {
-			t.Fatalf("query %+v, error %v; want %d read transactions, %d encodes, writes=%t", result, err, reads, encodes, writes)
-		}
 		var got []string
 		for _, m := range result.Matches {
 			if m.Reason.Kind != "vector" || math.Abs(m.Reason.Cosine-.8) > 1e-6 {
@@ -79,6 +85,10 @@ func TestVectorNamespacesFollowQuerySnapshot(t *testing.T) {
 		slices.Sort(sources)
 		if !slices.Equal(got, sources) || result.Count != len(sources) {
 			t.Fatalf("sources %v, want %v", got, sources)
+		}
+		t.Logf("%s: read tx=%d, recalculated=%d, bbolt writes=%d", scope, readTx, recalculated, pageWrites)
+		if readTx != reads || recalculated != rebuilt || (pageWrites > 0) != writes {
+			t.Fatalf("want %d read transactions, %d recalculated documents, writes=%t", reads, rebuilt, writes)
 		}
 		if len(s.indexes) != 2 || s.indexes[scope].indexedBy != s.model || s.indexes["global"].indexedBy != s.model {
 			t.Fatalf("resident indexes do not share the one active encoder for %s", scope)
@@ -175,7 +185,7 @@ func TestLegacyVectorMigrationResumesAndChecksIdentity(t *testing.T) {
 	// Build the pre-upgrade scope/ID layout, including a zero vector,
 	// changed text, a damaged CRC, a valid other encoder and a revoked ID.
 	rows := make(map[string][]byte)
-	var otherID string
+	var otherID, damagedID string
 	for i := range total {
 		term := "north"
 		if i == 0 {
@@ -192,6 +202,7 @@ func TestLegacyVectorMigrationResumesAndChecksIdentity(t *testing.T) {
 		doc := &indexedMemory{Memory: protocol.Memory{Text: term}}
 		rows[id] = packVector(vectorKey(model, doc), model.encode(term))
 		if i == valid+1 {
+			damagedID = id
 			rows[id][len(rows[id])-1] ^= 1
 		}
 	}
@@ -266,14 +277,33 @@ func TestLegacyVectorMigrationResumesAndChecksIdentity(t *testing.T) {
 	if err != nil || got.Count != total-1 || *calls != 3 || !slices.Equal(events, want) {
 		t.Fatalf("resumed migration: %+v, %v; %d encodes, events %+v", got, err, *calls, events)
 	}
-	checkRows(north, total, 3)
+	checkRows(north, total, 2)
+	// Simulate a cache already rebuilt by a version that retained damaged slots.
+	err = s.cache.Update(func(tx *bolt.Tx) error {
+		b := vectorsForScope(tx, "global")
+		if b.legacy.Get([]byte(damagedID)) != nil || !slices.Equal(b.legacy.Get([]byte(otherID)), rows[otherID]) {
+			t.Fatal("expected only the damaged legacy slot to be discarded during recalculation")
+		}
+		return b.legacy.Put([]byte(damagedID), rows[damagedID])
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = openTestStore(t, path)
+	calls = countDocumentEncodes(t, s)
+	got = queryForTest(t, s, q)
+	if *calls != 0 || got.Count != total-1 || got.Fallback != "" {
+		t.Fatalf("cleanup of damaged duplicate: %d encodes, result %+v", *calls, got)
+	}
+	checkRows(north, total, 2)
 	replaceWords(t, words, southWords)
 	calls = countDocumentEncodes(t, s)
 	got = queryForTest(t, s, q)
 	if *calls != total-1 || got.Count != 0 || got.Fallback != "" {
 		t.Fatalf("other encoder: %d encodes, result %+v", *calls, got)
 	}
-	checkRows(south, total, 2)
+	checkRows(south, total, 1)
 	replaceWords(t, words, northWords)
 	calls = countDocumentEncodes(t, s)
 	before := s.cache.Stats()
@@ -307,33 +337,55 @@ func TestVectorNamespaceRetentionCommitsWithFirstBatch(t *testing.T) {
 		}
 		models = append(models, model)
 	}
-	use := func(idx *scopeIndex, model *encoder, wantWork bool) {
+	use := func(idx *scopeIndex, model *encoder, wantEncodes int) {
 		t.Helper()
+		encodes := 0
+		encode := model.encode
+		model.encode = func(text string) []float32 {
+			encodes++
+			return encode(text)
+		}
+		defer func() { model.encode = encode }()
 		var progress []protocol.IndexProgress
 		err := s.indexVectors(t.Context(), idx, model, func(p protocol.IndexProgress) { progress = append(progress, p) })
-		if err != nil || (len(progress) != 0) != wantWork {
-			t.Fatalf("index %s: %v, events %v, want work %t", idx.scope, err, progress, wantWork)
+		if err != nil || encodes != wantEncodes || (len(progress) > 0) != (wantEncodes > 0) {
+			t.Fatalf("index %s: %v, events %v, encodes %d, want %d", idx.scope, err, progress, encodes, wantEncodes)
 		}
 	}
-	use(b, models[0], true)
+	use(b, models[0], 1)
 	for _, m := range models[:maxVectorNamespaces] {
-		use(a, m, true)
+		use(a, m, 1)
 	}
-	use(a, models[0], false) // A hit must not renew the oldest namespace.
+	use(a, models[0], 0) // A hit must not renew the oldest namespace.
 	newest := models[maxVectorNamespaces]
+	damaged := packVector(vectorKey(newest, a.docs["id"]), nil)
+	damaged[len(damaged)-1] ^= 1
+	err := s.cache.Update(func(tx *bolt.Tx) error {
+		legacy, err := tx.CreateBucket([]byte(a.scope))
+		if err != nil {
+			return err
+		}
+		return legacy.Put([]byte("id"), damaged)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	encode := newest.encode
 	newest.encode = func(text string) []float32 { cancel(); return encode(text) }
-	err := s.indexVectors(ctx, a, newest, nil)
+	err = s.indexVectors(ctx, a, newest, nil)
 	newest.encode = encode
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled insertion: %v", err)
 	}
-	check := func(present []*encoder, absent *encoder) {
+	check := func(present []*encoder, absent *encoder, wantLegacy []byte) {
 		t.Helper()
 		err := s.cache.View(func(tx *bolt.Tx) error {
 			spaces := vectorsForScope(tx, a.scope)
+			if !slices.Equal(spaces.legacy.Get([]byte("id")), wantLegacy) {
+				t.Fatal("legacy cleanup did not commit with its replacement")
+			}
 			if spaces.namespaces.Stats().BucketN != maxVectorNamespaces+1 || spaces.namespace(absent) != nil {
 				t.Fatalf("unexpected namespaces in %s", a.scope)
 			}
@@ -348,11 +400,11 @@ func TestVectorNamespaceRetentionCommitsWithFirstBatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(models[:maxVectorNamespaces], newest)
-	use(a, newest, true)
-	check(models[1:], models[0])
-	use(a, models[1], false)
+	check(models[:maxVectorNamespaces], newest, damaged)
+	use(a, newest, 1)
+	check(models[1:], models[0], nil)
+	use(a, models[1], 0)
 	b.indexedBy = nil
-	use(b, models[0], false) // Eviction affected only A.
-	use(a, models[0], true)
+	use(b, models[0], 0) // Eviction affected only A.
+	use(a, models[0], 1)
 }
