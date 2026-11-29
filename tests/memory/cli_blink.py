@@ -110,7 +110,8 @@ def main(binary, bundle):
             # semantics-preserving byte change selects a fresh fingerprint.
             rules = model / "tokenizer.json"
             replacement = model / "replacement"
-            replacement.write_bytes(rules.read_bytes() + b"\n")
+            original = rules.read_bytes()
+            replacement.write_bytes(original + b"\n")
             replacement.replace(rules)
             raw, diagnostic = run("--json", *query)
             fallback = json.loads(raw)["result"]
@@ -120,9 +121,16 @@ def main(binary, bundle):
             run("model", "cutoff", "--set", ".15", "--global")
             raw, bar = run("--json", *query, terminal=True)
             assert "fallback" not in json.loads(raw)["result"]
-            for phase in (b"invalidation", b"recalculation"):
-                assert phase + b" project:blink-smoke [" in bar
-            assert bar.count(b"2/2") == 2, bar
+            assert b"recalculation project:blink-smoke [" in bar and bar.count(b"2/2") == 1, bar
+            assert b"recalculation global [" in bar and b"invalidation" not in bar, bar
+            before = cache_state()
+            for tokenizer in (original, original + b"\n"):
+                replacement.write_bytes(tokenizer)
+                replacement.replace(rules)
+                raw, bar = run("--json", *query, terminal=True)
+                assert "fallback" not in json.loads(raw)["result"] and not bar, bar
+                assert cache_state() == before
+            print("Both Blink fingerprints reused their project and global vectors with unchanged cache bytes and timestamps")
 
             run("record", "--current-project", "--key", "third", "--text", "queue audit", "--source", "Audit log")
             context = ["--json", "context", "--text", "queue", "--session", "blink-smoke",

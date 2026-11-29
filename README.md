@@ -358,27 +358,37 @@ weighted graph contribution. Ties break by memory ID. The `count` includes
 the unique candidates before the output limit.
 
 LadybugDB determines which memories and edges are visible. A private
-`memory.lbug.vectors` file next to the graph holds derived vectors for both
-backends. Each entry belongs to one scope and memory ID and is keyed to the
-memory text, the model files and the encoder version. All projects reuse
-the same global entries. The daemon retains search indexes for global and
-the most recently searched project. Exact cosine search scans the active
-vectors in the scopes selected for each query.
+`memory.lbug.vectors` file next to the graph stores derived vectors by scope,
+encoder fingerprint and memory ID. Each lookup verifies the current memory
+text and a checksum. The fingerprint covers the model files and encoder
+version. Projects using the same encoder share its global vectors. A hybrid
+query uses one encoder for its search text, project memories and included
+global memories. Changing the cosine cutoff reuses the same vectors.
 
-After recording or updating text, the next hybrid search encodes just the
-missing or changed memories in its scopes. Invalidation and deletion take
-effect as soon as the graph write commits. On a daemon restart, a search
-reads matching entries from disk. When model files change, BigBrain loads
-the new encoder and rebuilds affected scopes on demand. Restart the daemon
-after changing the path in its environment. To force a complete rebuild,
-stop the daemon and move `memory.lbug.vectors` aside.
+The daemon keeps one active encoder and search indexes for global and the most
+recently searched project. On disk, each scope retains the four most recently
+**created** encoder namespaces. The first committed batch for a fifth evicts
+the oldest for that scope. Switching back to a retained encoder or restarting
+reads its valid vectors without rewriting the cache. Revisiting an evicted
+encoder rebuilds that scope on demand. bbolt reuses freed pages, so the file
+can keep its previous size.
 
-While `query`, `graph` or `context --text` has pending work, a terminal on
-stderr shows the phase (`invalidation` or `recalculation`), scope and
-completed/total memories.
-The count advances when a batch commits. Interrupting the rebuild preserves
-the committed batches. Cache hits are quiet, and `--json` writes its
-regular response to stdout.
+Older cache files upgrade in place. When a namespaced entry is missing or
+invalid, BigBrain checks the old slot against the selected encoder and current
+text. A match moves into the namespace in one transaction. One unmatched
+legacy slot per memory can remain available for a different encoder. New or changed text is encoded on demand. Invalidation and
+deletion remove a memory from retrieval as soon as the graph write commits
+and clear its cached copies. After an interrupted deletion, a search still
+uses the graph's visible IDs and cleans up leftover entries when it reads
+the affected namespace. Restart the daemon after changing its model path
+through the environment. To force a full rebuild, stop the daemon and move
+`memory.lbug.vectors` aside.
+
+While `query`, `graph` or `context --text` has pending work, terminal stderr
+shows the scope and counts for recalculation, migration or removal of stale
+entries (invalidation). Counts advance when each batch of up to 64 memories
+commits. Interrupted work resumes from those commits. Cache hits are quiet,
+and `--json` writes its regular response to stdout.
 
 A missing or malformed bundle, unavailable cache, or text without a usable
 vector selects associative retrieval with the same visibility, depth and
