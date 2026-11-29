@@ -95,8 +95,13 @@ func inspectSelection(store *modelcatalog.Store, ref modelsettings.Reference) co
 		s.Problem = err.Error()
 		return s
 	}
-	m := bundle.Inspect()
-	s.ID, s.Revision, s.Path = m.ID, m.Revision, m.Path
+	s.Path = bundle.Path
+	m, err := bundle.Inspect()
+	if err != nil {
+		s.Problem = err.Error()
+		return s
+	}
+	s.ID, s.Revision = m.ID, m.Revision
 	switch {
 	case m.Installed:
 		s.State = "installed"

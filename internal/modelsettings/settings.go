@@ -138,8 +138,8 @@ func (s Settings) ModelsDirectory() (path, source string, err error) {
 		return s.Directory, "global", nil
 	}
 	data, err := DataDirectory()
-	if err != nil {
-		return "", "", err
+	if err != nil || !filepath.IsAbs(data) {
+		return "", "", errors.New("Set XDG_DATA_HOME to an absolute path or configure an absolute home directory.")
 	}
 	return filepath.Join(data, "models"), "default", nil
 }

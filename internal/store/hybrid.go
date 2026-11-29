@@ -101,8 +101,11 @@ func (s *Store) vectorModel(scope string) (*encoder, string) {
 	var cutoff float64
 	if pinned {
 		failure = "model_incompatible"
-		m := bundle.Inspect()
+		m, inspectErr := bundle.Inspect()
 		switch {
+		case inspectErr != nil:
+			err = inspectErr
+			files = nil // Permissions can change without replacing model files.
 		case m.Installed:
 			cutoff = m.DefaultMinCosine
 		case m.Problem != "":
