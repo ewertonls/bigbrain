@@ -1,10 +1,12 @@
-import { request } from './viewer.js'
+import { request, startDaemon } from './viewer.js'
+import { modelActions } from './models.js'
 import { neighborhood } from './network.js'
 
 // Each controller belongs to one open pane. All reads use the same selection;
 // draft and policy operations stay pinned to the originating session.
 export function workspace($, p) {
   const api = (op, args) => request($, p, op, args)
+  const models = modelActions(p, api)
   const read = (op, args) =>
     api(op, {
       scope: p.scope === 'global' ? 'global' : p.binding.scope,
@@ -82,15 +84,21 @@ export function workspace($, p) {
     p.page = 'activity'
   }
   async function settings() {
-    p.automation = await api('automation', {})
-    p.preview = ''
     p.page = 'settings'
+    await models.refresh()
+    p.automation = p.scope === 'global' ? null : await api('automation', {})
+    p.preview = ''
   }
   async function drafts() {
     p.drafts = await api('drafts', {})
     p.page = 'drafts'
   }
   return {
+    models,
+    async start() {
+      await startDaemon($, p)
+      await settings()
+    },
     overview,
     memories,
     graph,
@@ -106,6 +114,7 @@ export function workspace($, p) {
       // Remove the previous scope's rows even when the next read fails.
       p.page = 'loading'
       if (page === 'memories' || page === 'detail') return memories()
+      if (page === 'settings') return settings()
       if (page === 'graph') return graph()
       if (page === 'activity') return activity()
       return overview()

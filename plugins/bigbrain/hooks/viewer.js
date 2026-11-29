@@ -1,15 +1,20 @@
 // Keep the launch capability inside the mod. The viewer rechecks its project
 // binding and enforces draft revisions on every request.
-export async function startViewer($, panel) {
+export async function startDaemon($, panel) {
   const launcher = $.plugin.root + '/scripts/bigbrain'
   const binding = ['--cwd', panel.cwd, '--session', panel.session]
   // Claude cancels the viewer's process tree when the pane closes. Let a
-  // short-lived command start the shared daemon before spawning the viewer.
+  // short-lived command handle an explicit startup outside that process tree.
   const ready = await $.process.run([launcher, '--claude', 'plugin', 'doctor', '--start-daemon', ...binding], { cwd: panel.cwd })
   if (ready.exitCode !== 0) {
     if (ready.stderr.includes('start-daemon')) throw new Error('Update the BigBrain executable and run /bigbrain:setup.')
     throw new Error(ready.stderr.trim() || 'BigBrain could not start the daemon.')
   }
+}
+
+export async function startViewer($, panel) {
+  const launcher = $.plugin.root + '/scripts/bigbrain'
+  const binding = ['--cwd', panel.cwd, '--session', panel.session]
   if (panel.closed) return
   const child = $.process.spawn({
     argv: [launcher, '--claude', 'ui', '--connect-only', ...binding],

@@ -11,8 +11,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"text/template"
 	"time"
 
@@ -33,7 +37,8 @@ var viewerPages = template.Must(template.New("viewer").Funcs(template.FuncMap{
 
 type viewer struct {
 	binding          binding
-	pinBinding       sync.Once
+	bindingMu        sync.Mutex
+	install          viewerInstall
 	dir, host, token string
 	workspace        pluginOptions
 	db               string
@@ -48,13 +53,10 @@ func uiCommand(o *options, args []string) (any, error) {
 	if err := o.parseFlags(f, args); err != nil {
 		return parseError(f, err)
 	}
-	if p.global {
-		return nil, invalid("Launch the viewer from a bound project; select global in Explorer.")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	b, err := p.bind(ctx, o.db)
-	if err != nil {
+	v := viewer{workspace: p, db: o.db}
+	if _, err := v.currentBinding(ctx, true); err != nil {
 		return nil, err
 	}
 	dir, err := p.stateDir()
@@ -67,7 +69,8 @@ func uiCommand(o *options, args []string) (any, error) {
 			return err
 		}
 		defer listener.Close()
-		v := viewer{binding: b, dir: dir, host: listener.Addr().String(), token: rand.Text(), workspace: p, db: o.db}
+		v.dir, v.host, v.token = dir, listener.Addr().String(), rand.Text()
+		defer v.install.stop()
 		if _, err = fmt.Fprintf(out, "http://%s/#%s\n", v.host, v.token); err != nil {
 			return err
 		}
@@ -75,7 +78,15 @@ func uiCommand(o *options, args []string) (any, error) {
 		if *connectOnly {
 			srv.BaseContext = func(net.Listener) context.Context { return daemon.ConnectOnly(context.Background()) }
 		}
-		return srv.Serve(listener)
+		shutdown, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		unwatch := context.AfterFunc(shutdown, func() { _ = srv.Close() })
+		defer unwatch()
+		err = srv.Serve(listener)
+		if shutdown.Err() != nil && errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
 	}), nil
 }
 
@@ -153,14 +164,17 @@ func decodeBody(r *http.Request, dst any) error {
 
 func (v *viewer) api(ctx context.Context, r *http.Request) (any, error) {
 	if r.Method == "GET" && r.URL.Path == "/api/status" {
-		state, err := lifecycle("status", v.binding.Database)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"binding": v.binding, "daemon": state}, nil
+		return v.bootstrap(ctx)
 	}
 	if r.Method != "POST" {
 		return nil, invalid("Unsupported viewer operation.")
+	}
+	if op, ok := strings.CutPrefix(r.URL.Path, "/api/model_"); ok {
+		var q modelInput
+		if err := decodeBody(r, &q); err != nil {
+			return nil, err
+		}
+		return v.modelOperation(ctx, "model_"+op, q)
 	}
 	if err := v.checkBinding(ctx); err != nil {
 		return nil, err
@@ -215,20 +229,68 @@ func (v *viewer) api(ctx context.Context, r *http.Request) (any, error) {
 	}
 }
 
-func (v *viewer) checkBinding(ctx context.Context) error {
+func missingProject(err error) bool {
+	return errors.Is(err, errProjectUnavailable) || errors.Is(err, errProjectNotConfigured)
+}
+
+// Unbound workspaces can manage global models without gaining access to
+// memory or session operations. Existing project bindings stay pinned.
+func (v *viewer) currentBinding(ctx context.Context, allowModelsOnly bool) (binding, error) {
 	b, err := v.workspace.bind(ctx, v.db)
+	v.bindingMu.Lock()
+	defer v.bindingMu.Unlock()
 	if err != nil {
-		return err
-	}
-	v.pinBinding.Do(func() {
-		if v.binding.Scope == "" {
-			v.binding = b
+		if !allowModelsOnly || !missingProject(err) || (v.binding.Scope != "" && !v.binding.ModelsOnly) {
+			return binding{}, err
 		}
-	})
-	if b != v.binding {
-		return invalid("Workspace binding changed. Reopen the viewer.")
+		db := v.db
+		if db != "" && !filepath.IsAbs(db) {
+			db = filepath.Join(v.workspace.cwd, db)
+		}
+		loc, err := locateDatabase("global", db)
+		if err != nil {
+			return binding{}, err
+		}
+		return binding{Scope: "global", Database: loc.Directory, Session: v.workspace.session, ModelsOnly: true}, nil
 	}
-	return nil
+	if v.workspace.global {
+		b.ModelsOnly = true
+		if !allowModelsOnly {
+			return binding{}, invalid("Open the Explorer in a bound project to access workspace operations.")
+		}
+	}
+	if v.binding.Scope == "" {
+		v.binding = b
+	}
+	if b != v.binding {
+		return binding{}, invalid("Workspace binding changed. Reopen the viewer.")
+	}
+	return b, nil
+}
+
+type viewerStatus struct {
+	Binding binding               `json:"binding"`
+	Daemon  protocol.StatusResult `json:"daemon"`
+}
+
+func (v *viewer) bootstrap(ctx context.Context) (viewerStatus, error) {
+	b, err := v.currentBinding(ctx, true)
+	if err != nil {
+		return viewerStatus{}, err
+	}
+	status := protocol.StatusResult{State: "stopped"}
+	client, err := daemon.Connect(ctx, b.Database, false)
+	if err != nil {
+		status.State = "unavailable"
+	} else if client != nil {
+		status = client.Status()
+	}
+	return viewerStatus{Binding: b, Daemon: status}, nil
+}
+
+func (v *viewer) checkBinding(ctx context.Context) error {
+	_, err := v.currentBinding(ctx, false)
+	return err
 }
 
 func (v *viewer) query(ctx context.Context, q protocol.QueryRequest) (protocol.QueryResult, error) {

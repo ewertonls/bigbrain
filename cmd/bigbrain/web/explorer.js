@@ -140,9 +140,7 @@ async function mountWorkspace(api, local) {
   async function render() {
     const stamp = ++generation, current = () => stamp === generation;
     markTab();
-    document.querySelector(".scope").hidden = ["review", "settings"].includes(
-      view,
-    );
+    document.querySelector(".scope").hidden = view === "review" || !!status?.binding.models_only;
     page.replaceChildren();
     notice.textContent = "Loading…";
     try {
@@ -150,6 +148,15 @@ async function mountWorkspace(api, local) {
         const loaded = await api("status");
         if (!current()) return;
         status = loaded;
+        if (status.binding.models_only || status.daemon.state !== "running") {
+          view = "settings";
+          markTab();
+        }
+        if (status.binding.models_only) {
+          el("scope").value = "global";
+          document.querySelector(".scope").hidden = true;
+          document.querySelector("nav").hidden = true;
+        }
         el("scope").options[0].text = status.binding.scope;
         projectGlobal = el("global").checked = status.binding.include_global;
       }
@@ -174,13 +181,19 @@ async function mountWorkspace(api, local) {
         read("browse", { after, limit });
       if (view === "settings") {
         page.append(
-          heading("Settings", "Workspace and recall policy"),
-          facts([["Workspace", status.binding.scope], [
-            "Daemon",
-            status.daemon.state,
-          ], ["Session", status.binding.session_id || "No session pinned"]]),
+          heading("Settings", s.scope === "global" ? "Global settings" : s.scope),
         );
+        const models = element("div");
+        page.append(models);
+        await mountModelSettings(models, api, s.scope, current, daemonStatus);
+        if (!current()) return;
+        if (status.binding.models_only || s.scope === "global") {
+          notice.textContent = "";
+          return;
+        }
         page.append(
+          section("Session settings"),
+          facts([["Workspace", status.binding.scope], ["Session", status.binding.session_id || "No session pinned"]]),
           action("Handoff review", () => move("review"), "text-button"),
         );
         if (!hasSession) {
@@ -624,7 +637,7 @@ async function mountWorkspace(api, local) {
     term = "";
     seed = "";
     back = [];
-    if (view === "review" || view === "settings") view = "overview";
+    if (view === "review") view = "overview";
     render();
   }
   el("scope").onchange = () => {

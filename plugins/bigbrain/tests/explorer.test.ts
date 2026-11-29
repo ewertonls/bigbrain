@@ -30,31 +30,7 @@ test(
     on('session.id', () => ({ value: session }))
     on('session.cwd', () => ({ value: '/workspace' }))
     on('ui.open', () => ({ value: { isPlaced: true } }))
-    let prepared = false
-    on('process.run', (_, e) => {
-      expect(e.argv.slice(1)).toEqual([
-        '--claude',
-        'plugin',
-        'doctor',
-        '--start-daemon',
-        '--cwd',
-        '/workspace',
-        '--session',
-        'first',
-      ])
-      prepared = true
-      return {
-        value: {
-          exitCode: 0,
-          stdout: '',
-          stderr: '',
-          isStdoutTruncated: false,
-          isStderrTruncated: false,
-        },
-      }
-    })
     on('process.spawn', async function* (_, e) {
-      expect(prepared).toBe(true)
       expect(e.argv.slice(1)).toEqual([
         '--claude',
         'ui',
@@ -73,7 +49,7 @@ test(
       expect(e.init.headers.Authorization).toBe('Bearer private')
       let result: unknown
       let error
-      if (path === '/api/status') result = { binding: { scope: 'project:demo', session_id: session } }
+      if (path === '/api/status') result = { binding: { scope: 'project:demo', session_id: session }, daemon: { state: 'running' } }
       if (path === '/api/browse') result = { memories: [memory] }
       if (path === '/api/history') result = { memory, related: [], status: 'active' }
       if (path === '/api/drafts') {
@@ -142,26 +118,58 @@ test(
   },
 )
 
-test('unbound workspace can retry from the pane', async ($, on) => {
-  on('session.id', () => ({ value: 's' }))
-  on('session.cwd', () => ({ value: '/unbound' }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('process.run', () => {
-    return {
-      value: {
-        exitCode: 1,
-        stdout: '',
-        stderr: 'Run bigbrain project init PROJECT_ID.',
-        isStdoutTruncated: false,
-        isStderrTruncated: false,
-      },
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(surface + ' shows global settings and keeps a long installation cancelable', { timeoutMs: 30000 }, async ($, on) => {
+    const config = {
+      state: 'unconfigured', model: { source: 'default' }, models_directory: '/models',
+      directory_source: 'global', min_cosine: null, cutoff_source: 'default', vector_enabled: true, vector_source: 'default',
     }
+    let job: Record<string, unknown> = {}
+    const operations: string[] = []
+    on('session.id', () => ({ value: 's' }))
+    on('session.cwd', () => ({ value: '/unbound' }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('process.run', () => { throw new Error('Unexpected daemon startup') })
+    on('process.spawn', async function* () {
+      yield { stream: 'stdout', text: 'http://127.0.0.1:9101/#secret\n' }
+      return { value: { code: 0, signal: null } }
+    })
+    on('http.fetch', (_, e) => {
+      const op = new URL(e.url).pathname.slice(5)
+      const data = JSON.parse((e.init.body as string) || '{}')
+      operations.push(op)
+      if (op !== 'status') expect(data.scope).toBe('global')
+      let result: unknown
+      if (op === 'status') result = { binding: { scope: 'global', models_only: true, session_id: 's' }, daemon: { state: 'stopped' } }
+      if (op === 'model_status') result = { scope: 'global', configured: config, daemon: { state: 'stopped' }, active: null }
+      if (op === 'model_catalog') result = data.value ? [] : [{ id: 'blink-multilingual', repo: 'minishlab/blink', revision: 'rev' }]
+      if (op === 'model_install') job = { id: 'j', model: data.value, directory: '/models', state: 'running', phase: 'downloading', received: 1234, total: 9999 }
+      if (op === 'model_cancel') { expect(data.job).toBe('j'); job.state = 'canceled' }
+      if (['model_job', 'model_install', 'model_cancel'].includes(op)) result = job
+      if (op === 'model_directories') result = { path: '/models', parent: '/', children: ['shared'] }
+      if (op === 'model_edit') { expect(data.action).toBe('dir'); config.models_directory = data.value; result = {} }
+      return { value: { ok: true, status: 200, headers: {}, text: JSON.stringify({ result }) } }
+    })
+    await $.command.run({ command: 'bigbrain-explorer', args: '' })
+    const ui = await $.ui.mount({ ...pane, surface })
+    expect(await ui.find({ type: 'Text', text: 'Global settings' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'No live model status.' })).toBeDefined()
+    expect(await ui.find({ key: 'model-inherit' })).toBeUndefined()
+    await ui.press({ key: 'model-directory' })
+    await ui.press({ key: 'model-choose' })
+    await ui.press({ key: 'model-install-blink-multilingual' })
+    expect(await ui.find({ type: 'Text', text: '1234 / 9999 bytes', in: 'model-transfer' })).toBeDefined()
+    job.received = 2345
+    await ui.advance(1000)
+    expect(await ui.find({ type: 'Text', text: '2345 / 9999 bytes', in: 'model-transfer' })).toBeDefined()
+    await ui.press({ key: 'model-cancel' })
+    expect(await ui.find({ type: 'Text', text: 'Installation · canceled' })).toBeDefined()
+    await ui.input({ key: 'model-search', text: 'no-match', kind: 'submit' })
+    expect(await ui.find({ type: 'Text', text: 'No matching models.' })).toBeDefined()
+    expect(operations).not.toContain('browse')
+    expect(operations).not.toContain('automation')
   })
-  await $.command.run({ command: 'bigbrain-explorer', args: '' })
-  const ui = await $.ui.mount(pane)
-  expect(await ui.find({ type: 'Text', text: /project init/ })).toBeDefined()
-  expect(await ui.find({ key: 'retry' })).toBeDefined()
-})
+}
 
 test(
   'desktop overview, scoped search, graph inspector and session settings',
@@ -216,6 +224,19 @@ test(
       requests.push(op + ':' + (data.scope || '') + ':' + String(data.include_global))
       let result: unknown
       switch (op) {
+        case 'model_status': {
+          const config = {
+            state: 'installed', model: { id: 'blink-multilingual', source: 'project' },
+            models_directory: '/models', directory_source: 'global', min_cosine: 0.15,
+            cutoff_source: 'catalog', vector_enabled: true, vector_source: 'default',
+          }
+          result = { scope: data.scope, configured: config, daemon: { state: 'running', pid: 123 },
+            active: { ...config, state: 'ready', min_cosine: 0.6, cutoff_source: 'environment' } }
+          break
+        }
+        case 'model_catalog': result = []; break
+        case 'model_job': result = {}; break
+        case 'model_edit': expect(data.action).toBe('inherit'); result = {}; break
         case 'status':
           result = {
             binding: { scope: 'project:demo', include_global: true, session_id: 'desktop-chat' },
@@ -320,6 +341,9 @@ test(
     await ui.press({ key: 'activity' })
     expect(await ui.find({ type: 'Text', text: 'SessionStart/startup' })).toBeDefined()
     await ui.press({ key: 'settings' })
+    expect(await ui.find({ type: 'Text', text: '[environment]' })).toBeDefined()
+    await ui.press({ key: 'model-inherit' })
+    expect(requests).toContain('model_edit:project:demo:undefined')
     await ui.press({ key: 'pause' })
     expect(await ui.find({ key: 'pause', text: 'Resume recall' })).toBeDefined()
   },

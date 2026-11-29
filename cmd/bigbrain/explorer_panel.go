@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
@@ -19,14 +21,13 @@ const explorerMIME = "text/html;profile=mcp-app"
 func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser, out io.Writer) error {
 	p := pluginOptions{cwd: workspace, include: true, session: session, state: os.Getenv("BIGBRAIN_CODEX_STATE")}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	b, err := p.bind(ctx, db)
+	v := viewer{workspace: p, db: db}
+	_, err := v.currentBinding(ctx, true)
 	cancel()
-	// Codex also discovers tools outside a project. Let that discovery succeed
-	// and bind on first use if the chat's workspace is initialized later.
-	if err != nil && !(workspace == "." && (errors.Is(err, errProjectUnavailable) || errors.Is(err, errProjectNotConfigured))) {
+	if err != nil {
 		return err
 	}
-	v := viewer{binding: b, workspace: p, db: db}
+	defer v.install.stop()
 	if session != "" {
 		v.dir, err = p.stateDir()
 		if err != nil {
@@ -53,14 +54,21 @@ func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser,
 		},
 	}
 	addExplorerTool(server, &v, open, func(ctx context.Context, _ struct{}) (any, error) {
-		b := v.binding
-		state, err := lifecycle("status", b.Database)
+		status, err := v.bootstrap(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"binding": map[string]any{"scope": b.Scope, "include_global": b.IncludeGlobal, "session_id": session}, "daemon": state}, nil
+		b := status.Binding
+		return map[string]any{"binding": map[string]any{"scope": b.Scope, "include_global": b.IncludeGlobal, "session_id": b.Session, "models_only": b.ModelsOnly}, "daemon": status.Daemon}, nil
 	})
 	appOnly := mcp.Meta{"ui": map[string]any{"visibility": []string{"app"}}}
+	for _, spec := range viewerModelTools {
+		tool := &mcp.Tool{Name: "explorer_" + spec.name, Description: spec.description, Meta: appOnly,
+			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !spec.write}}
+		addExplorerTool(server, &v, tool, func(ctx context.Context, q modelInput) (any, error) {
+			return v.modelOperation(ctx, spec.name, q)
+		})
+	}
 	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_query", Description: "Search visible memories.", Meta: appOnly}, v.query)
 	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_history", Description: "Read a stored neighborhood.", Meta: appOnly}, v.history)
 	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_browse", Description: "Page through recent visible memories.", Meta: appOnly}, v.browse)
@@ -81,7 +89,9 @@ func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser,
 			}
 		}
 	}
-	return server.Run(context.Background(), &mcp.IOTransport{Reader: in, Writer: mcpOutput{out}})
+	lifetime, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return server.Run(lifetime, &mcp.IOTransport{Reader: in, Writer: mcpOutput{out}})
 }
 
 func addExplorerTool[T, R any](server *mcp.Server, v *viewer, tool *mcp.Tool, handle func(context.Context, T) (R, error)) {
@@ -91,8 +101,10 @@ func addExplorerTool[T, R any](server *mcp.Server, v *viewer, tool *mcp.Tool, ha
 	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, input T) (*mcp.CallToolResult, any, error) {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if err := v.checkBinding(ctx); err != nil {
-			return nil, nil, err
+		if tool.Name != "explorer" && !strings.HasPrefix(tool.Name, "explorer_model_") {
+			if err := v.checkBinding(ctx); err != nil {
+				return nil, nil, err
+			}
 		}
 		data, err := handle(ctx, input)
 		if err != nil {

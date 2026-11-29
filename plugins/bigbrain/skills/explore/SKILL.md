@@ -13,7 +13,8 @@ require an explicit selection.
 
 In Claude Code, open the native panel with `/bigbrain-explorer`. For CLI
 operations, invoke `"${CLAUDE_PLUGIN_ROOT}/scripts/bigbrain" --claude`.
-If the user requests the browser viewer in Claude, first run
+For model status use `model status` or open Settings with `ui --connect-only`.
+For a browser session to browse memories in Claude, first run
 `plugin doctor --start-daemon` through that launcher. After it exits, run
 `ui --connect-only --session "${CLAUDE_SESSION_ID}"` through the same launcher.
 
