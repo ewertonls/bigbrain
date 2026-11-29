@@ -106,7 +106,7 @@ func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
 		}
 	}
 	save(&ref)
-	db := openTestStore(t, filepath.Join(t.TempDir(), "db.lbug"))
+	db := openTestStoreWithMaxDBSize(t, filepath.Join(t.TempDir(), "db.lbug"), raceSafeMaxDBSize)
 	defer db.Close()
 	for _, scope := range []string{"project:A", "global"} {
 		recordForTest(t, db, protocol.RecordRequest{Scope: scope, Key: "queue-" + scope, Text: "queue", Source: "test"})

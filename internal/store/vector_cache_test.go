@@ -140,6 +140,7 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 		recordForTest(t, s, protocol.RecordRequest{Scope: "global", Key: fmt.Sprint(i), Text: "car", Source: "test"})
 	}
 	queryForTest(t, s, q)
+	first := s.model
 	info, err := os.Stat(model)
 	if err != nil {
 		t.Fatal(err)
@@ -174,10 +175,20 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 			want = append(want, protocol.IndexProgress{Phase: name, Scope: "global", Total: total, Completed: count})
 		}
 	}
-	phase("invalidation", n, 0, vectorBatchSize, n)
 	phase("recalculation", n, 0, vectorBatchSize)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("interrupted progress: %+v", got)
+	}
+	err = s.cache.View(func(tx *bolt.Tx) error {
+		b := vectorsForScope(tx, "global")
+		old, partial := b.namespace(first), b.namespace(s.model)
+		if old == nil || partial == nil || old.Stats().KeyN != n || partial.Stats().KeyN != vectorBatchSize {
+			t.Fatal("canceled rebuild lost the first encoder or published a partial batch")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	s.Close()
 	s = openTestStore(t, path)
@@ -216,7 +227,7 @@ func TestDamagedVectorEntryAndUnavailableCache(t *testing.T) {
 	q := protocol.QueryRequest{Scope: "global", Text: "lookup", Mode: "hybrid"}
 	queryForTest(t, s, q)
 	err := s.cache.Update(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket([]byte("global"))
+		bucket := vectorsForScope(tx, "global").namespace(s.model)
 		key := []byte(id)
 		damaged := slices.Clone(bucket.Get(key))
 		damaged[len(damaged)-1] ^= 1

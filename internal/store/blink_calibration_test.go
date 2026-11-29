@@ -40,7 +40,7 @@ func TestBlinkCutoffCalibration(t *testing.T) {
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	s := openTestStore(t, filepath.Join(t.TempDir(), "calibration.lbug"))
+	s := openTestStoreWithMaxDBSize(t, filepath.Join(t.TempDir(), "calibration.lbug"), raceSafeMaxDBSize)
 	defer s.Close()
 	if model, cutoff, fallback := s.vectorModel("global"); model == nil || cutoff != modelcatalog.MultilingualMinCosine {
 		t.Fatalf("expected the verified multilingual default, got %g (%s)", cutoff, fallback)

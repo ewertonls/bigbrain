@@ -227,7 +227,7 @@ export HF_HUB_OFFLINE=1
 # Omit the bundle argument to regenerate the deterministic test fixture.
 ```
 
-To exercise an upgrade, set `BIGBRAIN_BLINK_LEGACY_CLI` to an absolute path to the v2 binary, `BIGBRAIN_BLINK_CLI` to the current binary and `BIGBRAIN_EMBEDDINGS` to the same local bundle for both. Run `make test`. The CLI test compares the persisted cache entries after a v2 write, an upgrade to the current encoder, another daemon restart and a cold index.
+To exercise an upgrade, set `BIGBRAIN_BLINK_LEGACY_CLI` to an absolute path to the v2 binary, `BIGBRAIN_BLINK_CLI` to the current binary and `BIGBRAIN_EMBEDDINGS` to the same local bundle for both. Run `make test`. To also check migration with the same encoder, set `BIGBRAIN_BLINK_SINGLE_CACHE_CLI` to a v4 binary with the previous single-slot cache. Both cases compare the upgraded entries with a cold index and check that a restarted daemon leaves the populated cache untouched.
 
 Run the cutoff sweep from the checkout root with the same native
 library flags as the Makefile.
