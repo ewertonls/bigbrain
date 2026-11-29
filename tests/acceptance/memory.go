@@ -142,7 +142,8 @@ func runMemoryEvaluation(c cli, fixturePath string) {
 		check(file.Close())
 		hashes[filepath.Base(path)] = hex.EncodeToString(digest.Sum(nil))
 	}
-	c.env = []string{"BIGBRAIN_EMBEDDINGS=" + model, "BIGBRAIN_VECTOR_INDEX="}
+	c.env = []string{"BIGBRAIN_EMBEDDINGS=" + model, "BIGBRAIN_VECTOR_INDEX=", "BIGBRAIN_VECTOR_MIN_COSINE=",
+		"XDG_CONFIG_HOME=" + filepath.Join(c.db, "test-config")}
 	defer func() { c.run("shutdown") }()
 	memories, ids := f.seed(c)
 	byID := make(map[string]evaluationMemory, len(ids))
@@ -251,7 +252,7 @@ func runMemoryEvaluation(c cli, fixturePath string) {
 	// Remove the timing sample before comparing with the original controls.
 	write(c, "delete", "--key", "remove-timing-write", "--id", written.ID, "--project", f.Project)
 	shutdown(c)
-	c.env = []string{"BIGBRAIN_EMBEDDINGS=" + filepath.Join(c.db, "absent-model"), "BIGBRAIN_VECTOR_INDEX="}
+	c.env = append(c.env, "BIGBRAIN_EMBEDDINGS="+filepath.Join(c.db, "absent-model"))
 	for key, before := range original {
 		after := f.query(c, key)
 		if key.mode == "hybrid" {

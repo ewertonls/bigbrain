@@ -277,6 +277,37 @@ forces associative fallback. Restart the daemon to change its environment.
 Variables set only on a later client leave the running daemon's choices intact.
 The settings file contains only persistent choices.
 
+**Minimum cosine.** Hybrid search admits a vector candidate when its cosine
+is at least the cutoff. The serving daemon resolves this field independently
+of the model choice. In order, it uses `BIGBRAIN_VECTOR_MIN_COSINE` from its
+own environment, the project's override, the global override, then the loaded
+model's default. The pinned multilingual revision uses **0.15** and word2vec
+uses **0.45**. A cutoff must be a finite number from −1 through 1, inclusive.
+
+```sh
+./build/bigbrain model cutoff --set 0.25 --global
+./build/bigbrain model cutoff --set 0 --project my-project
+./build/bigbrain model cutoff --project my-project --json
+./build/bigbrain model cutoff --reset --project my-project
+./build/bigbrain model cutoff --reset --global
+```
+
+`model cutoff` shows the persisted override for that scope and its source.
+A project reset restores cutoff inheritance. A global reset restores the
+loaded model's default for inheriting projects. Edits apply to the next hybrid
+query and reuse the existing vectors, including global memories. A running
+query keeps its starting cutoff.
+
+For a session override, set `BIGBRAIN_VECTOR_MIN_COSINE` before starting the
+daemon. An empty value restores normal inheritance. An invalid value produces
+`invalid_vector_cutoff` and associative results until the daemon starts with
+a valid environment. A Blink directory supplied by path gets its catalog
+default when the three loaded files match a verified revision. A compatible
+local bundle with different bytes returns `model_cutoff_required` and
+associative results until you set an explicit cutoff. Lexical matches and
+graph neighbors can still appear at high cutoffs.
+[Cutoff study and no-answer controls](docs/MEMORY-EVALUATION.md#cutoff-study-with-no-answer-controls)
+
 A regular file selects the word2vec backend. It accepts plain or
 gzipped text with a vocabulary size and dimension in the header, and preserves
 the original case lookup with lowercase fallback. Use the 50-dimensional GloVe

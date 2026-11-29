@@ -324,6 +324,10 @@ func main() {
 	production := func(name string) cli {
 		return cli{bin: os.Args[1], db: filepath.Join(root, name)}
 	}
+	if (len(os.Args) == 6 || len(os.Args) == 7) && os.Args[1] == "--cutoff-study" {
+		runCutoffStudy(root, os.Args[2], os.Args[3], os.Args[4], os.Args[5], os.Args[6:])
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "--memory" {
 		runMemoryEvaluation(cli{bin: os.Args[2], db: filepath.Join(root, "memory")}, os.Args[3])
 		return
