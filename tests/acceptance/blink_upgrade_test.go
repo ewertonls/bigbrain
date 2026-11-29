@@ -71,14 +71,14 @@ func TestBlinkCLIEncoderUpgrade(t *testing.T) {
 		return entries, txID
 	}
 
-	old := cli{bin: legacy, db: t.TempDir()}
+	old := cli{bin: legacy, db: filepath.Join(t.TempDir(), "db")}
 	t.Cleanup(func() { old.run("shutdown") })
 	ids := seed(old)
 	before, _ := search(old, ids)
 	upgrade := cli{bin: current, db: old.db}
 	after, afterTx := search(upgrade, ids)
 	restarted, restartTx := search(upgrade, ids)
-	cold := cli{bin: current, db: t.TempDir()}
+	cold := cli{bin: current, db: filepath.Join(t.TempDir(), "db")}
 	t.Cleanup(func() { cold.run("shutdown") })
 	fresh, _ := search(cold, seed(cold))
 

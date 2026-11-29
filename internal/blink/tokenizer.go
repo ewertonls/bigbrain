@@ -22,13 +22,13 @@ type addedToken struct {
 }
 
 type tokenizer struct {
-	vocab                                      map[string]int
-	added                                      map[rune][]addedToken
-	unknown, chunk, maxWord, maxTokens, median int
-	longestPiece                               int
-	rows                                       int
-	prefix                                     string
-	clean, chinese, strip, lowercase           bool
+	vocab                                           map[string]int
+	added                                           map[rune][]addedToken
+	unknown, chunk, maxWord, maxTokens, medianBytes int
+	longestPiece                                    int
+	rows                                            int
+	prefix                                          string
+	clean, chinese, strip, lowercase                bool
 }
 
 func parseTokenizer(data []byte, maxTokens int) (tokenizer, error) {
@@ -94,12 +94,12 @@ func parseTokenizer(data []byte, maxTokens int) (tokenizer, error) {
 		seen[id] = true
 		t.longestPiece = max(t.longestPiece, utf8.RuneCountInString(word))
 		if maxTokens > 0 {
-			lengths = append(lengths, utf8.RuneCountInString(word))
+			lengths = append(lengths, len(word))
 		}
 	}
 	if maxTokens > 0 {
 		slices.Sort(lengths)
-		t.median = lengths[len(lengths)/2]
+		t.medianBytes = lengths[len(lengths)/2]
 	}
 	t.added = make(map[rune][]addedToken)
 	t.rows = len(t.vocab)
@@ -131,10 +131,12 @@ func parseTokenizer(data []byte, maxTokens int) (tokenizer, error) {
 // Literal added tokens are extracted before normalization. Disable automatic
 // CLS/SEP insertion, as StaticModel encodes with add_special_tokens=false.
 func (t *tokenizer) ids(text string) []int {
-	if t.maxTokens > 0 && len(text) > t.maxTokens*t.median {
+	// Model2Vec uses the vocabulary's median byte length to cap input scalars.
+	charLimit := t.maxTokens * t.medianBytes
+	if t.maxTokens > 0 && len(text) > charLimit {
 		var n int
 		for pos := range text {
-			if n == t.maxTokens*t.median {
+			if n == charLimit {
 				text = text[:pos]
 				break
 			}

@@ -199,7 +199,7 @@ export BIGBRAIN_EMBEDDINGS="$BIGBRAIN_BLINK_BUNDLE"
 
 ### Blink encoder oracle
 
-The golden generator compares all 256 coordinates with absolute tolerance `1e-6`. It records the ordered IDs consumed by the reference int8 pooling loop after the character cap, token limit and unknown-token filter. It independently sums the selected rows from the bundle, normalizes the result and checks vector availability and coordinates against the published Python wheel's Rust-backed `encode()`. The standalone Python `tokenize()` uses a different tokenizer build.
+The golden generator compares all 256 coordinates with absolute tolerance `1e-6`. It records the ordered IDs consumed by the reference int8 pooling loop after the character cap, token limit and unknown-token filter. For a finite token limit, the character cap counts Unicode scalars in the input and uses the median UTF-8 byte length of the WordPiece vocabulary. The generator independently sums the selected rows from the bundle, normalizes the result and checks vector availability and coordinates against the published Python wheel's Rust-backed `encode()`. The standalone Python `tokenize()` uses a different tokenizer build.
 
 The reference uses model2vec 0.11.0 at `439527a6dfdb33b618cff6e45f23adde485874bd` and model2vec-rs 0.5.1 at `a024c4e055a98255f4201e41332a78204d332a30`. The wheel's Linux x86-64 Rust extension was built by rustc 1.100.0 (`0ef1bc386059596dada8fb65b50425aab2ea637a`), with SHA-256 `00f6ac9cd69855290d8ffe3c2edb3f48e3fae880d8c3c3ec5fd260d8ba911629`. Each generated fixture records the hashes of the Python model module, Rust encoder extension and Python tokenizer extension used. The observer uses the Rust checkout's Cargo.lock (SHA-256 `e49da5b13282f0459e4545be264f918e0f9735ac398401833614a122ac44a371`), including tokenizers 0.21.4, unicode_categories 0.1.1 and unicode-normalization-alignments 0.1.12. [Python encoder](https://github.com/MinishLab/model2vec/blob/439527a6dfdb33b618cff6e45f23adde485874bd/model2vec/model.py) · [Rust pooling](https://github.com/MinishLab/model2vec-rs/blob/a024c4e055a98255f4201e41332a78204d332a30/src/model.rs)
 
@@ -217,7 +217,7 @@ cargo +1.100.0 build --manifest-path "$ref/Cargo.toml" --locked \
 export BIGBRAIN_BLINK_TRACE="$ref/target/debug/examples/blink_trace"
 ```
 
-The checked-in Go tables pin Rust's Unicode 18 scalar lowercase mappings and whitespace, plus the reference crate's control, punctuation and nonspacing-mark predicates. To reproduce the tables, run `"$ref/target/debug/examples/blink_unicode" | gofmt > internal/blink/unicode_tables.go`. The accent path restricts decomposition and combining classes to characters assigned in Unicode 9. The standard Go suite checks the digest from `blink_unicode --scalar-records | sha256sum` for all Unicode scalars, including accent removal and combining classes. The encoder fingerprint includes the encoding version so a v2 cache is rebuilt on first use.
+The checked-in Go tables pin Rust's Unicode 18 scalar lowercase mappings and whitespace, plus the reference crate's control, punctuation and nonspacing-mark predicates. To reproduce the tables, run `"$ref/target/debug/examples/blink_unicode" | gofmt > internal/blink/unicode_tables.go`. The accent path restricts decomposition and combining classes to characters assigned in Unicode 9. The standard Go suite checks the digest from `blink_unicode --scalar-records | sha256sum` for all Unicode scalars, including accent removal and combining classes. Encoder v4 rebuilds v2 and v3 cache entries on first use.
 
 ```sh
 python3 -m venv /tmp/bigbrain-reference
@@ -227,7 +227,7 @@ export HF_HUB_OFFLINE=1
 # Omit the bundle argument to regenerate the deterministic test fixture.
 ```
 
-To exercise an upgrade, set `BIGBRAIN_BLINK_LEGACY_CLI` to an absolute path to the v2 binary, `BIGBRAIN_BLINK_CLI` to the current binary and `BIGBRAIN_EMBEDDINGS` to the same local bundle for both. Run `make test`. The CLI test compares the persisted cache entries after a v2 write, a v3 upgrade, another daemon restart and a cold v3 index.
+To exercise an upgrade, set `BIGBRAIN_BLINK_LEGACY_CLI` to an absolute path to the v2 binary, `BIGBRAIN_BLINK_CLI` to the current binary and `BIGBRAIN_EMBEDDINGS` to the same local bundle for both. Run `make test`. The CLI test compares the persisted cache entries after a v2 write, an upgrade to the current encoder, another daemon restart and a cold index.
 
 Run the cutoff sweep from the checkout root with the same native
 library flags as the Makefile.

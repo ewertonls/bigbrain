@@ -49,7 +49,7 @@
       "special": true
     },
     {
-      "id": 144,
+      "id": 156,
       "content": "東京",
       "single_word": false,
       "lstrip": false,
@@ -58,7 +58,7 @@
       "special": false
     },
     {
-      "id": 145,
+      "id": 157,
       "content": "東京都",
       "single_word": false,
       "lstrip": false,
@@ -67,7 +67,7 @@
       "special": false
     },
     {
-      "id": 146,
+      "id": 158,
       "content": "MiXeD",
       "single_word": false,
       "lstrip": false,
@@ -246,7 +246,19 @@
       "ꭌ": 140,
       "οσ": 141,
       "ος": 142,
-      "i̇": 143
+      "i̇": 143,
+      "東": 144,
+      "京": 145,
+      "都": 146,
+      "大": 147,
+      "阪": 148,
+      "市": 149,
+      "北": 150,
+      "上": 151,
+      "海": 152,
+      "道": 153,
+      "深": 154,
+      "圳": 155
     }
   }
 }

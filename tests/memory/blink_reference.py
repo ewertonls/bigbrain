@@ -35,12 +35,13 @@ CASES = [
     ("special", "this[UNK]queue[CLS][MASK][unk]next", None),
     ("added_words", "東京東京都!目录：東京都ward MiXeDaMiXeD mixed", None),
     ("normalization", "A\u0001B\u200dC\ue000 Ｋ İ Σ 中한\ufffd? $ + ✨", None),
-    ("category_boundaries", "a\U0001cf00b c\u0378d e\U00011fffz f\u1734g q\u111c9v", None),
+    ("category_boundaries", "a\U0001cf00b c\u0378d e\U00011fffz f\u1734g q\U000111c9v", None),
     ("chinese_range_boundary", "a\U0002b892b c\U0002b91fd e\U0002b920f", None),
     ("long_word", "ação" * 54 + "x", None),
     ("long_sequence", "queue " * 550 + "recovery " * 90, None),
     ("unknown_before_limit", "\U0010ffff ! ! ! ! queue recovery", 5),
     ("character_limit", "                 queue", 2),
+    ("multibyte_character_limit", "\u00a0" * 4 + "a" + "\u00a0" * 5 + "!", 2),
     ("greek_scalar_sigma", "ΟΣ", None),
     ("dotted_i", "İ I I\u0307", None),
     ("mixed_lowercase", "cache Ɤ queue", None),
@@ -59,6 +60,9 @@ def synthetic_bundle(path):
     # Give the eight lowercase results distinct rows. Uppercase spellings
     # remain unknown if the runtime misses a mapping.
     vocab += ["ɤ", "ꟓ", "ꟕ", "ƛ", "ɷ", "ɼ", "ꭋ", "ꭌ", "οσ", "ος", "i\u0307"]
+    # Like the release vocabulary, this has different median lengths in
+    # UTF-8 bytes and Unicode scalars, so the finite-limit case detects either unit.
+    vocab += list("東京都大阪市北上海道深圳")
     tokenizer = Tokenizer(models.WordPiece({w: i for i, w in enumerate(vocab)}, unk_token="[UNK]"))
     tokenizer.normalizer = normalizers.BertNormalizer(clean_text=True, handle_chinese_chars=True, strip_accents=True, lowercase=True)
     tokenizer.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.BertPreTokenizer(), pre_tokenizers.FixedLength(32)])
@@ -72,11 +76,11 @@ def synthetic_bundle(path):
 
 
 def generate(path, output):
-    model = StaticModel.from_pretrained(path)
-    cases = []
     trace = os.environ.get("BIGBRAIN_BLINK_TRACE")
     if not trace:
         raise RuntimeError("Set BIGBRAIN_BLINK_TRACE to the pinned blink_trace executable (docs/MEMORY-EVALUATION.md)")
+    model = StaticModel.from_pretrained(path)
+    cases = []
     inputs = [(text, model.max_length if limit is None else limit) for _, text, limit in CASES]
     # The observer records the IDs consumed by the very encode call that
     # returns each traced vector, after the character cap, token cap and UNK filter.
@@ -121,5 +125,5 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as d:
             bundle = Path(d)
             synthetic_bundle(bundle)
-            (OUT / "tokenizer.json").write_bytes((bundle / "tokenizer.json").read_bytes())
             generate(bundle, OUT / "synthetic.json")
+            (OUT / "tokenizer.json").write_bytes((bundle / "tokenizer.json").read_bytes())

@@ -13,7 +13,7 @@ import (
 )
 
 const Dimension = 256
-const encodingVersion = "bigbrain-blink-int8-v3"
+const encodingVersion = "bigbrain-blink-int8-v4"
 
 type Model struct {
 	tokenizer   tokenizer
