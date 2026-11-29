@@ -207,16 +207,32 @@ the relationships.
 
 Use **Blink multilingual 64M int8** for local hybrid search. BigBrain runs
 the WordPiece tokenizer, pools the packed int8 rows and normalizes the
-256-dimensional result in Go. Install the model once while online. The
-download script fetches `model.safetensors`, `tokenizer.json` and `config.json`
-at revision `de97a396996d93b039aa48463ab34f5459657529` and verifies each
-file with SHA-256 before installing the directory. Rerunning it on an
-existing installation verifies the files locally.
-[Model release](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/de97a396996d93b039aa48463ab34f5459657529) · [Checksums](scripts/blink.sha256)
+256-dimensional result in Go. Search the built-in catalog by alias, repository
+or keyword. List shows verified installations. Both commands work offline.
 
 ```sh
-./scripts/download-blink.sh build/models/blink
-export BIGBRAIN_EMBEDDINGS="$PWD/build/models/blink"
+./build/bigbrain model search Portuguese
+./build/bigbrain model install blink-multilingual
+./build/bigbrain model list --json
+```
+
+Install accepts the alias or full repository name. It downloads `config.json`,
+`tokenizer.json` and `model.safetensors` at revision
+`de97a396996d93b039aa48463ab34f5459657529` (71,417,492 bytes). It checks
+their sizes and SHA-256 hashes and loads the bundle before publishing it.
+A repeat install verifies the files locally. Byte progress goes to stderr.
+Use `--json` for a versioned result or error on stdout.
+[Model release](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/de97a396996d93b039aa48463ab34f5459657529) · [Checksums](scripts/blink.sha256)
+
+On Linux and macOS the shared store is `$XDG_DATA_HOME/bigbrain/models` when
+`XDG_DATA_HOME` is absolute, otherwise `~/.local/share/bigbrain/models`.
+Each revision has its own directory under the alias. Search reports damaged
+files. Move the damaged revision aside and run install again to recover.
+To select a verified installation for a daemon, set the existing path
+override to the absolute directory printed by install and restart the daemon.
+
+```sh
+export BIGBRAIN_EMBEDDINGS="/absolute/path/printed/by/install"
 ./build/bigbrain shutdown
 ./build/bigbrain --json query --current-project --text 'cópias de segurança' --limit 3
 ```

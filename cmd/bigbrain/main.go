@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ewertonls/bigbrain/internal/daemon"
+	"github.com/ewertonls/bigbrain/internal/modelcatalog"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
@@ -31,6 +32,7 @@ Commands:
   feedback-history Inspect recorded uses and priority changes for a relationship.
   reconcile        Review two claims and record a project conclusion.
   query            Search memories or look up an ID.
+  model            Search, install and list local embedding models.
   ui               Open a local memory viewer by URL.
   graph            Show a query's memories and paths as standalone HTML.
   mcp              Serve memory tools to an MCP client over standard I/O.
@@ -50,9 +52,10 @@ Run bigbrain COMMAND -h for command flags.
 `
 
 type options struct {
-	db       string
-	json     bool
-	progress func(protocol.IndexProgress)
+	db            string
+	json          bool
+	progress      func(protocol.IndexProgress)
+	modelProgress func(modelcatalog.Progress)
 }
 
 type scopeOptions struct {
@@ -103,6 +106,12 @@ func runDaemon(args []string) error {
 func run(args []string, stdout, stderr io.Writer) error {
 	var options options
 	options.progress = terminalProgress(stderr)
+	options.modelProgress = func(p modelcatalog.Progress) {
+		if p.File != "" {
+			p.Phase += " " + p.File
+		}
+		fmt.Fprintf(stderr, "%s %d/%d bytes\n", p.Phase, p.Received, p.Total)
+	}
 	result, err := execute(args, &options)
 	if q, ok := result.(protocol.QueryResult); ok && (q.Fallback == "model_unavailable" || q.Fallback == "vector_cache_unavailable") {
 		path, _ := databasePath(options.db)
@@ -170,7 +179,8 @@ func execute(args []string, options *options) (any, error) {
 		}
 		command, args = global.Arg(0), global.Args()[1:]
 		var topic []string
-		if len(args) > 0 && ((command == "project" && args[0] == "init") || (command == "plugin" && args[0] == "doctor")) {
+		if len(args) > 0 && ((command == "project" && args[0] == "init") || (command == "plugin" && args[0] == "doctor") ||
+			(command == "model" && isModelAction(args[0]))) {
 			topic, args = args[:1], args[1:]
 		}
 		if err := options.parseFlags(global, args); err != nil {
@@ -191,6 +201,8 @@ func execute(args []string, options *options) (any, error) {
 		return contextCommand(options, args)
 	case "plugin":
 		return pluginCommand(options, args)
+	case "model":
+		return modelCommand(options, flags, args)
 	case "mcp":
 		var explorer string
 		session := flags.String("explorer-session", "", "pin cards to this BigBrain session")
@@ -575,6 +587,14 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")
 	case "project init":
 		out.WriteString("Usage: bigbrain project init [flags] ID\n")
+	case "model":
+		out.WriteString("Usage: bigbrain model [flags] search [TERM] | install ID | list\n")
+	case "model search":
+		out.WriteString("Usage: bigbrain model search [flags] [TERM]\n\nSearch the built-in catalog by alias, repository or keyword.\n")
+	case "model install":
+		out.WriteString("Usage: bigbrain model install [flags] ID\n\nDownload and verify the pinned revision for a catalog alias or repository.\n")
+	case "model list":
+		out.WriteString("Usage: bigbrain model list [flags]\n\nList verified installations in the shared models directory.\n")
 	case "import":
 		out.WriteString("Usage: bigbrain import [flags] DIR\n\nRecursively record Markdown sections as semantic memories.\n")
 	case "help":

@@ -1,0 +1,164 @@
+// Package modelcatalog describes pinned, locally supported embedding bundles.
+package modelcatalog
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type Model struct {
+	ID         string `json:"id"`
+	Publisher  string `json:"publisher"`
+	Repo       string `json:"repo"`
+	Revision   string `json:"revision"`
+	ModelCard  string `json:"model_card"`
+	Purpose    string `json:"purpose"`
+	Languages  string `json:"languages"`
+	DType      string `json:"dtype"`
+	Dimensions int    `json:"dimensions"`
+	Bytes      int64  `json:"bytes"`
+	Installed  bool   `json:"installed"`
+	Path       string `json:"path,omitempty"`
+	Problem    string `json:"problem,omitempty"`
+}
+
+// The loader consumes exactly these files. Neither a repository nor an HTTP
+// response gets to supply a local filename.
+var filenames = [...]string{"config.json", "tokenizer.json", "model.safetensors"}
+
+type pin struct {
+	size int64
+	hash string
+}
+
+type entry struct {
+	Model
+	files [len(filenames)]pin
+}
+
+var multilingual = entry{
+	Model: Model{
+		ID: "blink-multilingual", Repo: "minishlab/blink-multilingual-64M-int8",
+		Revision:  "de97a396996d93b039aa48463ab34f5459657529",
+		Purpose:   "Model2Vec semantic retrieval and sentence similarity",
+		Languages: "Multilingual (100+ languages, including English and Portuguese)",
+		DType:     "int8", Dimensions: 256,
+	},
+	files: [...]pin{
+		{84, "07b3e49b8367ff035905f8aafeddbcdaad03199e56611158ba1fc68f619f5387"},
+		{7417320, "5aaf584e194ef973233f483a720bfd9b2d8298690c6958bdded99bc2e3b4c4a2"},
+		{64000088, "728507cfe6788644c6186c18d883c3804468cd14fa317d938a596c12b34df88d"},
+	},
+}
+
+// A Store shares a caller-supplied model directory across projects.
+type Store struct {
+	dir     string
+	entries []entry
+	client  *http.Client
+}
+
+func New(dir string) *Store {
+	return &Store{dir: dir, entries: []entry{multilingual}, client: &http.Client{
+		Timeout: 15 * time.Minute, CheckRedirect: checkRedirect,
+	}}
+}
+
+var (
+	component = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
+	commit    = regexp.MustCompile(`^[0-9a-f]{40}$`)
+)
+
+func (e entry) location(root string) (string, error) {
+	owner, repo, _ := strings.Cut(e.Repo, "/")
+	if !component.MatchString(e.ID) || !component.MatchString(owner) ||
+		!component.MatchString(repo) || !commit.MatchString(e.Revision) {
+		return "", errors.New("invalid model ID, repository or pinned revision in catalog")
+	}
+	if !filepath.IsAbs(root) {
+		return "", errors.New("the models directory must be absolute")
+	}
+	parent := filepath.Join(root, e.ID)
+	for _, dir := range []string{root, parent} {
+		info, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("%s must be a real directory", dir)
+		}
+	}
+	return filepath.Join(parent, e.Revision), nil
+}
+
+func (e entry) describe() Model {
+	m := e.Model
+	m.Publisher, _, _ = strings.Cut(m.Repo, "/")
+	m.ModelCard = "https://huggingface.co/" + m.Repo + "/blob/" + m.Revision + "/README.md"
+	for _, f := range e.files {
+		m.Bytes += f.size
+	}
+	return m
+}
+
+func (s *Store) Search(term string) ([]Model, error) { return s.models(term, false) }
+func (s *Store) List() ([]Model, error)              { return s.models("", true) }
+
+func (s *Store) models(term string, installedOnly bool) ([]Model, error) {
+	result := []Model{}
+	for _, e := range s.entries {
+		keywords := strings.ToLower(strings.Join([]string{e.ID, e.Repo, e.Purpose, e.Languages, e.DType}, " "))
+		match := true
+		for _, word := range strings.Fields(strings.ToLower(term)) {
+			if !strings.Contains(keywords, word) {
+				match = false
+				break
+			}
+		}
+		if !match {
+			continue
+		}
+		path, err := e.location(s.dir)
+		if err != nil {
+			return nil, err
+		}
+		m := e.inspect(path)
+		if !installedOnly || m.Installed {
+			result = append(result, m)
+		}
+	}
+	return result, nil
+}
+
+// Only the final revision path is visible. Its pinned bytes establish the
+// same identity checked by the native loader at publication.
+func (e entry) inspect(path string) Model {
+	m := e.describe()
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return m
+	}
+	m.Path = path
+	if err == nil {
+		if !info.IsDir() {
+			err = fmt.Errorf("%s must be a directory", path)
+		} else {
+			err = e.verify(path)
+		}
+	}
+	if err != nil {
+		m.Problem = err.Error()
+	} else {
+		m.Installed = true
+	}
+	return m
+}

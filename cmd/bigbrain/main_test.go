@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ewertonls/bigbrain/internal/modelcatalog"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
@@ -161,6 +162,11 @@ func TestJSONOutputWithHelpAndInvalidFlags(t *testing.T) {
 	}{
 		{"help command", []string{"help", "--json"}, true, ""},
 		{"help flag", []string{"status", "--help", "--json"}, true, ""},
+		{"model help", []string{"help", "model", "install", "--json"}, true, ""},
+		{"model ID required", []string{"model", "install", "--json"}, true, "INVALID_REQUEST"},
+		{"unknown model", []string{"model", "install", "../outside", "--json"}, true, "MODEL_INSTALL_FAILED"},
+		{"model list takes no ID", []string{"model", "list", "extra", "--json"}, true, "INVALID_REQUEST"},
+		{"trailing JSON disabled", []string{"--json", "model", "install", "unknown", "--json=false"}, false, ""},
 		{"import needs a directory", []string{"import", "--global", "--json"}, true, "INVALID_REQUEST"},
 		{"import takes one directory", []string{"import", "docs", "more", "--json"}, true, "INVALID_REQUEST"},
 		{"import scopes conflict across directory", []string{"import", "--project", "A", "docs", "--global", "--json"}, true, "INVALID_SCOPE"},
@@ -197,6 +203,43 @@ func TestJSONOutputWithHelpAndInvalidFlags(t *testing.T) {
 				t.Fatalf("expected %s, got %+v, err %v", test.wantCode, response, err)
 			}
 		})
+	}
+}
+
+func TestOfflineModelCatalog(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", root)
+	for _, tc := range []struct {
+		args  []string
+		count int
+	}{
+		{[]string{"model", "search", "PoRTugUese", "--json"}, 1},
+		{[]string{"model", "--json", "search", "minishlab/blink-multilingual-64M-int8"}, 1},
+		{[]string{"--json", "model", "search", "unlisted-model"}, 0},
+		{[]string{"model", "list", "--json"}, 0},
+	} {
+		var stdout, stderr bytes.Buffer
+		if err := run(tc.args, &stdout, &stderr); err != nil || stderr.Len() != 0 {
+			t.Fatalf("%v: %v, stderr %q", tc.args, err, &stderr)
+		}
+		var reply struct {
+			Version int
+			Result  []modelcatalog.Model
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &reply); err != nil || reply.Version != protocol.Version ||
+			reply.Result == nil || len(reply.Result) != tc.count {
+			t.Fatalf("%v: %s, %v", tc.args, &stdout, err)
+		}
+		for _, m := range reply.Result {
+			if m.ID != "blink-multilingual" || m.Publisher != "minishlab" || m.Repo != "minishlab/blink-multilingual-64M-int8" ||
+				m.Revision != "de97a396996d93b039aa48463ab34f5459657529" || !strings.Contains(m.ModelCard, m.Revision) ||
+				m.Purpose == "" || m.Languages == "" || m.DType != "int8" || m.Dimensions != 256 || m.Bytes != 71417492 || m.Installed {
+				t.Fatalf("wrong catalog entry: %+v", m)
+			}
+		}
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatalf("catalog read created local state: %v, %v", entries, err)
 	}
 }
 
