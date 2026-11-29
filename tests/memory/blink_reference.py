@@ -5,9 +5,12 @@ With no argument, regenerate the small deterministic fixture used by make test.
 """
 import base64
 import hashlib
+from importlib import import_module
 from importlib.metadata import version
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -32,12 +35,18 @@ CASES = [
     ("special", "this[UNK]queue[CLS][MASK][unk]next", None),
     ("added_words", "東京東京都!目录：東京都ward MiXeDaMiXeD mixed", None),
     ("normalization", "A\u0001B\u200dC\ue000 Ｋ İ Σ 中한\ufffd? $ + ✨", None),
-    ("category_boundaries", "a\U0001cf00b c\u0378d e\U00011fffz f\u1734g q\u111c9v", None),
+    ("category_boundaries", "a\U0001cf00b c\u0378d e\U00011fffz f\u1734g q\U000111c9v", None),
     ("chinese_range_boundary", "a\U0002b892b c\U0002b91fd e\U0002b920f", None),
     ("long_word", "ação" * 54 + "x", None),
     ("long_sequence", "queue " * 550 + "recovery " * 90, None),
     ("unknown_before_limit", "\U0010ffff ! ! ! ! queue recovery", 5),
     ("character_limit", "                 queue", 2),
+    ("multibyte_character_limit", "\u00a0" * 4 + "a" + "\u00a0" * 5 + "!", 2),
+    ("greek_scalar_sigma", "ΟΣ", None),
+    ("dotted_i", "İ I I\u0307", None),
+    ("mixed_lowercase", "cache Ɤ queue", None),
+    *((f"lowercase_u{cp:04x}", chr(cp), None) for cp in
+      (0xA7CB, 0xA7D2, 0xA7D4, 0xA7DC, 0xA7DD, 0xA7E2, 0xAB6C, 0xAB6D)),
     ("empty", "", None),
     ("unknown", "\U0010ffff [UNK]", None),
 ]
@@ -48,6 +57,12 @@ def synthetic_bundle(path):
     words = "concurrent updates keep the queue busy acao sao paulo decisoes e cafe src cache v2 flush lease journal go put id x86 64 this next abc k i σ 中 recovery".split()
     pieces = list("abcdefghijklmnopqrstuvwxyz0123456789.,:/_()-?[]!$+")
     vocab = list(dict.fromkeys(specials + words + pieces + ["##" + c for c in pieces]))
+    # Give the eight lowercase results distinct rows. Uppercase spellings
+    # remain unknown if the runtime misses a mapping.
+    vocab += ["ɤ", "ꟓ", "ꟕ", "ƛ", "ɷ", "ɼ", "ꭋ", "ꭌ", "οσ", "ος", "i\u0307"]
+    # Like the release vocabulary, this has different median lengths in
+    # UTF-8 bytes and Unicode scalars, so the finite-limit case detects either unit.
+    vocab += list("東京都大阪市北上海道深圳")
     tokenizer = Tokenizer(models.WordPiece({w: i for i, w in enumerate(vocab)}, unk_token="[UNK]"))
     tokenizer.normalizer = normalizers.BertNormalizer(clean_text=True, handle_chinese_chars=True, strip_accents=True, lowercase=True)
     tokenizer.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.BertPreTokenizer(), pre_tokenizers.FixedLength(32)])
@@ -61,18 +76,26 @@ def synthetic_bundle(path):
 
 
 def generate(path, output):
+    trace = os.environ.get("BIGBRAIN_BLINK_TRACE")
+    if not trace:
+        raise RuntimeError("Set BIGBRAIN_BLINK_TRACE to the pinned blink_trace executable (docs/MEMORY-EVALUATION.md)")
     model = StaticModel.from_pretrained(path)
     cases = []
-    default_length = model.max_length
-    base_lengths = sorted(len(w) for w in model.tokenizer.get_vocab(with_added_tokens=False))
-    median = base_lengths[len(base_lengths) // 2]
-    for name, text, limit in CASES:
-        # encode uses its configured limit unless explicitly overridden.
-        max_length = default_length if limit is None else limit
-        model.max_length = max_length
-        probe = text if max_length is None else text[:max_length * median]
-        ids = model.tokenize([probe])[0]
-        vector = model.encode(text)
+    inputs = [(text, model.max_length if limit is None else limit) for _, text, limit in CASES]
+    # The observer records the IDs consumed by the very encode call that
+    # returns each traced vector, after the character cap, token cap and UNK filter.
+    probes = {"tokenizer": model.tokenizer.to_str(), "normalize": model.normalize, "cases": inputs}
+    result = subprocess.run([trace, str(path)], input=json.dumps(probes), text=True, stdout=subprocess.PIPE, check=True)
+    for (name, text, limit), (_, max_length), (ids, traced) in zip(CASES, inputs, json.loads(result.stdout), strict=True):
+        vector = np.asarray(traced, dtype=np.float32)
+        wheel_vector = model.encode(text, max_length=max_length)
+        rows = model.embedding[ids].sum(axis=0, dtype=np.int64)
+        norm = np.linalg.norm(rows)
+        pooled = rows / norm if norm else np.zeros_like(vector)
+        if bool(norm) != bool(vector.any()) or bool(norm) != bool(wheel_vector.any()):
+            raise ValueError(f"{name}: pooled IDs disagree with vector availability")
+        for expected in (wheel_vector, pooled):
+            np.testing.assert_allclose(vector, expected, atol=1e-6, rtol=0, equal_nan=False, err_msg=name)
         cases.append({"name": name, "text": text, "max_length": limit, "ids": ids,
                       "f32le": base64.b64encode(vector.astype("<f4").tobytes()).decode()})
     # Keep each expected token sequence together in the checked-in diff.
@@ -80,7 +103,12 @@ def generate(path, output):
     for case in cases:
         fields = [f'      "{key}": {json.dumps(value, ensure_ascii=False)}' for key, value in case.items()]
         blocks.append("    {\n" + ",\n".join(fields) + "\n    }")
-    output.write_text('{\n  "versions": ' + json.dumps(VERSIONS) + ',\n  "cases": [\n'
+    hashes = {
+        name: hashlib.sha256(Path(import_module(name).__file__).read_bytes()).hexdigest()
+        for name in ("model2vec.model", "model2vec_rs.model2vec_rs", "tokenizers.tokenizers")
+    }
+    output.write_text('{\n  "versions": ' + json.dumps(VERSIONS) + ',\n  "module_sha256": '
+                      + json.dumps(hashes) + ',\n  "cases": [\n'
                       + ",\n".join(blocks) + "\n  ]\n}\n")
 
 
@@ -97,5 +125,5 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as d:
             bundle = Path(d)
             synthetic_bundle(bundle)
-            (OUT / "tokenizer.json").write_bytes((bundle / "tokenizer.json").read_bytes())
             generate(bundle, OUT / "synthetic.json")
+            (OUT / "tokenizer.json").write_bytes((bundle / "tokenizer.json").read_bytes())

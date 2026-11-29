@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -21,13 +22,13 @@ type addedToken struct {
 }
 
 type tokenizer struct {
-	vocab                                      map[string]int
-	added                                      map[rune][]addedToken
-	unknown, chunk, maxWord, maxTokens, median int
-	longestPiece                               int
-	rows                                       int
-	prefix                                     string
-	clean, chinese, strip, lowercase           bool
+	vocab                                           map[string]int
+	added                                           map[rune][]addedToken
+	unknown, chunk, maxWord, maxTokens, medianBytes int
+	longestPiece                                    int
+	rows                                            int
+	prefix                                          string
+	clean, chinese, strip, lowercase                bool
 }
 
 func parseTokenizer(data []byte, maxTokens int) (tokenizer, error) {
@@ -93,12 +94,12 @@ func parseTokenizer(data []byte, maxTokens int) (tokenizer, error) {
 		seen[id] = true
 		t.longestPiece = max(t.longestPiece, utf8.RuneCountInString(word))
 		if maxTokens > 0 {
-			lengths = append(lengths, utf8.RuneCountInString(word))
+			lengths = append(lengths, len(word))
 		}
 	}
 	if maxTokens > 0 {
 		slices.Sort(lengths)
-		t.median = lengths[len(lengths)/2]
+		t.medianBytes = lengths[len(lengths)/2]
 	}
 	t.added = make(map[rune][]addedToken)
 	t.rows = len(t.vocab)
@@ -130,10 +131,12 @@ func parseTokenizer(data []byte, maxTokens int) (tokenizer, error) {
 // Literal added tokens are extracted before normalization. Disable automatic
 // CLS/SEP insertion, as StaticModel encodes with add_special_tokens=false.
 func (t *tokenizer) ids(text string) []int {
-	if t.maxTokens > 0 && len(text) > t.maxTokens*t.median {
+	// Model2Vec uses the vocabulary's median byte length to cap input scalars.
+	charLimit := t.maxTokens * t.medianBytes
+	if t.maxTokens > 0 && len(text) > charLimit {
 		var n int
 		for pos := range text {
-			if n == t.maxTokens*t.median {
+			if n == charLimit {
 				text = text[:pos]
 				break
 			}
@@ -171,10 +174,10 @@ func (t *tokenizer) span(text string, ids []int) []int {
 	var normalized strings.Builder
 	for _, r := range text {
 		if t.clean {
-			if r == 0 || r == utf8.RuneError || (isControl(r) && r != '\t' && r != '\n' && r != '\r') {
+			if r == 0 || r == utf8.RuneError || (unicode.Is(blinkControl, r) && r != '\t' && r != '\n' && r != '\r') {
 				continue
 			}
-			if unicode.IsSpace(r) {
+			if unicode.Is(blinkSpace, r) {
 				r = ' '
 			}
 		}
@@ -199,17 +202,18 @@ func (t *tokenizer) span(text string, ids []int) []int {
 	}
 	for _, r := range s {
 		if t.lowercase {
-			// The Unicode full lowercase mapping for dotted capital I expands.
-			if r == 'İ' {
-				word = append(word, 'i', '\u0307')
+			var extra rune
+			r, extra = lowerScalar(r)
+			if extra != 0 {
+				// Dotted I expands to two word characters before chunking.
+				word = append(word, r, extra)
 				continue
 			}
-			r = unicode.ToLower(r)
 		}
 		switch {
-		case unicode.IsSpace(r):
+		case unicode.Is(blinkSpace, r):
 			emit()
-		case isPunctuation(r):
+		case unicode.Is(blinkPunctuation, r):
 			emit()
 			ids = t.wordPiece([]rune{r}, ids)
 		default:
@@ -278,7 +282,7 @@ func stripAccents(text string) string {
 			if class == 0 {
 				flush()
 			}
-			if isNonspacingMark(d) {
+			if unicode.Is(blinkNonspacingMark, d) {
 				continue
 			}
 			if class == 0 {
@@ -292,30 +296,30 @@ func stripAccents(text string) string {
 	return out.String()
 }
 
-// tokenizers 0.23.3 and model2vec-rs 0.5.1 use unicode_categories
-// 0.1.1 (Unicode 8). Some code points changed category in later releases.
-var assigned8 = rangetable.Assigned("8.0.0")
-
-func isControl(r rune) bool {
-	return unicode.IsControl(r) || unicode.Is(unicode.Co, r) ||
-		unicode.Is(unicode.Cf, r) && unicode.Is(assigned8, r)
+type lowerRange struct {
+	first, last, stride, delta rune
 }
 
-func isNonspacingMark(r rune) bool {
-	switch r {
-	case 0x1734, 0x1171e:
-		return true
-	case 0x1885, 0x1886, 0xa9bd, 0x111c9:
-		return false
+// Rust lowercases one scalar at a time. The second rune is zero for every
+// mapping except U+0130 in this reference build.
+func lowerScalar(r rune) (rune, rune) {
+	if r < utf8.RuneSelf {
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A'), 0
+		}
+		return r, 0
 	}
-	return unicode.Is(unicode.Mn, r) && unicode.Is(assigned8, r)
-}
-
-func isPunctuation(r rune) bool {
-	if r < 128 {
-		return r >= '!' && r <= '/' || r >= ':' && r <= '@' || r >= '[' && r <= 0x60 || r >= '{' && r <= '~'
+	if r == 'İ' {
+		return 'i', '\u0307'
 	}
-	return r == 0x166d || r == 0x111c9 || unicode.IsPunct(r) && unicode.Is(assigned8, r)
+	i := sort.Search(len(lowerRanges), func(i int) bool { return lowerRanges[i].last >= r })
+	if i < len(lowerRanges) {
+		entry := lowerRanges[i]
+		if r >= entry.first && (r-entry.first)%entry.stride == 0 {
+			return r + entry.delta, 0
+		}
+	}
+	return r, 0
 }
 
 // These are the ranges used by tokenizers' BertNormalizer.
