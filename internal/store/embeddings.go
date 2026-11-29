@@ -16,10 +16,10 @@ import (
 )
 
 type encoder struct {
-	encode      func(string) []float32
-	dim         int
-	fingerprint [sha256.Size]byte
-	minCosine   float64
+	encode           func(string) []float32
+	dim              int
+	fingerprint      [sha256.Size]byte
+	defaultMinCosine *float64
 }
 
 func loadEmbeddings(path string) (*encoder, error) {
@@ -39,7 +39,7 @@ func loadEmbeddings(path string) (*encoder, error) {
 			}
 			return vector[:]
 		}
-		return &encoder{encode, blink.Dimension, model.Fingerprint, modelcatalog.MultilingualMinCosine}, nil
+		return &encoder{encode, blink.Dimension, model.Fingerprint, modelcatalog.LocalCutoff(model.FileHashes)}, nil
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: expected a Blink bundle directory or a regular word2vec file", path)
@@ -111,7 +111,7 @@ func loadWordVectors(path string) (*encoder, error) {
 	if len(model.words) != size {
 		return nil, fmt.Errorf("expected %d word vectors, read %d", size, len(model.words))
 	}
-	return &encoder{model.encode, dim, [sha256.Size]byte(hash.Sum(nil)), 0.45}, nil
+	return &encoder{model.encode, dim, [sha256.Size]byte(hash.Sum(nil)), new(0.45)}, nil
 }
 
 func (m *embeddings) encode(text string) []float32 {

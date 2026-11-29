@@ -22,6 +22,8 @@ func TestBlinkCLIEncoderUpgrade(t *testing.T) {
 		t.Skip("set BIGBRAIN_BLINK_LEGACY_CLI, BIGBRAIN_BLINK_CLI and BIGBRAIN_EMBEDDINGS")
 	}
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	// The small encoder oracle is an uncataloged bundle.
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.15")
 	const empty = sha256.Size + 4 // content/encoder key and CRC
 	const full = empty + 4*blink.Dimension
 	probes := []struct {

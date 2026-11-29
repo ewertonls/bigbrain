@@ -15,6 +15,7 @@ import (
 func TestHybridExplainsSemanticAndGraphResults(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "")
 	model := filepath.Join(dir, "model.txt")
 	if err := os.WriteFile(model, []byte("3 2\ncar 1 0\nautomobile 1 0\nforest 0 1\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -73,6 +74,7 @@ func TestModelSettingsRefreshBetweenHybridQueries(t *testing.T) {
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("BIGBRAIN_EMBEDDINGS", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "")
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
 	directory := t.TempDir()
 	models, err := modelcatalog.New(directory).Search("blink-multilingual")

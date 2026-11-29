@@ -60,54 +60,79 @@ func modelFiles(path string, pinned bool) ([]modelFile, error) {
 	return files, nil
 }
 
-// These variables belong to the serving process. A query carries only its scope.
-func resolveModel(scope string) (path string, bundle *modelcatalog.Bundle, fallback string, err error) {
+// Resolve both fields from one settings snapshot and the serving process's environment.
+func (s *Store) vectorModel(scope string) (*encoder, float64, string) {
 	if os.Getenv("BIGBRAIN_VECTOR_INDEX") == "off" {
-		return "", nil, "vector_index_disabled", nil
+		return nil, 0, "vector_index_disabled"
 	}
-	if path := os.Getenv("BIGBRAIN_EMBEDDINGS"); path != "" {
-		return path, nil, "", nil
+	path, raw := os.Getenv("BIGBRAIN_EMBEDDINGS"), os.Getenv("BIGBRAIN_VECTOR_MIN_COSINE")
+	var cfg modelsettings.Settings
+	var err error
+	if path == "" || raw == "" {
+		cfg, err = modelsettings.Read()
+		if err != nil {
+			s.replaceModel("", false, nil, nil, "model_settings_invalid", err)
+			return nil, 0, "model_settings_invalid"
+		}
 	}
-	cfg, err := modelsettings.Read()
-	if err != nil {
-		return "", nil, "model_settings_invalid", err
+	cutoff, _ := cfg.Cutoff(scope)
+	if raw != "" {
+		value, err := modelsettings.ParseCutoff(raw)
+		if err != nil {
+			return nil, 0, "invalid_vector_cutoff"
+		}
+		cutoff = &value
 	}
+	var model *encoder
+	var fallback string
+	if path == "" {
+		model, fallback = s.configuredModel(cfg, scope)
+	} else {
+		model, fallback = s.loadModel(path, nil)
+	}
+	if model == nil {
+		return nil, 0, fallback
+	}
+	if cutoff == nil {
+		cutoff = model.defaultMinCosine
+	}
+	if cutoff == nil {
+		return nil, 0, "model_cutoff_required"
+	}
+	return model, *cutoff, ""
+}
+
+func (s *Store) configuredModel(cfg modelsettings.Settings, scope string) (*encoder, string) {
 	ref, _ := cfg.Selection(scope)
 	if ref.ID == "" {
-		return "", nil, "model_not_configured", nil
+		return s.replaceModel("", false, nil, nil, "model_not_configured", nil)
 	}
 	dir, _, err := cfg.ModelsDirectory()
 	if err != nil {
-		return "", nil, "model_settings_invalid", err
+		return s.replaceModel("", false, nil, nil, "model_settings_invalid", err)
 	}
 	b, err := modelcatalog.New(dir).Resolve(ref.ID, ref.Revision)
 	if err != nil {
-		return "", nil, "model_incompatible", err
+		return s.replaceModel("", false, nil, nil, "model_incompatible", err)
 	}
-	return b.Path, &b, "", nil
+	return s.loadModel(b.Path, &b)
 }
 
-func (s *Store) vectorModel(scope string) (*encoder, string) {
-	path, bundle, fallback, err := resolveModel(scope)
+func (s *Store) loadModel(path string, bundle *modelcatalog.Bundle) (*encoder, string) {
 	pinned := bundle != nil
-	if fallback != "" {
-		return s.replaceModel(path, pinned, nil, nil, fallback, err)
-	}
 	files, err := modelFiles(path, pinned)
 	if err == nil && path == s.modelPath && pinned == s.modelPinned && slices.Equal(s.modelFiles, files) {
 		return s.model, s.vectorFallback
 	}
 	failure := "model_unavailable"
-	var cutoff float64
+	var pinnedModel modelcatalog.Model
 	if pinned {
 		failure = "model_incompatible"
-		m := bundle.Inspect()
+		pinnedModel = bundle.Inspect()
 		switch {
-		case m.Installed:
-			cutoff = m.DefaultMinCosine
-		case m.Problem != "":
-			err = errors.New(m.Problem)
-		default:
+		case pinnedModel.Problem != "":
+			err = errors.New(pinnedModel.Problem)
+		case !pinnedModel.Installed:
 			failure, err = "model_missing", fmt.Errorf("missing installed revision %s", path)
 		}
 	}
@@ -127,8 +152,8 @@ func (s *Store) vectorModel(scope string) (*encoder, string) {
 		return s.replaceModel(path, pinned, files, nil, failure, err)
 	}
 	if pinned {
-		model.minCosine = cutoff
-		log.Printf("Loaded configured model %s for %s (minimum cosine %g)", path, scope, cutoff)
+		model.defaultMinCosine = &pinnedModel.DefaultMinCosine
+		log.Printf("Loaded configured model %s", path)
 	}
 	return s.replaceModel(path, pinned, files, model, "", nil)
 }
@@ -151,42 +176,47 @@ func (s *Store) replaceModel(path string, pinned bool, files []modelFile, model 
 	return s.model, s.vectorFallback
 }
 
-func (s *Store) queryVector(ctx context.Context, request protocol.QueryRequest, indexes collection, progress func(protocol.IndexProgress)) ([]float32, string, error) {
-	model, fallback := s.vectorModel(request.Scope)
+type queryEmbedding struct {
+	vector    []float32
+	minCosine float64
+}
+
+func (s *Store) queryVector(ctx context.Context, request protocol.QueryRequest, indexes collection, progress func(protocol.IndexProgress)) (queryEmbedding, string, error) {
+	model, cutoff, fallback := s.vectorModel(request.Scope)
 	if model == nil {
-		return nil, fallback, nil
+		return queryEmbedding{}, fallback, nil
 	}
 	vector := model.encode(request.Text)
 	if len(vector) == 0 {
-		return nil, "no_query_embedding", nil
+		return queryEmbedding{}, "no_query_embedding", nil
 	}
 	count := 0
 	for _, idx := range indexes {
 		if err := s.indexVectors(ctx, idx, model, progress); err != nil {
 			if ctx.Err() != nil {
-				return nil, "", ctx.Err()
+				return queryEmbedding{}, "", ctx.Err()
 			}
 			log.Printf("Cannot use embedding cache %s: %v. Stop BigBrain and move the cache aside to rebuild.", s.cachePath, err)
-			return nil, "vector_cache_unavailable", nil
+			return queryEmbedding{}, "vector_cache_unavailable", nil
 		}
 		count += idx.embeddedDocs
 	}
 	if count == 0 {
-		return nil, "no_visible_embeddings", nil
+		return queryEmbedding{}, "no_visible_embeddings", nil
 	}
-	return vector, "", nil
+	return queryEmbedding{vector, cutoff}, "", nil
 }
 
 // Seed scores are frozen before adding a single graph contribution per target.
-func (s *Store) hybrid(request protocol.QueryRequest, indexes collection, lexical []protocol.Match, vector []float32, limit int) ([]protocol.Match, error) {
+func (s *Store) hybrid(request protocol.QueryRequest, indexes collection, lexical []protocol.Match, embedding queryEmbedding, limit int) ([]protocol.Match, error) {
 	pool := max(limit, protocol.DefaultMaxNeighbors)
 	byID := make(map[string]protocol.Match, len(lexical))
 	for _, m := range lexical {
 		m.Reason.Score = m.Reason.BM25 / (1 + m.Reason.BM25)
 		byID[m.ID] = m
 	}
-	for _, v := range indexes.nearest(vector, pool) {
-		if v.Reason.Cosine < s.model.minCosine {
+	for _, v := range indexes.nearest(embedding.vector, pool) {
+		if v.Reason.Cosine < embedding.minCosine {
 			break
 		}
 		m, ok := byID[v.ID]

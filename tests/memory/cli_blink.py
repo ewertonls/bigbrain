@@ -1,5 +1,6 @@
 """Exercise the compiled CLI, its daemon and an offline Blink directory on Linux or macOS."""
 import json
+import hashlib
 import os
 from pathlib import Path
 import pty
@@ -16,7 +17,8 @@ def main(binary, bundle):
         model = root / "model"
         shutil.copytree(bundle, model)
         subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-        env = dict(os.environ, BIGBRAIN_EMBEDDINGS=str(model), BIGBRAIN_VECTOR_INDEX="")
+        env = dict(os.environ, BIGBRAIN_EMBEDDINGS=str(model), BIGBRAIN_VECTOR_INDEX="",
+                   BIGBRAIN_VECTOR_MIN_COSINE="", XDG_CONFIG_HOME=str(root / "config"))
 
         def run(*args, terminal=False):
             cmd = [binary, "--db", str(db), *args]
@@ -67,6 +69,35 @@ def main(binary, bundle):
             raw, bar = run("--json", *query, terminal=True)
             assert json.loads(raw)["result"] == result and not bar, bar
 
+            # Record the populated cache and live daemon before changing only the cutoff.
+            cache = db / "memory.lbug.vectors"
+            def cache_state():
+                st = cache.stat()
+                return st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, hashlib.sha256(cache.read_bytes()).digest()
+            before = cache_state()
+            daemon = json.loads(run("--json", "status")[0])["result"]
+            def global_cosine(response):
+                return next(m["reason"].get("cosine", 0) for m in response["matches"] if m["source"] == "Global runbook")
+            initial = global_cosine(result)
+            assert .15 < initial < 1, initial
+            run("model", "cutoff", "--set", "1", "--current-project")
+            raw, bar = run("--json", *query, terminal=True)
+            assert global_cosine(json.loads(raw)["result"]) == 0 and not bar, bar
+            run("model", "cutoff", "--reset", "--current-project")
+            raw, bar = run("--json", *query, terminal=True)
+            assert json.loads(raw)["result"] == result and not bar, bar
+            assert cache_state() == before and json.loads(run("--json", "status")[0])["result"] == daemon
+            print(f"PID {daemon['pid']}: cutoff .15 -> 1 -> .15, global cosine {initial:.9f} -> absent -> restored, "
+                  "zero index progress, same cache bytes and timestamps")
+
+            env["BIGBRAIN_VECTOR_MIN_COSINE"] = "1"
+            assert json.loads(run("--json", *query)[0])["result"] == result  # client only
+            run("model", "cutoff", "--set", "-1", "--current-project")
+            run("shutdown")
+            assert global_cosine(json.loads(run("--json", *query)[0])["result"]) == 0  # daemon environment wins
+            del env["BIGBRAIN_VECTOR_MIN_COSINE"]
+            assert global_cosine(json.loads(run("--json", *query)[0])["result"]) == 0
+            run("model", "cutoff", "--reset", "--current-project")
             run("shutdown")
             raw, bar = run("--json", *query, terminal=True)
             assert json.loads(raw)["result"] == result and not bar, bar
@@ -81,6 +112,12 @@ def main(binary, bundle):
             replacement = model / "replacement"
             replacement.write_bytes(rules.read_bytes() + b"\n")
             replacement.replace(rules)
+            raw, diagnostic = run("--json", *query)
+            fallback = json.loads(raw)["result"]
+            assert fallback.pop("fallback") == "model_cutoff_required" and b"model cutoff --set" in diagnostic
+            raw, _ = run("--json", "query", "--current-project", "--include-global", "--mode", "associative", "--text", "queue")
+            assert fallback == json.loads(raw)["result"]
+            run("model", "cutoff", "--set", ".15", "--global")
             raw, bar = run("--json", *query, terminal=True)
             assert "fallback" not in json.loads(raw)["result"]
             for phase in (b"invalidation", b"recalculation"):

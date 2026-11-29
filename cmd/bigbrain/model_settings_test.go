@@ -53,6 +53,10 @@ func TestModelSettingsPreserveConcurrentEdits(t *testing.T) {
 			if err != nil {
 				t.Errorf("inherit p%d: %s, %v", i, &out, err)
 			}
+			err = run([]string{"model", "cutoff", "--project", fmt.Sprintf("p%d", i), "--set", "0"}, &out, &diagnostic)
+			if err != nil {
+				t.Errorf("cutoff p%d: %v", i, err)
+			}
 		})
 	}
 	finished := make(chan struct{})
@@ -66,7 +70,7 @@ func TestModelSettingsPreserveConcurrentEdits(t *testing.T) {
 		select {
 		case <-finished:
 			s, err = modelsettings.Read()
-			if err != nil || len(s.Projects) != 0 || s.Global == nil || *s.Global != ref {
+			if err != nil || len(s.Projects) != 0 || len(s.ProjectMinCosine) != writers || s.Global == nil || *s.Global != ref {
 				t.Fatalf("lost a concurrent edit: %+v, %v", s, err)
 			}
 			info, err := os.Stat(path)
@@ -140,5 +144,72 @@ func TestModelSettingsRejectSpecialFiles(t *testing.T) {
 	}
 	if _, err := writeModelSettings("reset", "global", ""); err == nil {
 		t.Fatal("replaced a FIFO with settings")
+	}
+}
+
+func TestCutoffEditsAreScopedAndAtomic(t *testing.T) {
+	path := modelSettingsFile(t)
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.85")
+	// A pre-cutoff settings file. Cutoff edits must keep the old model pins.
+	old := `{"version":1,"global":{"id":"old-model","revision":"old-revision"}}`
+	if err := os.WriteFile(path, []byte(old), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, diagnostics bytes.Buffer
+	command := func(args ...string) error {
+		out.Reset()
+		return run(append([]string{"--json", "model", "cutoff"}, args...), &out, &diagnostics)
+	}
+	check := func(scope string, value *float64, source string, args ...string) {
+		t.Helper()
+		if err := command(args...); err != nil {
+			t.Fatal(err, out.String())
+		}
+		var reply struct {
+			Result struct {
+				Scope, Source string
+				MinCosine     *float64 `json:"min_cosine"`
+			}
+		}
+		if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
+			t.Fatal(err)
+		}
+		got := reply.Result
+		if got.Scope != scope || got.Source != source || (value == nil) != (got.MinCosine == nil) ||
+			(value != nil && *got.MinCosine != *value) {
+			t.Fatal("wrong configured cutoff", out.String())
+		}
+	}
+	check("global", nil, "default", "--global")
+	check("global", new(-1.0), "global", "--global", "--set", "-1")
+	check("project:A", new(0.0), "project", "--set", "0", "--project", "A")
+	check("project:B", new(-1.0), "global", "--project", "B")
+	check("global", new(1.0), "global", "--set", "1", "--global")
+	check("project:A", new(1.0), "global", "--reset", "--project", "A")
+	check("global", nil, "default", "--reset", "--global")
+	before, err := os.ReadFile(path)
+	if err != nil || !bytes.Contains(before, []byte("old-revision")) || bytes.Contains(before, []byte("0.85")) {
+		t.Fatal(string(before), err)
+	}
+	for _, bad := range [][]string{
+		{"--set", "-1.01"}, {"--set", "1.01"}, {"--set", "NaN"}, {"--set", "+Inf"}, {"--set", "-Inf"},
+		{"--set", "1e999"}, {"--set", "none"}, {"--set", ""}, {"--set", "0", "--reset"},
+	} {
+		if err := command(append(bad, "--global")...); err == nil || !json.Valid(out.Bytes()) {
+			t.Fatalf("accepted %v or lost JSON output: %s, %v", bad, &out, err)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("invalid input changed persisted settings", bad, err)
+		}
+	}
+	for _, invalid := range []string{`{"version":1,"min_cosine":-1.1}`, `{"version":1,"project_min_cosine":{"A":2}}`,
+		`{"version":1,"project_min_cosine":{"A":null}}`, `{"version":1,"min_cosine":"NaN"}`} {
+		if err := os.WriteFile(path, []byte(invalid), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := command("--set", "0", "--global"); err == nil {
+			t.Fatal("overwrote invalid persistent cutoff", invalid)
+		}
 	}
 }

@@ -31,16 +31,30 @@ type modelConfiguration struct {
 	Configured []configuredSelection `json:"configured"`
 }
 
-func configureModel(o *options, action, scope, arg string, resetDir bool) (any, error) {
+func configureModel(o *options, action, scope, arg string, reset bool) (any, error) {
 	var cfg modelsettings.Settings
 	var err error
-	if action == "dir" && arg == "" && !resetDir {
+	if (action == "dir" || action == "cutoff") && arg == "" && !reset {
 		cfg, err = modelsettings.Read()
 	} else {
 		cfg, err = writeModelSettings(action, scope, arg)
 	}
 	if err != nil {
 		return nil, protocol.NewError("MODEL_SETTINGS_ERROR", err.Error())
+	}
+	if action == "cutoff" {
+		value, source := cfg.Cutoff(scope)
+		if o.json {
+			return struct {
+				Scope     string   `json:"scope"`
+				Source    string   `json:"source"`
+				MinCosine *float64 `json:"min_cosine"`
+			}{scope, source, value}, nil
+		}
+		if value == nil {
+			return fmt.Sprintf("No persistent minimum cosine is configured for %s.\n", scope), nil
+		}
+		return fmt.Sprintf("Configured minimum cosine for %s (%s)  %g\n", scope, source, *value), nil
 	}
 	dir, source, err := cfg.ModelsDirectory()
 	if err != nil {
@@ -122,6 +136,16 @@ func writeModelSettings(action, scope, arg string) (modelsettings.Settings, erro
 	var saved modelsettings.Settings
 	err = updateStateWithReader(ctx, path, modelsettings.ReadFile, func(s *modelsettings.Settings) error {
 		switch action {
+		case "cutoff":
+			var cutoff *float64
+			if arg != "" {
+				value, err := modelsettings.ParseCutoff(arg)
+				if err != nil {
+					return err
+				}
+				cutoff = &value
+			}
+			s.SetCutoff(scope, cutoff)
 		case "dir":
 			if arg == "" {
 				s.Directory = ""

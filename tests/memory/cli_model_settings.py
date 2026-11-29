@@ -34,7 +34,7 @@ def bundle_files(path):
 def check(binary, blink, glove, root):
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data-A"), XDG_CONFIG_HOME=str(root / "config"),
                GIT_CEILING_DIRECTORIES=str(root.parent),
-               BIGBRAIN_EMBEDDINGS="", BIGBRAIN_VECTOR_INDEX="")
+               BIGBRAIN_EMBEDDINGS="", BIGBRAIN_VECTOR_INDEX="", BIGBRAIN_VECTOR_MIN_COSINE="")
     data_b = {"XDG_DATA_HOME": str(root / "data-B")}
     settings = root / "config/bigbrain/models.json"
 

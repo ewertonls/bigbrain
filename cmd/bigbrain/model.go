@@ -17,7 +17,7 @@ import (
 
 func isModelAction(s string) bool {
 	switch s {
-	case "search", "install", "list", "use", "inherit", "reset", "dir":
+	case "search", "install", "list", "use", "inherit", "reset", "dir", "cutoff":
 		return true
 	}
 	return false
@@ -39,8 +39,16 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 	flags = newFlags("model " + action)
 	o.register(flags)
 	var scope scopeOptions
-	var resetDir bool
+	var reset bool
+	var cutoff *string
 	switch action {
+	case "cutoff":
+		flags.Func("set", "set the minimum cosine to a finite value in [-1, 1]", func(value string) error {
+			cutoff = &value
+			return nil
+		})
+		flags.BoolVar(&reset, "reset", false, "clear this scope's cutoff override")
+		fallthrough
 	case "use", "inherit", "reset":
 		if action != "inherit" {
 			flags.BoolVar(&scope.global, "global", false, "select the global model setting")
@@ -48,7 +56,7 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 		flags.StringVar(&scope.project, "project", "", "select a project by ID")
 		flags.BoolVar(&scope.current, "current-project", false, "select the configured project")
 	case "dir":
-		flags.BoolVar(&resetDir, "reset", false, "return to the default models directory")
+		flags.BoolVar(&reset, "reset", false, "return to the default models directory")
 	}
 	if err := o.parse(flags, args); err != nil {
 		return parseError(flags, err)
@@ -61,6 +69,18 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 		}
 	}
 	switch action {
+	case "cutoff":
+		if hasArg || (cutoff != nil && (reset || *cutoff == "")) {
+			return nil, invalid("Run bigbrain help model cutoff for usage.")
+		}
+		selected, err := scope.resolve(flags)
+		if err != nil {
+			return nil, err
+		}
+		if cutoff != nil {
+			arg = *cutoff
+		}
+		return configureModel(o, action, selected, arg, reset)
 	case "use", "inherit", "reset":
 		if (action == "use" && arg == "") || (action != "use" && hasArg) {
 			return nil, invalid("Run bigbrain help model " + action + " for usage.")
@@ -71,10 +91,10 @@ func modelCommand(o *options, flags *flag.FlagSet, args []string) (any, error) {
 		}
 		return configureModel(o, action, selected, arg, false)
 	case "dir":
-		if hasArg && (resetDir || arg == "") {
+		if hasArg && (reset || arg == "") {
 			return nil, invalid("Choose an absolute models directory or --reset.")
 		}
-		return configureModel(o, action, "", arg, resetDir)
+		return configureModel(o, action, "", arg, reset)
 	}
 	if (action == "install" && arg == "") || (action == "list" && hasArg) {
 		return nil, invalid("Run bigbrain help model " + action + " for usage.")

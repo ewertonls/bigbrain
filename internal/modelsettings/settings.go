@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
@@ -20,10 +21,12 @@ type Reference struct {
 }
 
 type Settings struct {
-	Version   int                  `json:"version"`
-	Directory string               `json:"models_directory,omitempty"`
-	Global    *Reference           `json:"global,omitempty"`
-	Projects  map[string]Reference `json:"projects,omitempty"`
+	Version          int                  `json:"version"`
+	Directory        string               `json:"models_directory,omitempty"`
+	Global           *Reference           `json:"global,omitempty"`
+	Projects         map[string]Reference `json:"projects,omitempty"`
+	MinCosine        *float64             `json:"min_cosine,omitempty"`
+	ProjectMinCosine map[string]*float64  `json:"project_min_cosine,omitempty"`
 }
 
 func File() (string, error) {
@@ -110,7 +113,53 @@ func (s Settings) validate() error {
 			return fmt.Errorf("invalid model selection for project %q", id)
 		}
 	}
+	if s.MinCosine != nil && !validCutoff(*s.MinCosine) {
+		return errors.New("global minimum cosine must be finite and between -1 and 1")
+	}
+	for id, value := range s.ProjectMinCosine {
+		if !protocol.ValidProjectID(id) || value == nil || !validCutoff(*value) {
+			return fmt.Errorf("invalid minimum cosine for project %q", id)
+		}
+	}
 	return nil
+}
+
+func validCutoff(value float64) bool { return value >= -1 && value <= 1 }
+
+func ParseCutoff(raw string) (float64, error) {
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil || !validCutoff(value) {
+		return 0, fmt.Errorf("minimum cosine %q must be a finite number between -1 and 1", raw)
+	}
+	return value, nil
+}
+
+// Cutoff resolves only persisted overrides. The serving process supplies its
+// environment and the default for the model actually loaded for the query.
+func (s Settings) Cutoff(scope string) (*float64, string) {
+	if id, ok := strings.CutPrefix(scope, "project:"); ok && s.ProjectMinCosine[id] != nil {
+		return s.ProjectMinCosine[id], "project"
+	}
+	if s.MinCosine != nil {
+		return s.MinCosine, "global"
+	}
+	return nil, "default"
+}
+
+func (s *Settings) SetCutoff(scope string, value *float64) {
+	if scope == "global" {
+		s.MinCosine = value
+		return
+	}
+	id := strings.TrimPrefix(scope, "project:")
+	if value == nil {
+		delete(s.ProjectMinCosine, id)
+		return
+	}
+	if s.ProjectMinCosine == nil {
+		s.ProjectMinCosine = make(map[string]*float64)
+	}
+	s.ProjectMinCosine[id] = value
 }
 
 func validDirectory(path string) bool {

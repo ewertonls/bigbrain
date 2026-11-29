@@ -2,6 +2,8 @@
 package modelcatalog
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -68,8 +70,35 @@ type Store struct {
 	client  *http.Client
 }
 
+var builtins = []entry{multilingual}
+
+// LocalCutoff recognizes the bytes consumed by the Blink loader at any path.
+// A path cannot disambiguate revisions with identical bytes and different defaults.
+func LocalCutoff(hashes [len(filenames)][sha256.Size]byte) *float64 {
+	var cutoff *float64
+	for _, e := range builtins {
+		if !e.matches(hashes) {
+			continue
+		}
+		if cutoff != nil && *cutoff != e.DefaultMinCosine {
+			return nil
+		}
+		cutoff = &e.DefaultMinCosine
+	}
+	return cutoff
+}
+
+func (e entry) matches(hashes [len(filenames)][sha256.Size]byte) bool {
+	for i, f := range e.files {
+		if hex.EncodeToString(hashes[i][:]) != f.hash {
+			return false
+		}
+	}
+	return true
+}
+
 func New(dir string) *Store {
-	return &Store{dir: dir, entries: []entry{multilingual}, client: &http.Client{
+	return &Store{dir: dir, entries: builtins, client: &http.Client{
 		Timeout: 15 * time.Minute, CheckRedirect: checkRedirect,
 	}}
 }

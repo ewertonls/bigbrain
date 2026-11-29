@@ -37,7 +37,7 @@ func (s *Store) QueryWithProgress(ctx context.Context, request protocol.QueryReq
 	matches := indexes.textMatches(request.Text)
 	var fallback string
 	if request.Mode == "hybrid" {
-		var vector []float32
+		var vector queryEmbedding
 		vector, fallback, err = s.queryVector(ctx, request, indexes, progress)
 		if err != nil {
 			return protocol.QueryResult{}, err

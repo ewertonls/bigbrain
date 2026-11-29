@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/ewertonls/bigbrain/internal/modelcatalog"
@@ -20,6 +21,8 @@ func TestBlinkCutoffCalibration(t *testing.T) {
 	}
 	t.Setenv("BIGBRAIN_EMBEDDINGS", bundle)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "")
 	data, err := os.ReadFile("../../tests/memory/fixture.json")
 	if err != nil {
 		t.Fatal(err)
@@ -39,9 +42,8 @@ func TestBlinkCutoffCalibration(t *testing.T) {
 	}
 	s := openTestStore(t, filepath.Join(t.TempDir(), "calibration.lbug"))
 	defer s.Close()
-	model, fallback := s.vectorModel("global")
-	if model == nil {
-		t.Fatal(fallback)
+	if model, cutoff, fallback := s.vectorModel("global"); model == nil || cutoff != modelcatalog.MultilingualMinCosine {
+		t.Fatalf("expected the verified multilingual default, got %g (%s)", cutoff, fallback)
 	}
 	ids, keys, sources, scopes := map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}
 	for _, m := range fixture.Memories {
@@ -63,7 +65,7 @@ func TestBlinkCutoffCalibration(t *testing.T) {
 	var winners []float64
 	for step := 1; step <= 40; step++ {
 		cut := float64(step) / 40
-		model.minCosine = cut
+		t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", strconv.FormatFloat(cut, 'f', -1, 64))
 		hits, irrelevant, returned := 0, 0, 0
 		for _, q := range fixture.Questions {
 			result := queryForTest(t, s, protocol.QueryRequest{Scope: "project:" + fixture.Project, Mode: "hybrid", Text: q.Search, IncludeGlobal: true, Limit: fixture.Limit})

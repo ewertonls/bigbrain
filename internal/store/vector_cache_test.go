@@ -18,7 +18,7 @@ import (
 // that produce no vector. The counter wraps the encoder used by real queries.
 func countDocumentEncodes(t *testing.T, s *Store) *int {
 	t.Helper()
-	model, reason := s.vectorModel("global")
+	model, _, reason := s.vectorModel("global")
 	if model == nil {
 		t.Fatalf("load model: %s", reason)
 	}
@@ -41,6 +41,7 @@ func TestVectorCacheAcrossScopesAndRestarts(t *testing.T) {
 	}
 	t.Setenv("BIGBRAIN_EMBEDDINGS", file)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	path := filepath.Join(dir, "memory.lbug")
 	s := openTestStore(t, path)
 	record := func(scope, key, text string) string {
@@ -129,6 +130,7 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 	configure(0)
 	t.Setenv("BIGBRAIN_EMBEDDINGS", model)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	path := filepath.Join(dir, "memory.lbug")
 	s := openTestStore(t, path)
 	const remaining = 3
@@ -208,6 +210,7 @@ func TestDamagedVectorEntryAndUnavailableCache(t *testing.T) {
 	}
 	t.Setenv("BIGBRAIN_EMBEDDINGS", model)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	s := openTestStore(t, path)
 	id := recordForTest(t, s, protocol.RecordRequest{Scope: "global", Key: "k", Text: "car", Source: "document"}).ID
 	q := protocol.QueryRequest{Scope: "global", Text: "lookup", Mode: "hybrid"}

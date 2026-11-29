@@ -116,7 +116,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 	result, err := execute(args, &options)
 	if q, ok := result.(protocol.QueryResult); ok {
 		switch q.Fallback {
-		case "model_missing", "model_incompatible", "model_settings_invalid":
+		case "model_cutoff_required":
+			fmt.Fprintln(stderr, "Hybrid search used associative fallback. This local Blink revision has no catalog cutoff. Set one with bigbrain model cutoff --set VALUE for the project or --global.")
+		case "invalid_vector_cutoff":
+			fmt.Fprintln(stderr, "Hybrid search used associative fallback. Set BIGBRAIN_VECTOR_MIN_COSINE to a finite number between -1 and 1, or unset it, and restart the daemon.")
+		case "model_settings_invalid":
+			fmt.Fprintln(stderr, "Hybrid search used associative fallback (model_settings_invalid). Run bigbrain model cutoff --global to see the settings error.")
+		case "model_missing", "model_incompatible":
 			fmt.Fprintf(stderr, "Hybrid search used associative fallback (%s). Run bigbrain model dir to check configured paths and revisions.\n", q.Fallback)
 		case "model_unavailable", "vector_cache_unavailable":
 			path, _ := databasePath(options.db)
@@ -590,7 +596,9 @@ func helpText(flags *flag.FlagSet) string {
 	case "project init":
 		out.WriteString("Usage: bigbrain project init [flags] ID\n")
 	case "model":
-		out.WriteString("Usage: bigbrain model [flags] search [TERM] | install ID | list | use ID | inherit | reset | dir [PATH]\n")
+		out.WriteString("Usage: bigbrain model [flags] search [TERM] | install ID | list | use ID | inherit | reset | dir [PATH] | cutoff\n")
+	case "model cutoff":
+		out.WriteString("Usage: bigbrain model cutoff [--set VALUE | --reset] [--global | --project ID | --current-project]\n\nShow or change this scope's configured minimum cosine. A reset restores inheritance for this field.\n")
 	case "model search":
 		out.WriteString("Usage: bigbrain model search [flags] [TERM]\n\nSearch the built-in catalog by alias, repository or keyword.\n")
 	case "model install":
