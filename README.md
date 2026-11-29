@@ -228,6 +228,8 @@ On Linux and macOS the shared store is `$XDG_DATA_HOME/bigbrain/models` when
 `XDG_DATA_HOME` is absolute, otherwise `~/.local/share/bigbrain/models`.
 Each revision has its own directory under the alias. Search reports damaged
 files. Move the damaged revision aside and run install again to recover.
+The store and its parent directories must be owned by you or root and protected
+from writes by other users. Root-owned sticky directories such as `/tmp` are accepted.
 To select a verified installation for a daemon, set the existing path
 override to the absolute directory printed by install and restart the daemon.
 
