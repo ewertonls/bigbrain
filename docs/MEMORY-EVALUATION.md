@@ -309,3 +309,77 @@ CGO_CFLAGS="-I$PWD/lib-ladybug" CGO_LDFLAGS="-L$PWD/lib-ladybug" \
   --cutoff-study "$PWD/build/bigbrain" tests/memory "$models" blink-multilingual \
   "$PWD/build/models/glove-50.gz"
 ```
+
+## Potion format investigation
+
+Potion Base 8M is the negative control for the native Blink loader. Its pinned
+bundle loads in Model2Vec 0.11.0 as a normalized 256-dimensional float32 model.
+The reference produced a vector of norm 0.99999994 for `queue recovery` and
+zero vectors for empty text and literal `[UNK]`. BigBrain rejected the same
+bundle at `config.json: expected normalized int8 embeddings`. With the directory
+set through `BIGBRAIN_EMBEDDINGS`, the running daemon reported `incompatible`.
+The hybrid query returned the recorded source with `model_unavailable` and
+matched the full associative result after removing the fallback field.
+
+The inventory uses the released config, tokenizer and safetensors header at
+each revision. Only Base 8M was downloaded in full and run. Each header
+describes a single row-major `embeddings` tensor. Token IDs address the rows
+directly. The files contain no separate scales, pooling weights or row mapping.
+
+| Pinned release | Tensor shape and file size | Tokenization | Input pre-cap at 512 tokens |
+| --- | --- | --- | ---: |
+| [Base 8M](https://huggingface.co/minishlab/potion-base-8M/tree/bf8b056651a2c21b8d2565580b8569da283cab23) | F32 [29,528 × 256], 30,236,760 bytes | Lowercasing BERT normalizer, BERT pre-tokenizer, WordPiece | 3,072 scalars |
+| [Retrieval 32M](https://huggingface.co/minishlab/potion-retrieval-32M/tree/6fc8051fab2a1e0ee76689cf08c853792ac285e7) | F32 [63,091 × 512], 129,210,456 bytes | Lowercasing BERT normalizer, BERT pre-tokenizer, WordPiece | 3,584 scalars |
+| [Multilingual 128M](https://huggingface.co/minishlab/potion-multilingual-128M/tree/73908c3438cf03b6a01bcb9611d62b23d0726f08) | F32 [500,353 × 256], 512,361,560 bytes | Precompiled character map, punctuation and whitespace replacements, Metaspace (`▁`, always prepended, `split=false`), scored Unigram | 5,632 scalars |
+
+All three configs enable normalization and omit both `embedding_dtype` and
+`max_length`. Model2Vec defaults to 512 tokens for these configs despite their
+`seq_length` of 1,000,000. Its Rust encoder caps input scalars using the
+vocabulary's median UTF-8 byte length (6, 7 and 11 respectively), disables
+automatic special tokens, takes the first 512 IDs and then drops unknown ID 1.
+For these F32 tables it sums the retained rows in float32, divides by their
+count and applies L2 normalization with a norm floor of `1e-12`. Empty input
+produces a zero vector. [Reference configuration](https://github.com/MinishLab/model2vec/blob/439527a6dfdb33b618cff6e45f23adde485874bd/model2vec/model.py) · [Reference tokenizer and pooling](https://github.com/MinishLab/model2vec-rs/blob/a024c4e055a98255f4201e41332a78204d332a30/src/model.rs)
+
+**Priority.** Retrieval 32M is the first candidate for an English memory-search
+experiment. English Blink already found all seven original sources. A useful
+gain would be fewer irrelevant or no-answer results at equal source coverage
+on held-out English queries, measured alongside warm p95 and daemon RSS.
+Its 512 coordinates require a variable-width model loader and store adapter.
+The index already scores slices and the cache checks the active dimension
+and encoder fingerprint. A 512-coordinate vector needs 2,048 bytes of
+coordinate storage per memory, twice the Blink payload. Base 8M remains the
+format control. Revisit Multilingual 128M for a specific cross-language miss
+that would justify its Unigram pipeline and a weights file above the native
+loader's 128 MiB limit. [English Blink results](#english-blink-admission)
+
+Each future catalog candidate needs an independent reference run on its exact
+bundle. Check ordered IDs after truncation and unknown removal, zero-vector
+availability, and every coordinate within `1e-6`. Calibrate that revision on
+the original queries and no-answer controls, freeze the cutoff, then compare
+held-out retrieval with the corresponding Blink baseline. The measurements
+above establish format compatibility limits only.
+
+### Reproduce the Base 8M control
+
+From the checkout root, run the following in a shell. The Go test checks the
+byte length and SHA-256 of all three files before exercising the loader. The
+CLI test uses a fresh database for each fallback case. [Pinned sizes and hashes](../internal/blink/model_test.go)
+
+```sh
+(
+  set -eu
+  BIGBRAIN_POTION_BASE_8M_BUNDLE=$(mktemp -d)
+  export BIGBRAIN_POTION_BASE_8M_BUNDLE
+  trap 'rm -rf "$BIGBRAIN_POTION_BASE_8M_BUNDLE"' EXIT
+  release=https://huggingface.co/minishlab/potion-base-8M/resolve/bf8b056651a2c21b8d2565580b8569da283cab23
+  for file in config.json tokenizer.json model.safetensors; do
+    curl -fsSL --retry 3 "$release/$file?download=true" -o "$BIGBRAIN_POTION_BASE_8M_BUNDLE/$file"
+  done
+  export BIGBRAIN_BLINK_BUNDLE="$PWD/build/models/blink"
+  ./scripts/download-blink.sh "$BIGBRAIN_BLINK_BUNDLE"
+  go test -count=1 -run '^Test(PotionBase8MRejected|ReleaseGoldens)$' ./internal/blink
+  make build
+  python3 tests/memory/cli_blink.py "$PWD/build/bigbrain" "$BIGBRAIN_BLINK_BUNDLE"
+)
+```
