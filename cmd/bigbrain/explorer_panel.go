@@ -71,6 +71,7 @@ func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser,
 	}
 	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_query", Description: "Search visible memories.", Meta: appOnly}, v.query)
 	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_history", Description: "Read a stored neighborhood.", Meta: appOnly}, v.history)
+	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_activity", Description: "Page through the bound project’s activity history.", Meta: appOnly}, v.activity)
 	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_browse", Description: "Page through recent visible memories.", Meta: appOnly}, v.browse)
 	addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_feedback", Description: "Read feedback recorded for a visible relationship.", Meta: appOnly}, v.feedbackHistory)
 	card := mcp.Meta{"ui": map[string]any{"resourceUri": cardURI}}

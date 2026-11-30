@@ -43,6 +43,7 @@ type recallInput struct {
 }
 
 type recallState struct {
+	ActivityID    string          `json:"activity_id,omitempty"`
 	Selection     []emittedMemory `json:"selection,omitempty"`
 	Source        string          `json:"source,omitempty"`
 	EpochStart    time.Time       `json:"epoch_start,omitempty"`
@@ -196,12 +197,12 @@ func contextCommand(o *options, args []string) (any, error) {
 	if !*preview {
 		stateCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		err = updateState(stateCtx, b.sessionFile(dir, "recall"), func(s *recallState) error {
+		err = updateActivity(stateCtx, b, b.sessionFile(dir, "recall"), func(s *recallState) (*activityEvent, error) {
 			s.Last = &packet.Receipt
 			s.Selection = packet.Receipt.Memories
 			s.Source = ""
 			s.EpochStart = packet.Receipt.At
-			return nil
+			return s.emission(packet, "manual"), nil
 		})
 	}
 	return packet, err

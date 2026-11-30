@@ -47,6 +47,9 @@ func TestPluginBindingWorktrees(t *testing.T) {
 	if err != nil || g.Scope != "global" || g.IncludeGlobal {
 		t.Fatal(g, err)
 	}
+	if g.activityPath(base) != a.activityPath(base) || b.activityPath(base) != a.activityPath(base) {
+		t.Fatal("project history split by worktree or global inclusion")
+	}
 	first.cwd = base
 	if _, err := first.bind(context.Background(), base); err == nil {
 		t.Fatal("accepted a missing binding")

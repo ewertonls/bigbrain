@@ -31,12 +31,13 @@ type draftContent struct {
 }
 
 type handoffDraft struct {
-	Manifest *frozenHandoff `json:"manifest,omitempty"`
-	ID       string         `json:"id"`
-	Revision int            `json:"revision"`
-	Status   string         `json:"status"`
-	Origin   binding        `json:"origin"`
-	Content  draftContent   `json:"content"`
+	ActivityID string         `json:"activity_id,omitempty"`
+	Manifest   *frozenHandoff `json:"manifest,omitempty"`
+	ID         string         `json:"id"`
+	Revision   int            `json:"revision"`
+	Status     string         `json:"status"`
+	Origin     binding        `json:"origin"`
+	Content    draftContent   `json:"content"`
 }
 
 type drafts []handoffDraft
@@ -70,7 +71,8 @@ func validateDraft(d handoffDraft) error {
 
 func changeDraft(ctx context.Context, path string, b binding, action, id string, revision int, content draftContent) (handoffDraft, error) {
 	var result handoffDraft
-	err := updateState(ctx, path, func(ds *drafts) error {
+	err := updateActivity(ctx, b, path, func(ds *drafts) (*activityEvent, error) {
+		var event *activityEvent
 		switch action {
 		case "stage":
 			pending := 0
@@ -80,36 +82,41 @@ func changeDraft(ctx context.Context, path string, b binding, action, id string,
 				}
 			}
 			if pending >= 50 {
-				return invalid("Session already has 50 pending drafts.")
+				return nil, invalid("Session already has 50 pending drafts.")
 			}
 			result = handoffDraft{ID: rand.Text(), Revision: 1, Status: "draft", Origin: b, Content: content}
 			if err := validateDraft(result); err != nil {
-				return err
+				return nil, err
 			}
 			*ds = append(*ds, result)
 		case "edit", "dismiss":
 			i := ds.index(id)
 			if i < 0 {
-				return invalid("Unknown draft in this binding.")
+				return nil, invalid("Unknown draft in this binding.")
 			}
 			d := &(*ds)[i]
+			if action == "dismiss" && d.Status == "dismissed" && revision == d.Revision-1 {
+				result = *d
+				return nil, nil
+			}
 			if d.Status != "draft" || d.Revision != revision {
-				return invalid("Draft revision or status changed. Reload before editing.")
+				return nil, invalid("Draft revision or status changed. Reload before editing.")
 			}
 			d.Revision++
 			if action == "edit" {
 				d.Content = content
 				if err := validateDraft(*d); err != nil {
-					return err
+					return nil, err
 				}
 			} else {
 				d.Status = "dismissed"
+				event = d.outcome(revision)
 			}
 			result = *d
 		default:
-			return invalid("Unknown draft action.")
+			return nil, invalid("Unknown draft action.")
 		}
-		return nil
+		return event, nil
 	})
 	return result, err
 }

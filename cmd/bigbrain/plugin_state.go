@@ -38,6 +38,19 @@ func updateState[T any](ctx context.Context, path string, change func(*T) error)
 }
 
 func updateStateWithReader[T any](ctx context.Context, path string, read func(string) (T, error), change func(*T) error) error {
+	return withStateLock(ctx, path, func() error {
+		v, err := read(path)
+		if err != nil {
+			return err
+		}
+		if err = change(&v); err != nil {
+			return err
+		}
+		return writeState(path, v)
+	})
+}
+
+func withStateLock(ctx context.Context, path string, fn func() error) error {
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
@@ -60,13 +73,14 @@ func updateStateWithReader[T any](ctx context.Context, path string, read func(st
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
-	v, err := read(path)
-	if err != nil {
-		return err
-	}
-	if err = change(&v); err != nil {
-		return err
-	}
+	return fn()
+}
+
+func writeState(path string, v any) error {
+	return replaceState(path, v, os.Rename)
+}
+
+func replaceState(path string, v any, rename func(string, string) error) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".pending-*")
 	if err != nil {
 		return err
@@ -83,7 +97,7 @@ func updateStateWithReader[T any](ctx context.Context, path string, read func(st
 	if cerr != nil {
 		return cerr
 	}
-	if err = os.Rename(f.Name(), path); err != nil {
+	if err = rename(f.Name(), path); err != nil {
 		return err
 	}
 	dir, err := os.Open(filepath.Dir(path))

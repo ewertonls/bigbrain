@@ -200,6 +200,12 @@ func (v *viewer) api(ctx context.Context, r *http.Request) (any, error) {
 			return nil, err
 		}
 		return v.applyDraft(ctx, strings.TrimPrefix(r.URL.Path, "/api/"), req)
+	case "/api/activity":
+		var q activityRequest
+		if err := decodeBody(r, &q); err != nil {
+			return nil, err
+		}
+		return v.activity(ctx, q)
 	case "/api/browse":
 		var q protocol.BrowseRequest
 		if err := decodeBody(r, &q); err != nil {

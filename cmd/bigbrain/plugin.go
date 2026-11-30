@@ -19,6 +19,7 @@ import (
 )
 
 type binding struct {
+	originProject string // Project owning a global-only context emission.
 	ModelsOnly    bool   `json:"models_only,omitempty"`
 	Database      string `json:"database_directory"`
 	Scope         string `json:"scope"`
@@ -88,6 +89,7 @@ func (p pluginOptions) bind(ctx context.Context, db string) (binding, error) {
 	}
 	b := binding{Database: physical, Scope: loc.Scope, Workspace: workspace, Session: p.session, Agent: p.agent, IncludeGlobal: p.include}
 	if p.global {
+		b.originProject = b.Scope
 		b.Scope = "global"
 		b.IncludeGlobal = false
 	}
@@ -110,6 +112,10 @@ func bindingDatabase(dir string) (string, error) {
 }
 
 func (p pluginOptions) stateDir() (string, error) {
+	return p.resolveStateDir(true)
+}
+
+func (p pluginOptions) resolveStateDir(create bool) (string, error) {
 	dir := p.state
 	if dir == "" {
 		base := os.Getenv("XDG_STATE_HOME")
@@ -125,10 +131,15 @@ func (p pluginOptions) stateDir() (string, error) {
 	if !filepath.IsAbs(dir) {
 		return "", invalid("Use an absolute state directory.")
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return "", err
+	if create {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return "", err
+		}
 	}
 	info, err := os.Lstat(dir)
+	if !create && errors.Is(err, os.ErrNotExist) {
+		return dir, nil
+	}
 	if err != nil {
 		return "", err
 	}

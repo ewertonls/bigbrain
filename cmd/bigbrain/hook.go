@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -35,11 +36,36 @@ Skip routine work and suggestions already shown.
 Wait for the user's explicit approval of the proposal before staging or saving it.
 After approval, use the BigBrain checkpoint workflow to save the approved text and source.`
 
+type hookDelivery struct {
+	text    string
+	written chan error
+}
+
+func writeHookResponse(out io.Writer, text string) error {
+	response := map[string]any{}
+	if text != "" {
+		response["hookSpecificOutput"] = map[string]string{"hookEventName": "SessionStart", "additionalContext": text}
+	}
+	return json.NewEncoder(out).Encode(response)
+}
+
 func runPluginHook(db string, in io.Reader, out io.Writer) error {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	response := map[string]any{}
+	// Reserve the end of the host budget for the local receipt or failed save.
+	work, stop := context.WithDeadline(ctx, start.Add(1750*time.Millisecond))
+	defer stop()
+	offers := make(chan hookDelivery)
+	deliver := func(text string) error {
+		d := hookDelivery{text: text, written: make(chan error, 1)}
+		select {
+		case offers <- d:
+			return <-d.written
+		case <-work.Done():
+			return work.Err()
+		}
+	}
 	// A slow or malformed host input must not hold up the session. This command
 	// handles one event and exits, releasing a blocked stdin reader.
 	result := make(chan string, 1)
@@ -50,19 +76,38 @@ func runPluginHook(db string, in io.Reader, out io.Writer) error {
 			result <- ""
 			return
 		}
-		result <- handlePluginHook(ctx, start, db, e)
+		result <- handlePluginHook(work, start, db, e, deliver)
 	}()
 	select {
 	case text := <-result:
-		if text != "" && ctx.Err() == nil {
-			response["hookSpecificOutput"] = map[string]string{"hookEventName": "SessionStart", "additionalContext": text}
+		if work.Err() != nil {
+			text = ""
 		}
+		return writeHookResponse(out, text)
 	case <-ctx.Done():
+		return writeHookResponse(out, "")
+	case d := <-offers:
+		if err := work.Err(); err != nil {
+			d.written <- err
+			return writeHookResponse(out, "")
+		}
+		// Only a successful host write authorizes the worker to install its
+		// prepared receipt. Slow filesystem operations stay off the output path.
+		err := writeHookResponse(out, d.text)
+		d.written <- err
+		if err != nil {
+			return err
+		}
+		// Publication may finish on the next project write if time runs out.
+		select {
+		case <-result:
+		case <-ctx.Done():
+		}
+		return nil
 	}
-	return json.NewEncoder(out).Encode(response)
 }
 
-func handlePluginHook(ctx context.Context, start time.Time, db string, e hookEvent) string {
+func handlePluginHook(ctx context.Context, start time.Time, db string, e hookEvent, deliver func(string) error) string {
 	flush := e.Event == "Stop" || e.Event == "PreCompact"
 	if (!flush && (e.Event != "SessionStart" || (e.Source != "startup" && e.Source != "resume" && e.Source != "compact"))) || e.Session == "" || !filepath.IsAbs(e.Cwd) {
 		return ""
@@ -109,28 +154,26 @@ func handlePluginHook(ctx context.Context, start time.Time, db string, e hookEve
 		return ""
 	}
 	b.IncludeGlobal = !policy.ProjectOnly
-	if recalled := hookRecall(ctx, start, b, dir, e.Source, !policy.DisableBootstrap); recalled != "" {
-		return checkpointInstruction + "\n\n" + recalled
-	}
+	hookRecall(ctx, start, b, dir, e.Source, !policy.DisableBootstrap, deliver)
 	return checkpointInstruction
 }
 
-func hookRecall(ctx context.Context, start time.Time, b binding, dir, source string, bootstrap bool) string {
+func hookRecall(ctx context.Context, start time.Time, b binding, dir, source string, bootstrap bool, deliver func(string) error) {
 	path := b.sessionFile(dir, "recall")
 	old, err := readState[recallState](path)
 	if err != nil {
-		return ""
+		return
 	}
 	input := recallInput{Bootstrap: bootstrap, IDs: old.seeds()}
 	matches, fallback, err := recallMatches(ctx, b, dir, input, false)
 	if err != nil {
-		return ""
+		return
 	}
 	var packet contextPacket
-	err = updateState(ctx, path, func(s *recallState) error {
+	_ = commitActivity(ctx, b, path, func(s *recallState) (*activityEvent, error) {
 		// Coalesce concurrent deliveries; the host does not supply an event ID.
 		if s.EpochStart.After(start) {
-			return errSkip
+			return nil, errSkip
 		}
 		selection := projectContext(matches, fallback, nil)
 		packet = selection
@@ -141,7 +184,7 @@ func hookRecall(ctx context.Context, start time.Time, b binding, dir, source str
 			}
 			packet = projectContext(matches, fallback, seen)
 			if packet.Text == "" {
-				return errSkip
+				return nil, errSkip
 			}
 		}
 		s.Selection = selection.Receipt.Memories
@@ -149,10 +192,18 @@ func hookRecall(ctx context.Context, start time.Time, b binding, dir, source str
 		s.EpochStart = start
 		s.IncludeGlobal = b.IncludeGlobal
 		s.Last = &packet.Receipt
-		return nil
+		return s.emission(packet, source), nil
+	}, func(tmp, owner string) error {
+		if packet.Text == "" {
+			return os.Rename(tmp, owner)
+		}
+		if err := deliver(checkpointInstruction + "\n\n" + packet.Text); err != nil {
+			return err
+		}
+		err := os.Rename(tmp, owner)
+		if err != nil {
+			log.Printf("Could not commit the emitted hook receipt: %v", err)
+		}
+		return err
 	})
-	if err != nil {
-		return ""
-	}
-	return packet.Text
 }

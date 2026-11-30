@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -35,26 +36,30 @@ func freeze(d handoffDraft) *frozenHandoff {
 func saveHandoff(ctx context.Context, b binding, dir, id string, revision int, autoStart bool) (handoffDraft, error) {
 	path := b.sessionFile(dir, "drafts")
 	// Serialize changes to the manifest, releasing the lock before each RPC.
-	change := func(fn func(*handoffDraft) error) (handoffDraft, error) {
+	change := func(ctx context.Context, report bool, fn func(*handoffDraft) error) (handoffDraft, error) {
 		var d handoffDraft
-		err := updateState(ctx, path, func(ds *drafts) error {
+		err := updateActivity(ctx, b, path, func(ds *drafts) (*activityEvent, error) {
 			i := ds.index(id)
 			if i < 0 {
-				return invalid("Unknown draft in this binding.")
+				return nil, invalid("Unknown draft in this binding.")
 			}
 			item := &(*ds)[i]
 			if item.Origin.Database != b.Database || item.Origin.Scope != b.Scope || item.Revision != revision {
-				return invalid("Binding or reviewed revision changed.")
+				return nil, invalid("Binding or reviewed revision changed.")
 			}
 			if err := fn(item); err != nil {
-				return err
+				return nil, err
+			}
+			var event *activityEvent
+			if report {
+				event = item.outcome(revision)
 			}
 			d = *item
-			return nil
+			return event, nil
 		})
 		return d, err
 	}
-	d, err := change(func(d *handoffDraft) error {
+	d, err := change(ctx, false, func(d *handoffDraft) error {
 		if d.Status == "dismissed" {
 			return invalid("Draft was dismissed.")
 		}
@@ -70,24 +75,41 @@ func saveHandoff(ctx context.Context, b binding, dir, id string, revision int, a
 	if err != nil {
 		return d, err
 	}
+	// Preserve the last acknowledged step. A retry of the same outcome
+	// repairs publication without adding another history entry.
+	failed := func(cause error) (handoffDraft, error) {
+		// A failed RPC or pointer update may have exhausted the request deadline.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		current, stateErr := change(cleanup, true, func(item *handoffDraft) error {
+			if item.Status != "saved" && item.Status != "partial" {
+				item.Status = "uncertain"
+			}
+			return nil
+		})
+		if stateErr != nil {
+			return d, errors.Join(cause, stateErr)
+		}
+		return current, cause
+	}
 	var client *daemon.Client
 	for d.Status != "saved" {
 		m := d.Manifest
 		idx := slices.Index(m.IDs, "")
 		if idx < 0 && (len(m.IDs) == 1 || m.LinkID != "") {
-			d, err = change(func(d *handoffDraft) error {
+			d, err = change(ctx, false, func(d *handoffDraft) error {
 				if d.Manifest.Confirmed.IsZero() {
 					d.Manifest.Confirmed = time.Now().UTC()
 				}
 				return nil
 			})
 			if err != nil {
-				return d, err
+				return failed(err)
 			}
 			break
 		}
 		if idx < 0 && m.Link == nil {
-			d, err = change(func(d *handoffDraft) error {
+			d, err = change(ctx, false, func(d *handoffDraft) error {
 				m := d.Manifest
 				if m.Link == nil {
 					m.Link = &protocol.LinkRequest{Scope: d.Origin.Scope, Key: d.ID + "/link", FromID: m.IDs[0], ToID: m.IDs[1], Kind: "justified_by", Source: d.Content.Evidence.Source, Weight: 1}
@@ -95,7 +117,7 @@ func saveHandoff(ctx context.Context, b binding, dir, id string, revision int, a
 				return nil
 			})
 			if err != nil {
-				return d, err
+				return failed(err)
 			}
 			continue
 		}
@@ -114,16 +136,9 @@ func saveHandoff(ctx context.Context, b binding, dir, id string, revision int, a
 			}
 		}
 		if err != nil {
-			cause := err
-			_, _ = change(func(d *handoffDraft) error {
-				if d.Status != "saved" && d.Status != "partial" {
-					d.Status = "uncertain"
-				}
-				return nil
-			})
-			return d, cause
+			return failed(err)
 		}
-		d, err = change(func(d *handoffDraft) error {
+		d, err = change(ctx, false, func(d *handoffDraft) error {
 			if idx >= 0 {
 				d.Manifest.IDs[idx] = res.ID
 			} else {
@@ -135,7 +150,7 @@ func saveHandoff(ctx context.Context, b binding, dir, id string, revision int, a
 			return nil
 		})
 		if err != nil {
-			return d, err
+			return failed(err)
 		}
 	}
 	// Repeating a confirmed save also repairs an interrupted pointer update.
@@ -145,8 +160,15 @@ func saveHandoff(ctx context.Context, b binding, dir, id string, revision int, a
 		}
 		return nil
 	})
+	if err != nil && d.Status == "partial" {
+		return failed(err)
+	}
 	if err != nil || d.Status == "saved" {
 		return d, err
 	}
-	return change(func(d *handoffDraft) error { d.Status = "saved"; return nil })
+	saved, err := change(ctx, true, func(d *handoffDraft) error { d.Status = "saved"; return nil })
+	if err != nil {
+		return failed(err)
+	}
+	return saved, nil
 }

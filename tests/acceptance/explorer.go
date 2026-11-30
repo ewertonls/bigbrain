@@ -48,12 +48,12 @@ func verifyExplorerPanel(c cli) {
 	defer session.Close()
 	list, err := session.ListTools(ctx, nil)
 	check(err)
-	require(len(list.Tools) == 13, "panel registered unexpected tools: %v", list.Tools)
+	require(len(list.Tools) == 14, "panel registered unexpected tools: %v", list.Tools)
 	var uri string
 	for _, tool := range list.Tools {
 		write := tool.Name == "explorer_model_edit" || tool.Name == "explorer_model_install" || tool.Name == "explorer_model_cancel"
 		require(tool.Annotations != nil && tool.Annotations.ReadOnlyHint != write, "unexpected write annotation for %s", tool.Name)
-		if strings.HasPrefix(tool.Name, "explorer_model_") {
+		if strings.HasPrefix(tool.Name, "explorer_model_") || tool.Name == "explorer_activity" {
 			meta, err := json.Marshal(tool.Meta)
 			check(err)
 			require(strings.Contains(string(meta), `"visibility":["app"]`), "model tool exposed outside the app: %s", tool.Name)
@@ -142,6 +142,19 @@ func verifyExplorerPanel(c cli) {
 		}
 		pinned.Close()
 	}
+
+	activity := func(scope, session string) string {
+		r := call("explorer_activity", map[string]any{"scope": scope, "session_id": session})
+		require(!r.IsError, "activity failed: %+v", r.Content)
+		data, err := json.Marshal(r.Meta["bigbrain"])
+		check(err)
+		return string(data)
+	}
+	events := activity("project:A", "panel-session")
+	require(strings.Count(events, "handoff_saved") == 1 && strings.Count(events, "context_emitted") == 1 && !strings.Contains(events, "docs/transport.md"), "unexpected activity or private source in metadata: %s", events)
+	require(activity("project:A", "") == events && activity("project:A", "panel-session") == events, "activity changed on read")
+	require(!strings.Contains(activity("project:A", "another-session"), "context_emitted"), "session filter leaked an event")
+	require(call("explorer_activity", map[string]any{"scope": "project:B"}).IsError, "activity allowed another project")
 
 	q.Scope = "project:B"
 	require(call("explorer_query", q).IsError, "panel accepted another project")
