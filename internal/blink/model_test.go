@@ -1,6 +1,7 @@
 package blink
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -51,6 +52,36 @@ func TestReleaseGoldens(t *testing.T) {
 		t.Skip("set BIGBRAIN_BLINK_BUNDLE to the verified Blink release")
 	}
 	checkGoldens(t, dir, "testdata/blink.json")
+}
+
+func TestPotionBase8MRejected(t *testing.T) {
+	dir := os.Getenv("BIGBRAIN_POTION_BASE_8M_BUNDLE")
+	if dir == "" {
+		t.Skip("set BIGBRAIN_POTION_BASE_8M_BUNDLE to the pinned Potion Base 8M release")
+	}
+	// Load stops at config.json. Verify the complete negative control first.
+	// minishlab/potion-base-8M at bf8b056651a2c21b8d2565580b8569da283cab23
+	for _, file := range []struct {
+		name string
+		size int64
+		sum  string
+	}{
+		{"config.json", 202, "2a6ac0e9aaa356a68a5688070db78fc3a464fefe85d2f06a1905ce3718687553"},
+		{"tokenizer.json", 683666, "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50"},
+		{"model.safetensors", 30236760, "f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2"},
+	} {
+		data, err := readFile(filepath.Join(dir, file.name), file.size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprintf("%x", sha256.Sum256(data)); int64(len(data)) != file.size || got != file.sum {
+			t.Fatalf("%s: got %d bytes and SHA-256 %s, want %d bytes and %s", file.name, len(data), got, file.size, file.sum)
+		}
+	}
+	model, err := Load(dir)
+	if model != nil || err == nil || !strings.Contains(err.Error(), "config.json: expected normalized int8 embeddings") {
+		t.Fatalf("expected Potion rejection at the int8 config check, got model present=%t, err=%v", model != nil, err)
+	}
 }
 
 func checkGoldens(t *testing.T, dir, path string) {

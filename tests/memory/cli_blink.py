@@ -152,18 +152,28 @@ def main(binary, bundle):
         finally:
             run("shutdown")
 
-        db = root / "fresh-database"
-        env["BIGBRAIN_EMBEDDINGS"] = str(root / "missing-bundle")
-        try:
-            run("record", "--current-project", "--key", "fallback", "--text", "queue", "--source", "Fallback control")
-            raw, diagnostic = run("--json", *query)
-            fallback = json.loads(raw)["result"]
-            assert fallback.pop("fallback") == "model_unavailable" and b"daemon.log" in diagnostic
-            assert fallback["matches"][0]["source"] == "Fallback control"
-            control, _ = run("--json", "query", "--current-project", "--include-global", "--mode", "associative", "--text", "queue")
-            assert fallback == json.loads(control)["result"]
-        finally:
-            run("shutdown")
+        controls = [("missing", root / "missing-bundle")]
+        if potion := os.environ.get("BIGBRAIN_POTION_BASE_8M_BUNDLE"):
+            controls.append(("incompatible", Path(potion).resolve(strict=True)))
+        for state, path in controls:
+            db = root / f"database-{state}"
+            env["BIGBRAIN_EMBEDDINGS"] = str(path)
+            try:
+                run("record", "--current-project", "--key", "fallback", "--text", "queue", "--source", "Fallback control")
+                raw, _ = run("--json", "model", "status", "--current-project")
+                active = json.loads(raw)["result"]["active"]
+                assert active["state"] == state and not active["ready"], active
+                if state == "incompatible":
+                    assert "config.json: expected normalized int8 embeddings" in active["problem"], active
+                raw, diagnostic = run("--json", *query)
+                fallback = json.loads(raw)["result"]
+                assert fallback.pop("fallback") == "model_unavailable" and b"daemon.log" in diagnostic
+                assert fallback["matches"][0]["source"] == "Fallback control"
+                control, _ = run("--json", "query", "--current-project", "--include-global", "--mode", "associative", "--text", "queue")
+                assert fallback == json.loads(control)["result"]
+                print(f"Local model {state} returned the expected status and associative fallback")
+            finally:
+                run("shutdown")
     print("CLI passed: Blink cosine, TTY progress, JSON, project isolation, shared global cache, restart, single write, tokenizer replacement and fresh missing-model fallback")
 
 
