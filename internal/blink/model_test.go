@@ -62,6 +62,14 @@ func TestEnglishReleaseGoldens(t *testing.T) {
 	checkGoldens(t, dir, "testdata/blink-english.json")
 }
 
+func TestCodeReleaseGoldens(t *testing.T) {
+	dir := os.Getenv("BIGBRAIN_BLINK_CODE_BUNDLE")
+	if dir == "" {
+		t.Skip("set BIGBRAIN_BLINK_CODE_BUNDLE to the verified code release")
+	}
+	checkGoldens(t, dir, "testdata/blink-code.json")
+}
+
 func TestPotionBase8MRejected(t *testing.T) {
 	dir := os.Getenv("BIGBRAIN_POTION_BASE_8M_BUNDLE")
 	if dir == "" {

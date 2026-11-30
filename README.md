@@ -211,6 +211,12 @@ On the evaluation corpus, English found all seven original English sources.
 Multilingual found all three held-out PT-BR paraphrases over English memories,
 which English missed. [Retrieval results](docs/MEMORY-EVALUATION.md#english-blink-admission)
 
+**blink-code** (17,565,398 bytes) supports searches by symbol or description.
+On ten Go functions, all three models found the expected source for each of
+six queries. Code Blink returned ten irrelevant results, English eight and
+multilingual nine. Install it with `bigbrain model install blink-code`.
+[Code retrieval results](docs/MEMORY-EVALUATION.md#code-blink-admission) · [Code release checksums](scripts/blink-code.sha256)
+
 BigBrain runs the WordPiece tokenizer, pools the packed int8 rows and normalizes the
 256-dimensional result in Go. Search the built-in catalog by alias, repository
 or keyword. List shows verified installations. Both commands work offline.
@@ -317,7 +323,7 @@ cancellation. The directory picker applies globally and accepts absolute paths.
 is at least the cutoff. The serving daemon resolves this field independently
 of the model choice. In order, it uses `BIGBRAIN_VECTOR_MIN_COSINE` from its
 own environment, the project's override, the global override, then the loaded
-model's default. English Blink calibrated to **0.20**.
+model's default. English Blink and Code Blink each calibrated to **0.20**.
 Multilingual Blink uses **0.15** and word2vec uses **0.45**. A cutoff must
 be a finite number from −1 through 1, inclusive.
 

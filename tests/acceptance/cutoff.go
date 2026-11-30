@@ -231,3 +231,33 @@ func runCutoffStudy(root, binary, fixtures, models, ref string, candidate bool, 
 		"original_sweep": sweep, "measurements": rows,
 	}))
 }
+
+// Reuse one seeded database: equal retrieval scores break ties on generated
+// memory IDs. Restart the daemon to switch encoders and their frozen cutoffs.
+func compareRetrieval(root, binary, fixture string, bundleCutoffs []string) {
+	c := cli{bin: binary, db: filepath.Join(root, "comparison"), env: []string{
+		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "XDG_DATA_HOME=" + filepath.Join(root, "data"),
+		"BIGBRAIN_EMBEDDINGS=", "BIGBRAIN_VECTOR_MIN_COSINE=", "BIGBRAIN_VECTOR_INDEX=",
+	}}
+	defer c.run("shutdown")
+	f := seedCutoffFixture(c, fixture, nil)
+	type row struct {
+		Model  string   `json:"model"`
+		Cutoff *float64 `json:"cutoff,omitempty"`
+		cutoffScore
+	}
+	control, _ := f.score(c, "associative", 0)
+	rows := []row{{"associative", nil, control}}
+	for i := 0; i < len(bundleCutoffs); i += 2 {
+		shutdown(c)
+		path, err := filepath.Abs(bundleCutoffs[i])
+		check(err)
+		cut, err := strconv.ParseFloat(bundleCutoffs[i+1], 64)
+		check(err)
+		client := c
+		client.env = append(slices.Clone(c.env), "BIGBRAIN_EMBEDDINGS="+path, "BIGBRAIN_VECTOR_MIN_COSINE="+bundleCutoffs[i+1])
+		score, _ := f.score(client, "hybrid", 0)
+		rows = append(rows, row{path, &cut, score})
+	}
+	check(json.NewEncoder(os.Stdout).Encode(rows))
+}

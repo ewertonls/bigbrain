@@ -218,6 +218,7 @@ func TestOfflineModelCatalog(t *testing.T) {
 	}{
 		"blink-multilingual": {"minishlab/blink-multilingual-64M-int8", "de97a396996d93b039aa48463ab34f5459657529", 71417492, 0.15},
 		"blink-english":      {"minishlab/blink-8M-int8", "77b76fc18377f652b55eced0e361fe17f72ea71d", 8398789, 0.20},
+		"blink-code":         {"minishlab/blink-code-16M-int8", "fab6ed20c9564d7c2b285cabcb977b21544bcd2c", 17565398, 0.20},
 	}
 	for _, tc := range []struct {
 		args []string
@@ -226,6 +227,8 @@ func TestOfflineModelCatalog(t *testing.T) {
 		{[]string{"model", "search", "PoRTugUese", "--json"}, []string{"blink-multilingual"}},
 		{[]string{"model", "--json", "search", "minishlab/blink-multilingual-64M-int8"}, []string{"blink-multilingual"}},
 		{[]string{"model", "--json", "search", "minishlab/blink-8M-int8"}, []string{"blink-english"}},
+		{[]string{"model", "--json", "search", "minishlab/blink-code-16M-int8"}, []string{"blink-code"}},
+		{[]string{"model", "search", "code", "--json"}, []string{"blink-code"}},
 		{[]string{"model", "search", "English", "--json"}, []string{"blink-english", "blink-multilingual"}},
 		{[]string{"--json", "model", "search", "unlisted-model"}, nil},
 		{[]string{"model", "list", "--json"}, nil},

@@ -10,6 +10,12 @@ case "${1:-}" in
     repo=blink-8M-int8
     checksums=blink-english.sha256
     ;;
+--code)
+    shift
+    revision=fab6ed20c9564d7c2b285cabcb977b21544bcd2c
+    repo=blink-code-16M-int8
+    checksums=blink-code.sha256
+    ;;
 esac
 url=https://huggingface.co/minishlab/$repo/resolve/$revision
 manifest=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/$checksums

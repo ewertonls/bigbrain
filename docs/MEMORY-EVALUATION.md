@@ -382,6 +382,71 @@ python3 tests/memory/cli_model_settings.py "$PWD/build/bigbrain" \
   "$BIGBRAIN_BLINK_BUNDLE" "$PWD/build/models/glove-50.gz"
 ```
 
+## Code Blink admission
+
+Revision `fab6ed20c9564d7c2b285cabcb977b21544bcd2c` has a 62,500 × 256
+int8 table and a plain BertPreTokenizer. Its seven-byte vocabulary median gives
+a pre-cap of 57,344 input scalars at the 8,192-token limit. All 41 real-bundle
+cases matched the pinned encoder on 41,821 ordered post-policy IDs, vector
+availability and all 10,496 coordinates (absolute tolerance `1e-6`). Probes
+include mixed-case identifiers, paths, operators, multibyte symbols, 8,191–8,193
+tokens, and both a literal unknown and a failed WordPiece word in the last slot.
+[Release files](https://huggingface.co/minishlab/blink-code-16M-int8/tree/fab6ed20c9564d7c2b285cabcb977b21544bcd2c) · [SHA-256 manifest](../scripts/blink-code.sha256)
+
+The common 40-cutoff sweep ran on the local candidate with four no-answer
+controls per split. **0.20** was the unique winner on the original split with
+7/7 expected sources and seven irrelevant returns in total. The next best
+cutoff, 0.175, kept all seven sources with ten irrelevant returns. The cutoff
+was frozen before either held-out evaluation. The table reports the local
+candidate run using the plugin launcher on macOS arm64 with Go 1.27.4,
+LadybugDB 0.17.0 and IP blocked. A fresh CLI installation of `blink-code`
+reproduced all 40 sweep scores and both splits' retrieval results at the
+catalog default.
+
+| Split | Correct source @3 | Answerable irrelevant / returned | No-answer prompts with returns | No-answer returns | Warm p95 (ms) | Daemon RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 7/7 | 2/17 | 2/4 | 5 | 33.63 | 190.48 |
+| Held-out | 4/8 | 5/9 | 3/4 | 6 | 34.49 | 194.75 |
+
+Code Blink retrieved both identifiers and two of three conflicting decisions.
+It missed the three PT-BR paraphrases over English memories. All six held-out
+no-answer returns were already lexical candidates.
+
+The separate code fixture contains ten Go function bodies from BigBrain, two
+symbol lookups and four English descriptions of behavior. Each query has one
+expected source. All models used their frozen cutoffs on the same records.
+Seeding once preserves the ID tie-break across models. A newly seeded database
+can change which tied associative candidates reach the top three.
+[Code retrieval fixture](../tests/memory/code-retrieval.json)
+
+| Retrieval | Symbol @3 | Description @3 | Irrelevant / returned |
+| --- | ---: | ---: | ---: |
+| Associative | 2/2 | 1/4 | 9/12 |
+| Code 0.20 | 2/2 | 4/4 | 10/16 |
+| English 0.20 | 2/2 | 4/4 | 8/14 |
+| Multilingual 0.15 | 2/2 | 4/4 | 9/15 |
+
+The three encoders had equal source coverage on these snippets. Code Blink
+returned more unrelated functions. The fixture measures symbol and behavior
+search within a small Go corpus.
+
+To reproduce, use the pinned observer and Python environment above. Set the
+English and multilingual bundle paths as in their evaluations.
+
+```sh
+./scripts/download-blink.sh --code build/models/blink-code
+export BIGBRAIN_BLINK_CODE_BUNDLE="$PWD/build/models/blink-code"
+HF_HUB_OFFLINE=1 python tests/memory/blink_reference.py --code "$BIGBRAIN_BLINK_CODE_BUNDLE"
+go test -count=1 -run '^TestCode(ReleaseGoldens|BundleLocalIdentity)$' ./internal/blink ./internal/modelcatalog
+make build
+export CGO_CFLAGS="-I$PWD/lib-ladybug" CGO_LDFLAGS="-L$PWD/lib-ladybug"
+go build -tags system_ladybug -ldflags "-r '$PWD/lib-ladybug'" -o build/acceptance ./tests/acceptance
+build/acceptance --cutoff-study-bundle "$PWD/build/bigbrain" tests/memory "$BIGBRAIN_BLINK_CODE_BUNDLE" \
+  fab6ed20c9564d7c2b285cabcb977b21544bcd2c
+build/acceptance --compare-retrieval "$PWD/build/bigbrain" tests/memory/code-retrieval.json \
+  "$BIGBRAIN_BLINK_CODE_BUNDLE" 0.20 "$BIGBRAIN_BLINK_ENGLISH_BUNDLE" 0.20 "$BIGBRAIN_BLINK_BUNDLE" 0.15
+```
+
 ## Potion format investigation
 
 Potion Base 8M is the negative control for the native Blink loader. Its pinned

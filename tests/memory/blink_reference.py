@@ -1,6 +1,6 @@
 """Generate token IDs and normalized vectors using the official, local-only reference.
 
-Usage: python tests/memory/blink_reference.py [--english] [verified-bundle-directory [output.json]]
+Usage: python tests/memory/blink_reference.py [--english | --code] [verified-bundle-directory [output.json]]
 With no argument, regenerate the small deterministic fixture used by make test.
 """
 import argparse
@@ -67,6 +67,17 @@ ENGLISH_CASES = FINITE_CASES + [
     ("scalar_pre_cap", "\u00a0" * 11 + "?.", 2),
 ]
 
+CODE_CASES = FINITE_CASES + [
+    # The code vocabulary has a seven-byte median.
+    ("scalar_pre_cap", "\u00a0" * 13 + "?.", 2),
+    ("long_identifier", "FlushLeaseJournal" * 5 + "Snapshot.commit()", None),
+    ("source_paths", r"internal/cache_v2/reader_test.go C:\src\café\main.rs:42", None),
+    ("operators", "items[i+1] != nil && ns::entry<T>::get()?.id == n >> 2", None),
+    ("unicode_identifier", "func Δοκιμή(東京_ø: usize) -> bool", None),
+    ("literal_specials", "[PAD][CLS]queue[UNK][SEP]", None),
+    ("failed_word_slot_8192", "!" * 8191 + "FlushLeaseJournal" * 6 + "?", None),
+]
+
 
 def synthetic_bundle(path):
     specials = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]"]
@@ -130,7 +141,9 @@ def generate(path, output, probes_to_run=CASES):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--english", dest="release", action="store_const", const="blink-english")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--english", dest="release", action="store_const", const="blink-english")
+    variants.add_argument("--code", dest="release", action="store_const", const="blink-code")
     parser.add_argument("bundle", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
@@ -141,7 +154,7 @@ if __name__ == "__main__":
             checksum, name = line.split()
             if hashlib.sha256((bundle / name).read_bytes()).hexdigest() != checksum:
                 raise ValueError(f"{name}: incorrect release checksum")
-        extra = {"blink-english": ENGLISH_CASES}.get(release, [])
+        extra = {"blink-english": ENGLISH_CASES, "blink-code": CODE_CASES}.get(release, [])
         generate(bundle, args.output or OUT / f"{release}.json", CASES + extra)
     elif args.release:
         parser.error("pass the verified bundle directory for " + args.release)

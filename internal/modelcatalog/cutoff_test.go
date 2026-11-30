@@ -13,6 +13,10 @@ func TestEnglishBundleLocalIdentity(t *testing.T) {
 	checkBundleLocalIdentity(t, "BIGBRAIN_BLINK_ENGLISH_BUNDLE", english)
 }
 
+func TestCodeBundleLocalIdentity(t *testing.T) {
+	checkBundleLocalIdentity(t, "BIGBRAIN_BLINK_CODE_BUNDLE", codeBlink)
+}
+
 func checkBundleLocalIdentity(t *testing.T, env string, want entry) {
 	t.Helper()
 	dir := os.Getenv(env)

@@ -328,6 +328,11 @@ func main() {
 		runCutoffStudy(root, os.Args[2], os.Args[3], os.Args[4], os.Args[5], os.Args[1] == "--cutoff-study-bundle", os.Args[6:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--compare-retrieval" {
+		require(len(os.Args) >= 6 && len(os.Args)%2 == 0, "usage: acceptance --compare-retrieval BIGBRAIN FIXTURE BUNDLE CUTOFF [BUNDLE CUTOFF ...]")
+		compareRetrieval(root, os.Args[2], os.Args[3], os.Args[4:])
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "--memory" {
 		runMemoryEvaluation(cli{bin: os.Args[2], db: filepath.Join(root, "memory")}, os.Args[3])
 		return
