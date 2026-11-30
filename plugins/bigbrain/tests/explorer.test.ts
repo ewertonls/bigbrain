@@ -201,6 +201,7 @@ test(
     }
     const requests: string[] = []
     let failGlobalStatus = true
+    let failRecent = false
     on('session.id', () => ({ value: 'desktop-chat' }))
     on('session.cwd', () => ({ value: '/workspace' }))
     on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -256,6 +257,8 @@ test(
           result = []
           break
         case 'browse':
+          if (failRecent) return { value: { ok: false, status: 503, headers: {},
+            text: JSON.stringify({ error: { message: 'Daemon unavailable' } }) } }
           result = { memories: data.scope === 'global' ? [] : [m] }
           break
         case 'history': {
@@ -294,6 +297,11 @@ test(
               recorded_at: m.recorded_at,
             }],
           }
+          break
+        case 'activity':
+          expect(data.scope).toBe('project:demo')
+          result = { sessions: data.after ? undefined : ['desktop-chat', 'earlier-chat', 'expired-chat'], next_cursor: data.after ? '' : 'page2',
+            events: [{ kind: 'handoff_saved', at: m.recorded_at, revision: data.after ? 2 : 1, session_id: data.session_id }] }
           break
         case 'automation':
           result = automation
@@ -347,8 +355,17 @@ test(
     await ui.press({ key: 'overview' })
     expect(await ui.find({ key: 'drafts' })).toBeUndefined()
     await ui.select({ key: 'scope', value: 'combined' })
+    failRecent = true
     await ui.press({ key: 'activity' })
+    expect(await ui.find({ type: 'Text', text: 'Daemon unavailable' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'SessionStart/startup' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Recent activity' })).toBeDefined()
+    await ui.select({ key: 'activity-session', value: 'earlier-chat' })
+    await ui.press({ key: 'activity-more' })
+    expect(await ui.find({ type: 'Text', text: 'Reviewed revision 2' })).toBeDefined()
+    expect(await ui.find({ key: 'activity-more' })).toBeUndefined()
+    await ui.select({ key: 'activity-session', value: 'expired-chat' })
+    expect(await ui.find({ type: 'Text', text: /expired-chat/ })).toBeDefined()
     await ui.press({ key: 'settings' })
     expect(await ui.find({ type: 'Text', text: '[environment]' })).toBeDefined()
     await ui.press({ key: 'model-inherit' })

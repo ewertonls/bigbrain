@@ -349,15 +349,34 @@ export function draw($, event, p, run, reopen) {
     }
   } else if (p.page === 'activity') {
     body.push(heading('Brain activity'))
+    if (p.scope !== 'global') {
+      body.push(heading('History'), select('activity-session', p.activitySession, [
+        { value: '', label: 'All sessions' },
+        ...p.activitySessions.map((id) => ({ value: id, label: id })),
+      ], (id) => a.activity(id), 'Filter history by session'))
+      for (const event of p.historyEvents) {
+        body.push(col([
+          heading(titleCase(event.kind.replaceAll('_', ' '))),
+          txt(event.kind === 'context_emitted' ? event.count + ' included · ' + event.bytes + ' bytes · ' + event.source
+            : 'Reviewed revision ' + event.revision),
+          muted([time(event.at), event.session_id].filter(Boolean).join(' · ')),
+        ]))
+      }
+      if (p.historyError) body.push(txt(p.historyError))
+      else if (!p.historyEvents.length) body.push(muted('No history for this selection.'))
+      if (p.activityNext) body.push(button('activity-more', 'Load more', () => a.activity(p.activitySession, true)))
+    }
+    body.push(heading('Recent activity'))
+    for (const message of p.recentErrors) body.push(txt(message))
     for (const item of p.events) {
       body.push(
         col([
-          muted(item.title + ' · ' + time(item.at)),
+          muted([item.title, time(item.at), item.memory ? '' : p.session].filter(Boolean).join(' · ')),
           item.memory ? memoryRow(item.memory) : txt(item.detail),
         ]),
       )
     }
-    if (!p.events.length) body.push(muted('No recorded activity in this scope.'))
+    if (!p.events.length && !p.recentErrors.length) body.push(muted('No recorded activity in this scope.'))
   } else if (p.page === 'settings') {
     body.push(heading('Settings'), muted(p.scope === 'global' ? 'Global settings' : p.binding.scope))
     if (p.modelStatus) body.push(...modelControls(p, { heading, txt, muted, button, select, col, row,

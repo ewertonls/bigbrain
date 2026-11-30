@@ -53,6 +53,7 @@ async function mountWorkspace(api, local) {
     seed = "",
     edgeToInspect = "",
     back = [],
+    activitySession,
     recent = [],
     cursor = "";
   function scope() {
@@ -137,6 +138,12 @@ async function mountWorkspace(api, local) {
       "No active memories in this scope. Record a memory or save a reviewed handoff to get started.",
       "empty",
     );
+  function daemonStatus(state) {
+    const badge = el("connection");
+    badge.dataset.state = state;
+    badge.textContent = state === "running" ? "Local" : "Local · " + state;
+    badge.title = "Local daemon · " + state;
+  }
   async function render() {
     const stamp = ++generation, current = () => stamp === generation;
     markTab();
@@ -159,12 +166,6 @@ async function mountWorkspace(api, local) {
         }
         el("scope").options[0].text = status.binding.scope;
         projectGlobal = el("global").checked = status.binding.include_global;
-      }
-      function daemonStatus(state) {
-        const badge = el("connection");
-        badge.dataset.state = state;
-        badge.textContent = state === "running" ? "Local" : "Local · " + state;
-        badge.title = "Local daemon · " + state;
       }
       daemonStatus(status.daemon.state);
       const s = scope(), hasSession = !!status.binding.session_id;
@@ -311,158 +312,102 @@ async function mountWorkspace(api, local) {
           if (!current()) return;
           showGraph(history, batch.memories, read, current);
         } else page.append(empty());
+      } else if (view === "activity") {
+        page.append(heading("Brain activity", s.scope));
+        const history = section("History"), latest = section("Recent activity");
+        if (s.scope !== "global") page.append(history);
+        page.append(latest);
+        await Promise.all([
+          s.scope !== "global" && showHistory(history, s.scope, current).catch((err) => {
+            history.append(element("p", err.message));
+          }),
+          showRecentActivity(latest, browse, hasSession && s.scope === status.binding.scope && s.include_global, current),
+        ]);
       } else {
-        const batch = await browse("", view === "overview" ? 6 : 20);
+        const batch = await browse("", 6);
         if (!current()) return;
         recent = batch.memories;
-        if (view === "activity") {
-          page.append(
-            heading(
-              "Brain activity",
-              s.scope +
-                (hasSession && s.include_global
-                  ? " · Session " + status.binding.session_id
-                  : ""),
+        const metrics = element("div", null, "metrics");
+        page.append(metrics, searchBox(""));
+        function metric(name, value, run) {
+          const cell = run
+            ? action("", run, "metric-action")
+            : element("div");
+          cell.append(element("small", name), element("strong", value));
+          metrics.append(cell);
+        }
+        metric(
+          "Active memories",
+          recent.length + (batch.next_cursor ? "+" : ""),
+        );
+
+        if (recent.length) {
+          const histories = await Promise.all(
+            recent.slice(0, 3).map((m) =>
+              read("history", { id: m.id, limit: 5 })
             ),
           );
-          const timeline = element("section", null, "timeline"),
-            events = recent.map((m) => ({
-              at: m.recorded_at,
-              title: "Memory recorded",
-              detail: m.text,
-              select: () => openMemory(m),
-            }));
-          if (
-            hasSession && s.scope === status.binding.scope && s.include_global
-          ) {
-            const data = await api("automation", {});
-            if (!current()) return;
-            if (data.last) {
-              events.push({
-                at: data.last.at,
-                title: "Context emitted",
-                detail: data.last.memories.length + " included · " +
-                  data.last.bytes + " UTF-8 bytes",
-              });
-            }
-            for (const [hook, at] of Object.entries(data.hooks || {})) {
-              events.push({ at, title: "Hook observed", detail: hook });
-            }
-          }
-          events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-          for (const e of events) {
-            const item = element("article", null, "event");
-            item.append(
-              icon(
-                e.select
-                  ? "brain"
-                  : e.title === "Context emitted"
-                  ? "search"
-                  : "repeat",
-              ),
-              element("strong", e.title),
-              e.select
-                ? action(short(e.detail, 120), e.select, "text-button")
-                : element("p", e.detail),
-            );
-            item.append(
-              element(
-                "small",
-                timeLabel(e.at) + " · " +
-                  (e.select ? "Memory store" : "Session"),
-              ),
-            );
-            timeline.append(item);
-          }
-          if (!events.length) {
-            timeline.append(
-              element("p", "No recorded activity in this scope.", "empty"),
-            );
-          }
-          page.append(timeline);
-        } else {
-          const metrics = element("div", null, "metrics");
-          page.append(metrics, searchBox(""));
-          function metric(name, value, run) {
-            const cell = run
-              ? action("", run, "metric-action")
-              : element("div");
-            cell.append(element("small", name), element("strong", value));
-            metrics.append(cell);
-          }
-          metric(
-            "Active memories",
-            recent.length + (batch.next_cursor ? "+" : ""),
+          if (!current()) return;
+          const h = histories.find((h) => h.related.length) || histories[0];
+          seed = h.memory.id;
+          const graph = neighborhood(histories);
+          metric("Links in preview", graph.edges.size);
+          const preview = section(
+            "Knowledge network",
+            action(
+              "Explore graph",
+              () => openGraph(h.memory.id),
+              "text-button",
+            ),
           );
-
-          if (recent.length) {
-            const histories = await Promise.all(
-              recent.slice(0, 3).map((m) =>
-                read("history", { id: m.id, limit: 5 })
-              ),
-            );
-            if (!current()) return;
-            const h = histories.find((h) => h.related.length) || histories[0];
-            seed = h.memory.id;
-            const graph = neighborhood(histories);
-            metric("Links in preview", graph.edges.size);
-            const preview = section(
-              "Knowledge network",
-              action(
-                "Explore graph",
-                () => openGraph(h.memory.id),
-                "text-button",
-              ),
-            );
+          preview.append(
+            network(
+              graph,
+              h.memory,
+              (kind, item) =>
+                kind === "node" ? openGraph(item.id) : openGraph(
+                  histories.find((h) =>
+                    h.related.some((r) =>
+                      r.path.relationship_id === item.relationship_id
+                    )
+                  ).memory.id,
+                  item.relationship_id,
+                ),
+              true,
+            ),
+          );
+          if (!graph.edges.size) {
             preview.append(
-              network(
-                graph,
-                h.memory,
-                (kind, item) =>
-                  kind === "node" ? openGraph(item.id) : openGraph(
-                    histories.find((h) =>
-                      h.related.some((r) =>
-                        r.path.relationship_id === item.relationship_id
-                      )
-                    ).memory.id,
-                    item.relationship_id,
-                  ),
-                true,
-              ),
+              element("small", "No visible links in this sample."),
             );
-            if (!graph.edges.size) {
-              preview.append(
-                element("small", "No visible links in this sample."),
-              );
-            }
-            page.append(preview);
           }
-          const list = section(
-            "Recent memories",
-            action("Browse all", () => {
-              term = "";
-              return move("memories");
-            }, "text-button"),
-          );
-          if (!recent.length) list.append(empty());
-          for (const m of recent) {
-            list.append(memoryRow(m, () => openMemory(m)));
-          }
-          page.append(list);
-          if (hasSession && s.scope === status.binding.scope) {
-            const ds = await api("drafts", {});
-            if (!current()) return;
-            const count = (ds.drafts || ds).filter((d) =>
-              !["dismissed", "saved"].includes(d.status)
-            ).length;
-            metric("Pending review", count, () =>
-              move("review"));
-          }
+          page.append(preview);
+        }
+        const list = section(
+          "Recent memories",
+          action("Browse all", () => {
+            term = "";
+            return move("memories");
+          }, "text-button"),
+        );
+        if (!recent.length) list.append(empty());
+        for (const m of recent) {
+          list.append(memoryRow(m, () => openMemory(m)));
+        }
+        page.append(list);
+        if (hasSession && s.scope === status.binding.scope) {
+          const ds = await api("drafts", {});
+          if (!current()) return;
+          const count = (ds.drafts || ds).filter((d) =>
+            !["dismissed", "saved"].includes(d.status)
+          ).length;
+          metric("Pending review", count, () =>
+            move("review"));
         }
       }
       if (current()) {
         notice.textContent = "";
-        if (["overview", "graph", "activity", "memories"].includes(view)) {
+        if (["overview", "graph", "memories"].includes(view)) {
           status.daemon.state = "running";
           daemonStatus("running");
         }
@@ -478,6 +423,94 @@ async function mountWorkspace(api, local) {
         );
       }
     }
+  }
+  async function showHistory(history, project, current) {
+    const session = activitySession ?? status.binding.session_id ?? "";
+    const fetchPage = (after) => api("activity", {scope: project, session_id: session, after});
+    const first = await fetchPage("");
+    if (!current()) return;
+    const filter = element("select");
+    filter.setAttribute("aria-label", "Filter history by session");
+    filter.add(new Option("All sessions", ""));
+    for (const id of new Set([session, ...first.sessions])) {
+      if (id) filter.add(new Option(id, id));
+    }
+    filter.value = session;
+    filter.onchange = () => {
+      activitySession = filter.value;
+      render();
+    };
+    history.querySelector(".heading").append(filter);
+    const rows = element("div", null, "timeline");
+    history.append(rows);
+    function appendPage(batch) {
+      for (const event of batch.events) {
+        const item = element("article", null, "event");
+        const recall = event.kind === "context_emitted";
+        item.append(icon(recall ? "search" : "repeat"),
+          element("strong", displayType(event.kind.replaceAll("_", " "))),
+          element("p", recall ? event.count + " included · " + event.bytes + " bytes · " + event.source
+            : "Reviewed revision " + event.revision),
+          element("small", [timeLabel(event.at), event.session_id].filter(Boolean).join(" · ")));
+        rows.append(item);
+      }
+      if (batch.next_cursor) {
+        const more = action("Load more", async () => {
+          more.disabled = true;
+          try {
+            const next = await fetchPage(batch.next_cursor);
+            if (!current()) return;
+            more.remove();
+            appendPage(next);
+          } finally {
+            more.disabled = false;
+          }
+        });
+        history.append(more);
+      }
+    }
+    appendPage(first);
+    if (!first.events.length) rows.append(element("p", "No history for this selection.", "empty"));
+  }
+  async function showRecentActivity(box, browse, showHooks, current) {
+    const [memories, hooks] = await Promise.allSettled([
+      browse("", 20), showHooks ? api("automation", {}) : null,
+    ]);
+    if (!current()) return;
+    const events = [];
+    if (memories.status === "fulfilled") {
+      recent = memories.value.memories;
+      for (const m of recent) {
+        events.push({ at: m.recorded_at, title: "Memory recorded", detail: m.text, select: () => openMemory(m) });
+      }
+      status.daemon.state = "running";
+      daemonStatus("running");
+    } else {
+      box.append(element("p", memories.reason.message));
+    }
+    if (hooks.status === "fulfilled") {
+      for (const [hook, at] of Object.entries(hooks.value?.hooks || {})) {
+        events.push({ at, title: "Hook observed", detail: hook });
+      }
+    } else {
+      box.append(element("p", hooks.reason.message));
+    }
+    events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const timeline = element("div", null, "timeline");
+    for (const e of events) {
+      const item = element("article", null, "event");
+      item.append(
+        icon(e.select ? "brain" : "repeat"),
+        element("strong", e.title),
+        e.select ? action(short(e.detail, 120), e.select, "text-button") : element("p", e.detail),
+        element("small", timeLabel(e.at) + " · " + (e.select ? "Memory store" : "Session " + status.binding.session_id)),
+      );
+      timeline.append(item);
+    }
+    if (!events.length && memories.status === "fulfilled" && hooks.status === "fulfilled") {
+      timeline.append(element("p", "No recorded activity in this scope.", "empty"));
+    }
+    box.append(timeline);
   }
   function showGraph(h, choices, read, current) {
     const tools = element("div", null, "actions"), picker = element("select");
@@ -633,6 +666,7 @@ async function mountWorkspace(api, local) {
     b.onclick = () => move(b.dataset.page);
   }
   function resetScope() {
+    activitySession = undefined;
     el("scope-menu").open = false;
     term = "";
     seed = "";

@@ -59,26 +59,39 @@ export function workspace($, p) {
     p.panX = p.panY = 0
     p.page = 'graph'
   }
-  async function activity() {
-    const [batch, automation] = await Promise.all([
-      recent(20),
+  async function activity(session = p.session, more = false) {
+    const history = (after) => api('activity', { scope: p.binding.scope, session_id: session, after })
+    if (more) {
+      const next = await history(p.activityNext)
+      p.historyEvents.push(...next.events)
+      p.activityNext = next.next_cursor
+      return
+    }
+    const [page, batch, hooks] = await Promise.allSettled([
+      p.scope === 'global' ? null : history(''), recent(20),
       p.scope === 'combined' ? api('automation', {}) : null,
     ])
-    const events = batch.memories.map((m) => ({
-      at: m.recorded_at,
-      title: 'Memory recorded',
-      memory: m,
-    }))
-    if (automation?.last) {
-      const last = automation.last
-      events.push({
-        at: last.at,
-        title: 'Context emitted',
-        detail: last.memories.length + ' included · ' + last.bytes + ' bytes',
-      })
+    const first = page.status === 'fulfilled' ? page.value : null
+    p.historyError = page.status === 'rejected' ? page.reason.message : ''
+    p.activitySession = session
+    p.activitySessions = [...new Set([session, ...(first?.sessions || [])])].filter(Boolean)
+    p.historyEvents = first?.events || []
+    p.activityNext = first?.next_cursor
+    const events = []
+    p.recentErrors = []
+    if (batch.status === 'fulfilled') {
+      for (const memory of batch.value.memories) {
+        events.push({ at: memory.recorded_at, title: 'Memory recorded', memory })
+      }
+    } else {
+      p.recentErrors.push(batch.reason.message)
     }
-    for (const [hook, at] of Object.entries(automation?.hooks || {})) {
-      events.push({ at, title: 'Hook observed', detail: hook })
+    if (hooks.status === 'fulfilled') {
+      for (const [hook, at] of Object.entries(hooks.value?.hooks || {})) {
+        events.push({ at, title: 'Hook observed', detail: hook })
+      }
+    } else {
+      p.recentErrors.push(hooks.reason.message)
     }
     p.events = events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     p.page = 'activity'

@@ -99,9 +99,21 @@ In Codex Desktop, open the side panel for the conversation, open its tab menu
 and select **BigBrain Explorer**. A running daemon opens **Overview** on recent memories. A stopped daemon opens **Settings** with saved intent and a disconnected active model.
 Open the folder selector to change scope or global inclusion. Select a recent memory to see its source, or **Explore graph** to follow a stored link. **Pending review** opens drafts for the pinned session. The gear opens settings.
 **Memories** also supports manual search. Its retrieval explanation shows the
-recorded walk, including reverse traversal. The step details preserve the stored direction and source. **Activity** shows up to
-20 recent active records. When a session is pinned and global inclusion is
-enabled it also shows the latest emitted receipt and observed hook timestamps.
+recorded walk, including reverse traversal. The step details preserve the stored direction and source. **Activity** opens on the pinned session, or on **All sessions** when the panel
+has no pin. In **History**, select a session or load older events in pages of
+20. The session options stay fixed while loading more pages. History remains
+available when the daemon is stopped. Each project keeps its latest 1,000 events per physical database in the
+private plugin state directory. Worktrees and sessions that share the project,
+database and state directory share this history. Recording starts with this
+release. Each context emission records its origin, byte count and number of
+memories. A reviewed handoff records the reviewed revision and its saved,
+dismissed, partial or uncertain outcome. Previews and page reads do not add
+events. Prompts, sources, excerpts and draft bodies stay out of the log.
+
+**Recent activity** shows up to 20 active memories in the selected scope and
+the latest observed hook times for the pinned session in project plus global.
+The global-only view shows recent global records. Context emitted from a
+project, including global-only recall, belongs to that project's history.
 Counts with a trailing `+` are lower bounds from a bounded page.
 
 ### Conversation cards
@@ -159,8 +171,8 @@ between project, project plus global, and global. **Memories** includes search,
 sources and retrieval paths. **Graph** lets you inspect a node or relationship,
 follow its neighbors and view recorded feedback. The desktop draws the network
 as a diagram and the terminal shows its directed links as text.
-**Activity** lists recent records and, in project plus global, the session's
-recall and hook events. Open **Settings** for recall policy, context previews
+**Activity** offers the same session filter and paginated history as the Codex
+panel. Recent records and the pinned session's latest hooks appear below it. Open **Settings** for recall policy, context previews
 and handoff review. Model settings follow the folder selection. Compare saved intent
 with the active daemon, search or install a catalog revision, change the global
 directory, or restore project inheritance. When the daemon is stopped, a bound
