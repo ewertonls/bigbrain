@@ -227,7 +227,7 @@ export HF_HUB_OFFLINE=1
 # Omit the bundle argument to regenerate the deterministic test fixture.
 ```
 
-To exercise an upgrade, set `BIGBRAIN_BLINK_LEGACY_CLI` to an absolute path to the v2 binary, `BIGBRAIN_BLINK_CLI` to the current binary and `BIGBRAIN_EMBEDDINGS` to the same local bundle for both. Run `make test`. The CLI test compares the persisted cache entries after a v2 write, an upgrade to the current encoder, another daemon restart and a cold index.
+To exercise an upgrade, set `BIGBRAIN_BLINK_LEGACY_CLI` to an absolute path to the v2 binary, `BIGBRAIN_BLINK_CLI` to the current binary and `BIGBRAIN_EMBEDDINGS` to the same local bundle for both. Run `make test`. To also check migration with the same encoder, set `BIGBRAIN_BLINK_SINGLE_CACHE_CLI` to a v4 binary with the previous single-slot cache. Both cases compare the upgraded entries with a cold index and check that a restarted daemon leaves the populated cache untouched.
 
 Run the cutoff sweep from the checkout root with the same native
 library flags as the Makefile.
@@ -247,4 +247,65 @@ make test
 make evaluate-memory
 python3 tests/memory/cli_blink.py ./build/bigbrain "$BIGBRAIN_BLINK_BUNDLE"
 BIGBRAIN_EMBEDDINGS="$PWD/build/models/glove-50.gz" make evaluate-memory
+```
+
+## Cutoff study with no-answer controls
+
+The historical answerable-only sweep selected **0.15** for multilingual Blink.
+The new study kept the seven original and eight held-out questions and their
+source judgments intact. Each split gained four fixed prompts with no answer
+in its corpus, including unrelated topics and plausible questions about facts
+the memories omit. Any displayed item on these prompts is a false positive.
+[No-answer controls](../tests/memory/no-answer.json)
+
+The production CLI ran 40 cutoffs from 0.025 through 1 in steps of 0.025
+on the original split. The rule first maximizes correct ID **and source** in
+the top three. Among ties it minimizes the sum of irrelevant answerable results
+and all no-answer returns, then prefers the cutoff closest to the existing
+catalog default. **0.15 was the unique winner** with 6/7 sources and 11
+irrelevant returns (3 answerable and 8 no-answer). Both 0.125 and 0.175
+found six sources with 12 irrelevant returns. At 0.20 the no-answer count
+fell to five and one expected source was lost. The study froze 0.15 before
+evaluating held-out. The catalog default stays at its historical value.
+
+| Split | Retrieval | Correct source @3 | Answerable irrelevant / returned | No-answer prompts with returns | No-answer returns | Warm p95 (ms) | Daemon RSS (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | Associative | 4/7 | 2/11 | 2/4 | 5 | 44.12 | 128.53 |
+| Original | Blink 0.15 | 6/7 | 3/15 | 3/4 | 8 | 43.09 | 223.99 |
+| Original | GloVe 0.45 | 5/7 | 10/21 | 2/4 | 6 | 45.67 | 367.87 |
+| Held-out | Associative | 4/8 | 4/8 | 3/4 | 6 | 61.91 | 147.55 |
+| Held-out | Blink 0.15 | 8/8 | 9/17 | 3/4 | 7 | 42.81 | 240.48 |
+| Held-out | GloVe 0.45 | 4/8 | 6/10 | 3/4 | 7 | 41.92 | 332.45 |
+
+For each no-answer prompt the harness also obtains the full associative
+candidate set. It classifies each displayed result as an existing lexical
+match or graph neighbor, a newly introduced vector match, or a new neighbor
+of a vector seed. This credits an existing lexical candidate to lexical
+retrieval even if a vector score promotes it into the top three.
+Blink's eight original false positives comprised four lexical matches,
+one existing graph neighbor, two vector matches and one new neighbor of a
+vector seed. Its seven held-out false positives comprised six lexical matches
+and one vector match. For GloVe the original split had three lexical and three
+vector matches. Held-out had six lexical and one vector match.
+
+All rows used one Linux amd64 host (AMD EPYC 9V74, four CPUs of quota),
+Go 1.27.4, LadybugDB 0.17.0 and the configured plugin launcher. Blink used
+revision `de97a396996d93b039aa48463ab34f5459657529`. GloVe used the
+documented 50-dimensional Wiki/Gigaword archive. Each row started a fresh
+daemon and database, seeded the same split and warmed every query. Timings
+cover the launcher, CLI, IPC, ranking and JSON decoding for five repetitions
+per query (55 original and 60 held-out). RSS is the resident size after those
+queries. These small fixtures measure retrieval trade-offs on this host.
+
+Run the opt-in study against an already installed catalog ID. Supply the
+local GloVe archive as the final argument for the matched legacy comparison.
+It emits the original sweep and frozen measurements as JSON.
+
+```sh
+make build
+models="/absolute/path/to/the/shared/models"
+CGO_CFLAGS="-I$PWD/lib-ladybug" CGO_LDFLAGS="-L$PWD/lib-ladybug" \
+  go run -tags system_ladybug -ldflags "-r '$PWD/lib-ladybug'" ./tests/acceptance \
+  --cutoff-study "$PWD/build/bigbrain" tests/memory "$models" blink-multilingual \
+  "$PWD/build/models/glove-50.gz"
 ```

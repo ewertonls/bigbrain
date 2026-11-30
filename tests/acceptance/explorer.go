@@ -25,6 +25,11 @@ func verifyExplorerPanel(c cli) {
 		return r
 	}
 	require(browse("global").IsError, "unconfigured workspace exposed global memories")
+	global, err := auto.CallTool(ctx, &mcp.CallToolParams{Name: "explorer_model_status", Arguments: map[string]any{"scope": "global"}})
+	check(err)
+	payload, err := json.Marshal(global.Meta["bigbrain"])
+	check(err)
+	require(!global.IsError && strings.Contains(string(payload), `"active":null`), "unbound global model settings started a daemon: %s", payload)
 	decode[json.RawMessage](c.run("project", "init", "A"))
 	id := write(c, recordArgs("transport", "Use a local socket.", "docs/transport.md")...).ID
 	result := browse("project:A")
@@ -43,10 +48,16 @@ func verifyExplorerPanel(c cli) {
 	defer session.Close()
 	list, err := session.ListTools(ctx, nil)
 	check(err)
-	require(len(list.Tools) == 6, "panel registered unexpected tools: %v", list.Tools)
+	require(len(list.Tools) == 13, "panel registered unexpected tools: %v", list.Tools)
 	var uri string
 	for _, tool := range list.Tools {
-		require(tool.Annotations != nil && tool.Annotations.ReadOnlyHint, "unexpected writable panel tool %s", tool.Name)
+		write := tool.Name == "explorer_model_edit" || tool.Name == "explorer_model_install" || tool.Name == "explorer_model_cancel"
+		require(tool.Annotations != nil && tool.Annotations.ReadOnlyHint != write, "unexpected write annotation for %s", tool.Name)
+		if strings.HasPrefix(tool.Name, "explorer_model_") {
+			meta, err := json.Marshal(tool.Meta)
+			check(err)
+			require(strings.Contains(string(meta), `"visibility":["app"]`), "model tool exposed outside the app: %s", tool.Name)
+		}
 		if tool.Name == "explorer" {
 			metadata, err := json.Marshal(tool.Meta)
 			check(err)
@@ -75,9 +86,11 @@ func verifyExplorerPanel(c cli) {
 		return r
 	}
 	require(!call("explorer", map[string]any{}).IsError, "desktop entrypoint rejected empty input")
+	require(call("explorer_model_edit", map[string]any{"scope": "project:B", "action": "inherit"}).IsError, "allowed another project's model edit")
+	require(!call("explorer_model_status", map[string]any{"scope": "project:A"}).IsError, "model status unavailable")
 	q := protocol.QueryRequest{Scope: "project:A", ID: id, Limit: 1}
 	got := call("explorer_query", q)
-	payload, err := json.Marshal(got.Meta["bigbrain"])
+	payload, err = json.Marshal(got.Meta["bigbrain"])
 	check(err)
 	var data protocol.QueryResult
 	check(json.Unmarshal(payload, &data))

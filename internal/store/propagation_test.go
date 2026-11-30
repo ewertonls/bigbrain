@@ -177,6 +177,7 @@ func TestPropagationScopeInvalidationAndHybridFallback(t *testing.T) {
 	}
 	t.Setenv("BIGBRAIN_EMBEDDINGS", model)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	g := propagationFixture{t, openTestStore(t, path)}
 	seed := g.record("global", "gateway")
 	middleB := g.record("project:B", "private finding B")

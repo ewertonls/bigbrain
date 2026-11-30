@@ -43,7 +43,7 @@ func Connect(ctx context.Context, dbDir string, autoStart bool) (*Client, error)
 	connectOnly := ctx.Value(connectOnlyKey{}) == true
 	client, err := connect(ctx, dbDir, autoStart && !connectOnly)
 	if autoStart && connectOnly && err == nil && client == nil {
-		return nil, protocol.NewError("DAEMON_UNAVAILABLE", "The daemon stopped. Reopen the Explorer.")
+		return nil, protocol.NewError("DAEMON_UNAVAILABLE", "The daemon stopped. Start it from Explorer Settings in Claude or run a BigBrain query from this workspace.")
 	}
 	return client, err
 }

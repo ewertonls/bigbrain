@@ -19,6 +19,8 @@ type Model struct {
 	tokenizer   tokenizer
 	table       []byte // signed int8 coordinates, row-major
 	Fingerprint [sha256.Size]byte
+	// SHA-256 of the loaded config.json, tokenizer.json and model.safetensors, in that order.
+	FileHashes [3][sha256.Size]byte
 }
 
 func readFile(path string, limit int64) ([]byte, error) {
@@ -85,11 +87,12 @@ func Load(dir string) (*Model, error) {
 	}
 	hash := sha256.New()
 	io.WriteString(hash, encodingVersion)
-	for _, data := range [][]byte{cfg, rules, weights} {
-		digest := sha256.Sum256(data)
-		hash.Write(digest[:])
+	var files [3][sha256.Size]byte
+	for i, data := range [][]byte{cfg, rules, weights} {
+		files[i] = sha256.Sum256(data)
+		hash.Write(files[i][:])
 	}
-	return &Model{tokenizer: tokenizer, table: table, Fingerprint: [sha256.Size]byte(hash.Sum(nil))}, nil
+	return &Model{tokenizer: tokenizer, table: table, Fingerprint: [sha256.Size]byte(hash.Sum(nil)), FileHashes: files}, nil
 }
 
 func int8Table(data []byte, rows int) ([]byte, error) {

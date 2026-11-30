@@ -19,6 +19,7 @@ import (
 )
 
 type binding struct {
+	ModelsOnly    bool   `json:"models_only,omitempty"`
 	Database      string `json:"database_directory"`
 	Scope         string `json:"scope"`
 	Workspace     string `json:"workspace_directory"`

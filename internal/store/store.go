@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -22,13 +23,13 @@ type Store struct {
 	database       *lbug.Database
 	connection     *lbug.Connection
 	indexes        map[string]*scopeIndex
+	modelMu        sync.Mutex // Status can inspect model files independently of graph operations.
 	model          *encoder
-	modelFiles     []modelFile
-	modelError     string
+	activeModel    modelInspection
+	inspectedModel modelInspection
 	cachePath      string
 	cache          *bolt.DB
 	projectIndex   string
-	vectorFallback string
 
 	// The process-level acceptance tests use these transaction boundaries.
 	BeforeCommit func()
@@ -36,6 +37,10 @@ type Store struct {
 }
 
 func Open(path string) (*Store, error) {
+	return openStore(path, lbug.DefaultSystemConfig())
+}
+
+func openStore(path string, config lbug.SystemConfig) (*Store, error) {
 	info, err := os.Lstat(path)
 	switch {
 	case err == nil && (!info.Mode().IsRegular() || info.Size() == 0):
@@ -44,7 +49,6 @@ func Open(path string) (*Store, error) {
 		return nil, protocol.NewError("DATABASE_UNAVAILABLE", "Cannot access the database file: "+err.Error())
 	}
 
-	config := lbug.DefaultSystemConfig()
 	config.MaxNumThreads = 2
 	database, err := lbug.OpenDatabase(path, config)
 	if err != nil {

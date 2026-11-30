@@ -7,7 +7,7 @@ import (
 
 func TestViewerRequestBoundary(t *testing.T) {
 	root := t.TempDir()
-	v := viewer{host: "127.0.0.1:12345", token: "secret", binding: binding{Database: root + "/db"}}
+	v := viewer{host: "127.0.0.1:12345", token: "secret", workspace: pluginOptions{cwd: root}, db: root + "/db"}
 	for _, tc := range []struct {
 		method, path, host, token, origin string
 		want                              int

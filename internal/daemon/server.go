@@ -194,6 +194,9 @@ func (s *serverState) routes() http.Handler {
 	mux.HandleFunc("POST /v1/delete", operation(s, s.database.Delete))
 	mux.HandleFunc("POST /v1/browse", operation(s, s.database.Browse))
 	mux.HandleFunc("POST /v1/history", operation(s, s.database.History))
+	mux.HandleFunc("POST /v1/model-status", requestOperation(s, func(_ http.ResponseWriter, _ *http.Request, req protocol.ModelStatusRequest) (protocol.ActiveModel, error) {
+		return s.database.ModelStatus(req)
+	}))
 	mux.HandleFunc("POST /v1/query", requestOperation(s, s.queryWithProgress))
 	mux.HandleFunc("POST /v1/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.verifyRequest(r); err != nil {
@@ -220,7 +223,11 @@ func (s *serverState) verifyRequest(r *http.Request) error {
 }
 
 func operation[Request interface{ Validate() error }, Result any](s *serverState, execute func(Request) (Result, error)) http.HandlerFunc {
-	return requestOperation(s, func(_ http.ResponseWriter, _ *http.Request, req Request) (Result, error) { return execute(req) })
+	return requestOperation(s, func(_ http.ResponseWriter, _ *http.Request, req Request) (Result, error) {
+		s.databaseMu.Lock()
+		defer s.databaseMu.Unlock()
+		return execute(req)
+	})
 }
 
 func requestOperation[Request interface{ Validate() error }, Result any](s *serverState, execute func(http.ResponseWriter, *http.Request, Request) (Result, error)) http.HandlerFunc {
@@ -245,15 +252,9 @@ func requestOperation[Request interface{ Validate() error }, Result any](s *serv
 			respond(w, nil, err)
 			return
 		}
-		result, err := executeLocked(&s.databaseMu, func(req Request) (Result, error) { return execute(w, r, req) }, request)
+		result, err := execute(w, r, request)
 		respond(w, result, err)
 	}
-}
-
-func executeLocked[Request, Result any](mu *sync.Mutex, execute func(Request) (Result, error), request Request) (Result, error) {
-	mu.Lock()
-	defer mu.Unlock()
-	return execute(request)
 }
 
 func respond(w http.ResponseWriter, result any, err error) {

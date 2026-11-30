@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/ewertonls/bigbrain/internal/daemon"
+	"github.com/ewertonls/bigbrain/internal/modelcatalog"
+	"github.com/ewertonls/bigbrain/internal/modelsettings"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
@@ -31,6 +33,7 @@ Commands:
   feedback-history Inspect recorded uses and priority changes for a relationship.
   reconcile        Review two claims and record a project conclusion.
   query            Search memories or look up an ID.
+  model            Discover, install and configure local embedding models.
   ui               Open a local memory viewer by URL.
   graph            Show a query's memories and paths as standalone HTML.
   mcp              Serve memory tools to an MCP client over standard I/O.
@@ -50,9 +53,10 @@ Run bigbrain COMMAND -h for command flags.
 `
 
 type options struct {
-	db       string
-	json     bool
-	progress func(protocol.IndexProgress)
+	db            string
+	json          bool
+	progress      func(protocol.IndexProgress)
+	modelProgress func(modelcatalog.Progress)
 }
 
 type scopeOptions struct {
@@ -103,10 +107,23 @@ func runDaemon(args []string) error {
 func run(args []string, stdout, stderr io.Writer) error {
 	var options options
 	options.progress = terminalProgress(stderr)
+	options.modelProgress = func(p modelcatalog.Progress) {
+		if p.File != "" {
+			p.Phase += " " + p.File
+		}
+		fmt.Fprintf(stderr, "%s %d/%d bytes\n", p.Phase, p.Received, p.Total)
+	}
 	result, err := execute(args, &options)
-	if q, ok := result.(protocol.QueryResult); ok && (q.Fallback == "model_unavailable" || q.Fallback == "vector_cache_unavailable") {
-		path, _ := databasePath(options.db)
-		fmt.Fprintf(stderr, "Hybrid search used associative fallback (%s). See %s for the affected file and recovery details.\n", q.Fallback, filepath.Join(path, "daemon.log"))
+	if q, ok := result.(protocol.QueryResult); ok {
+		switch q.Fallback {
+		case "model_cutoff_required":
+			fmt.Fprintln(stderr, "Hybrid search used associative fallback. This local Blink revision has no catalog cutoff. Set one with bigbrain model cutoff --set VALUE for the project or --global.")
+		case "invalid_vector_cutoff":
+			fmt.Fprintln(stderr, "Hybrid search used associative fallback. Set BIGBRAIN_VECTOR_MIN_COSINE to a finite number between -1 and 1, or unset it, and restart the daemon.")
+		case "model_missing", "model_incompatible", "model_settings_invalid", "model_unavailable", "vector_cache_unavailable":
+			path, _ := databasePath(options.db)
+			fmt.Fprintf(stderr, "Hybrid search used associative fallback (%s). See %s for the affected file and recovery details.\n", q.Fallback, filepath.Join(path, "daemon.log"))
+		}
 	}
 	if stream, ok := result.(streamOutput); ok {
 		if err := stream(stdout); err != nil {
@@ -170,7 +187,8 @@ func execute(args []string, options *options) (any, error) {
 		}
 		command, args = global.Arg(0), global.Args()[1:]
 		var topic []string
-		if len(args) > 0 && ((command == "project" && args[0] == "init") || (command == "plugin" && args[0] == "doctor")) {
+		if len(args) > 0 && ((command == "project" && args[0] == "init") || (command == "plugin" && args[0] == "doctor") ||
+			(command == "model" && isModelAction(args[0]))) {
 			topic, args = args[:1], args[1:]
 		}
 		if err := options.parseFlags(global, args); err != nil {
@@ -191,6 +209,8 @@ func execute(args []string, options *options) (any, error) {
 		return contextCommand(options, args)
 	case "plugin":
 		return pluginCommand(options, args)
+	case "model":
+		return modelCommand(options, flags, args)
 	case "mcp":
 		var explorer string
 		session := flags.String("explorer-session", "", "pin cards to this BigBrain session")
@@ -502,15 +522,11 @@ func databasePath(override string) (string, error) {
 	if override != "" {
 		return override, nil
 	}
-	base := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(base) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", protocol.NewError("DATABASE_UNAVAILABLE", "Set --db or configure a home directory.")
-		}
-		base = filepath.Join(home, ".local", "share")
+	path, err := modelsettings.DataDirectory()
+	if err != nil {
+		return "", protocol.NewError("DATABASE_UNAVAILABLE", "Set --db or configure a home directory.")
 	}
-	return filepath.Join(base, "bigbrain"), nil
+	return path, nil
 }
 
 func locateDatabase(scope, override string) (databaseLocation, error) {
@@ -575,6 +591,26 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")
 	case "project init":
 		out.WriteString("Usage: bigbrain project init [flags] ID\n")
+	case "model":
+		out.WriteString("Usage: bigbrain model [flags] search [TERM] | install ID | list | use ID | inherit | reset | dir [PATH] | cutoff | status\n")
+	case "model status":
+		out.WriteString("Usage: bigbrain model status [--global | --project ID | --current-project] [--json]\n\nShow saved intent and the serving daemon's active model for this scope. With no configured project, show global settings.\n")
+	case "model cutoff":
+		out.WriteString("Usage: bigbrain model cutoff [--set VALUE | --reset] [--global | --project ID | --current-project]\n\nShow or change this scope's configured minimum cosine. A reset restores inheritance for this field.\n")
+	case "model search":
+		out.WriteString("Usage: bigbrain model search [flags] [TERM]\n\nSearch the built-in catalog by alias, repository or keyword.\n")
+	case "model install":
+		out.WriteString("Usage: bigbrain model install [flags] ID\n\nDownload and verify the pinned revision for a catalog alias or repository.\n")
+	case "model list":
+		out.WriteString("Usage: bigbrain model list [flags]\n\nList verified installations in the shared models directory.\n")
+	case "model use":
+		out.WriteString("Usage: bigbrain model use ID[@REVISION] [--global | --project ID | --current-project]\n\nSave an installed revision. The configured project is the default scope.\n")
+	case "model inherit":
+		out.WriteString("Usage: bigbrain model inherit [--project ID | --current-project]\n\nRemove the project override and inherit the global selection.\n")
+	case "model reset":
+		out.WriteString("Usage: bigbrain model reset [--global | --project ID | --current-project]\n\nClear the selected scope's model setting.\n")
+	case "model dir":
+		out.WriteString("Usage: bigbrain model dir [PATH | --reset] [--json]\n\nShow or change the shared models directory and check configured revisions there.\n")
 	case "import":
 		out.WriteString("Usage: bigbrain import [flags] DIR\n\nRecursively record Markdown sections as semantic memories.\n")
 	case "help":
@@ -589,7 +625,7 @@ func helpText(flags *flag.FlagSet) string {
 		}
 	} else if flags.Name() == "review-weight" {
 		out.WriteString("\nChoose -global for this reviewed write.\n")
-	} else if flags.Lookup("project") != nil {
+	} else if flags.Lookup("project") != nil && !strings.HasPrefix(flags.Name(), "model ") {
 		out.WriteString("\nUse the configured project by default. Select a scope with -project ID, -current-project, or -global.\n")
 	}
 	out.WriteString("\nFlags:\n")

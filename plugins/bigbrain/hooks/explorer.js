@@ -68,13 +68,14 @@ async function open($) {
       if (status.binding.session_id !== panel.session) throw new Error('Viewer session changed.')
       panel.binding = status.binding
       panel.daemon = status.daemon?.state || 'unknown'
-      panel.scope = status.binding.include_global === false ? 'project' : 'combined'
+      panel.scope = status.binding.models_only ? 'global' : status.binding.include_global === false ? 'project' : 'combined'
       panel.actions = workspace($, panel)
-      await panel.actions.overview()
     } catch (err) {
       await stopViewer(panel)
       throw err
     }
+    if (panel.binding.models_only || panel.daemon !== 'running') await panel.actions.settings()
+    else await panel.actions.overview()
   })
 }
 
@@ -83,7 +84,7 @@ export function register(on) {
     await disconnect()
     await $.command.register({
       name: 'bigbrain-explorer',
-      description: 'Browse project memories and review handoffs',
+      description: 'Browse project memories, review handoffs and manage embedding models',
     })
     return next(e)
   })
@@ -99,6 +100,22 @@ export function register(on) {
     return draw($, e, current, (action) => act($, current, action), () => open($))
   })
   on('ui.message', async ($, e, next) => {
+    if (e.requestId === paneId && e.element === 'model-transfer') {
+      const p = active
+      if (p && !p.busy && !p.progressPending && p.page === 'settings' && e.data?.job === p.install?.id) {
+        p.progressPending = true
+        try {
+          if (!await sameSession($, p)) await disconnect(p)
+          else if (await p.actions.models.progress()) $.ui.invalidate('ui.render')
+        } catch (err) {
+          if (active === p) {
+            p.error = err.message || String(err)
+            $.ui.invalidate('ui.render')
+          }
+        } finally { p.progressPending = false }
+      }
+      return {}
+    }
     if (e.requestId !== paneId || e.element !== 'network-input') return next(e)
     const p = active, pick = e.data
     if (!p || !pick || !['overview', 'graph'].includes(p.page) || pick.frame !== p.graphFrame) return {}

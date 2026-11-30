@@ -28,6 +28,13 @@ type hookEvent struct {
 
 var errSkip = errors.New("hook skipped")
 
+const checkpointInstruction = `BigBrain checkpoint
+Before finishing a substantive task, consider whether it produced a durable decision, a verified finding, or a reusable lesson.
+If so, include a brief suggestion in your final reply with the exact memory text, its source, and the destination (the current project by default).
+Skip routine work and suggestions already shown.
+Wait for the user's explicit approval of the proposal before staging or saving it.
+After approval, use the BigBrain checkpoint workflow to save the approved text and source.`
+
 func runPluginHook(db string, in io.Reader, out io.Writer) error {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -43,7 +50,7 @@ func runPluginHook(db string, in io.Reader, out io.Writer) error {
 			result <- ""
 			return
 		}
-		result <- hookRecall(ctx, start, db, e)
+		result <- handlePluginHook(ctx, start, db, e)
 	}()
 	select {
 	case text := <-result:
@@ -55,7 +62,7 @@ func runPluginHook(db string, in io.Reader, out io.Writer) error {
 	return json.NewEncoder(out).Encode(response)
 }
 
-func hookRecall(ctx context.Context, start time.Time, db string, e hookEvent) string {
+func handlePluginHook(ctx context.Context, start time.Time, db string, e hookEvent) string {
 	flush := e.Event == "Stop" || e.Event == "PreCompact"
 	if (!flush && (e.Event != "SessionStart" || (e.Source != "startup" && e.Source != "resume" && e.Source != "compact"))) || e.Session == "" || !filepath.IsAbs(e.Cwd) {
 		return ""
@@ -102,12 +109,19 @@ func hookRecall(ctx context.Context, start time.Time, db string, e hookEvent) st
 		return ""
 	}
 	b.IncludeGlobal = !policy.ProjectOnly
+	if recalled := hookRecall(ctx, start, b, dir, e.Source, !policy.DisableBootstrap); recalled != "" {
+		return checkpointInstruction + "\n\n" + recalled
+	}
+	return checkpointInstruction
+}
+
+func hookRecall(ctx context.Context, start time.Time, b binding, dir, source string, bootstrap bool) string {
 	path := b.sessionFile(dir, "recall")
 	old, err := readState[recallState](path)
 	if err != nil {
 		return ""
 	}
-	input := recallInput{Bootstrap: !policy.DisableBootstrap, IDs: old.seeds()}
+	input := recallInput{Bootstrap: bootstrap, IDs: old.seeds()}
 	matches, fallback, err := recallMatches(ctx, b, dir, input, false)
 	if err != nil {
 		return ""
@@ -120,7 +134,7 @@ func hookRecall(ctx context.Context, start time.Time, db string, e hookEvent) st
 		}
 		selection := projectContext(matches, fallback, nil)
 		packet = selection
-		if s.Source == e.Source && (e.Source == "startup" || start.Sub(s.EpochStart) < 250*time.Millisecond) && s.IncludeGlobal == b.IncludeGlobal {
+		if s.Source == source && (source == "startup" || start.Sub(s.EpochStart) < 250*time.Millisecond) && s.IncludeGlobal == b.IncludeGlobal {
 			seen := map[string]bool{}
 			for _, m := range s.Selection {
 				seen[m.Hash] = true
@@ -131,7 +145,7 @@ func hookRecall(ctx context.Context, start time.Time, db string, e hookEvent) st
 			}
 		}
 		s.Selection = selection.Receipt.Memories
-		s.Source = e.Source
+		s.Source = source
 		s.EpochStart = start
 		s.IncludeGlobal = b.IncludeGlobal
 		s.Last = &packet.Receipt

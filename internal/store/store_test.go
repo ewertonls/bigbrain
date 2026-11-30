@@ -229,6 +229,22 @@ func openTestStore(t *testing.T, path string) *Store {
 	return database
 }
 
+// LadybugDB's unlimited default reserves virtual addresses used by the Go
+// race heap on macOS. The Blink tests need room for a 61 MB Go allocation.
+const raceSafeMaxDBSize uint64 = 64 << 30
+
+func openTestStoreWithMaxDBSize(t *testing.T, path string, maxDBSize uint64) *Store {
+	t.Helper()
+	config := lbug.DefaultSystemConfig()
+	config.MaxDbSize = maxDBSize
+	database, err := openStore(path, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(database.Close)
+	return database
+}
+
 func recordForTest(t *testing.T, database *Store, request protocol.RecordRequest) protocol.WriteResult {
 	t.Helper()
 	result, err := database.Record(request)

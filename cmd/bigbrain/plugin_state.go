@@ -34,6 +34,10 @@ func readState[T any](path string) (T, error) {
 
 // Never hold this lock across daemon requests. Readers see complete files after rename.
 func updateState[T any](ctx context.Context, path string, change func(*T) error) error {
+	return updateStateWithReader(ctx, path, readState[T], change)
+}
+
+func updateStateWithReader[T any](ctx context.Context, path string, read func(string) (T, error), change func(*T) error) error {
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
@@ -56,7 +60,7 @@ func updateState[T any](ctx context.Context, path string, change func(*T) error)
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
-	v, err := readState[T](path)
+	v, err := read(path)
 	if err != nil {
 		return err
 	}

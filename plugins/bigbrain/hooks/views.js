@@ -1,4 +1,5 @@
 import { brand, color, diagram, short } from './network.js'
+import { modelControls } from './models.js'
 import { draftDetail } from './review.js'
 
 const titleCase = (value) => value ? value[0].toUpperCase() + value.slice(1) : 'Memory'
@@ -358,54 +359,57 @@ export function draw($, event, p, run, reopen) {
     }
     if (!p.events.length) body.push(muted('No recorded activity in this scope.'))
   } else if (p.page === 'settings') {
-    const { policy, last, hooks } = p.automation
-    body.push(
-      heading('Settings'),
-      fact('Workspace', p.binding.scope),
-      fact('Session', p.session),
-      button('drafts', 'Handoff review', a.drafts),
-      divider(),
-    )
-    const switches = [
-      ['startup', 'Startup and resume', !policy.disable_startup],
-      ['compact', 'After compaction', !policy.disable_compact],
-      ['global', 'Include global in recall', !policy.project_only],
-      ['bootstrap', 'Use latest reviewed handoff', !policy.disable_bootstrap],
-    ]
-    body.push(
-      section(
-        'Session policy',
-        switches.map(([id, name, on]) =>
-          between([txt(name), button('policy-' + id, on ? 'On' : 'Off', () => a.policy(id, !on))])
+    body.push(heading('Settings'), muted(p.scope === 'global' ? 'Global settings' : p.binding.scope))
+    if (p.modelStatus) body.push(...modelControls(p, { heading, txt, muted, button, select, col, row,
+      input: (key, placeholder, value, submit) => Input({ key, placeholder, value, onSubmit: (v) => run(() => submit(v)) }),
+    }, ui))
+    else body.push(button('model-refresh', 'Refresh status', a.settings))
+    if (!p.binding.models_only && p.daemon === 'stopped') body.push(button('start-daemon', 'Start daemon', a.start))
+    if (p.automation) {
+      const { policy, last, hooks } = p.automation
+      body.push(divider(), heading('Session settings'), fact('Workspace', p.binding.scope),
+        fact('Session', p.session), button('drafts', 'Handoff review', a.drafts))
+      const switches = [
+        ['startup', 'Startup and resume', !policy.disable_startup],
+        ['compact', 'After compaction', !policy.disable_compact],
+        ['global', 'Include global in recall', !policy.project_only],
+        ['bootstrap', 'Use latest reviewed handoff', !policy.disable_bootstrap],
+      ]
+      body.push(
+        section(
+          'Session policy',
+          switches.map(([id, name, on]) =>
+            between([txt(name), button('policy-' + id, on ? 'On' : 'Off', () => a.policy(id, !on))])
+          ),
         ),
-      ),
-    )
-    body.push(
-      button(
-        'pause',
-        policy.paused ? 'Resume recall' : 'Pause recall',
-        () => a.policy('paused', !policy.paused),
-      ),
-      divider(),
-    )
-    body.push(
-      section(
-        'Last recall',
-        last
-          ? [
-            txt(last.bytes + ' / ' + last.limit + ' bytes'),
-            muted(
-              last.memories.length + ' included · ' + (last.duplicates || 0) + ' duplicates · ' +
-                (last.budget_skipped || 0) + ' skipped',
-            ),
-            ...last.memories.map((m) => txt(m.id)),
-          ]
-          : [muted('No recall receipt for this session.')],
-      ),
-    )
-    body.push(button('preview', 'Preview next context', a.preview))
-    if (p.preview) body.push(txt(p.preview))
-    for (const [hook, at] of Object.entries(hooks || {})) body.push(fact(hook, time(at)))
+      )
+      body.push(
+        button(
+          'pause',
+          policy.paused ? 'Resume recall' : 'Pause recall',
+          () => a.policy('paused', !policy.paused),
+        ),
+        divider(),
+      )
+      body.push(
+        section(
+          'Last recall',
+          last
+            ? [
+              txt(last.bytes + ' / ' + last.limit + ' bytes'),
+              muted(
+                last.memories.length + ' included · ' + (last.duplicates || 0) + ' duplicates · ' +
+                  (last.budget_skipped || 0) + ' skipped',
+              ),
+              ...last.memories.map((m) => txt(m.id)),
+            ]
+            : [muted('No recall receipt for this session.')],
+        ),
+      )
+      body.push(button('preview', 'Preview next context', a.preview))
+      if (p.preview) body.push(txt(p.preview))
+      for (const [hook, at] of Object.entries(hooks || {})) body.push(fact(hook, time(at)))
+    }
   } else if (p.page === 'drafts') {
     body.push(heading('Handoff review'), muted(p.binding.scope))
     if (!p.drafts.length) body.push(muted('No handoffs in this session.'))
@@ -427,13 +431,13 @@ export function draw($, event, p, run, reopen) {
       ),
     )
   } else body.push(button('retry', 'Try again', a.overview))
-  const hiddenScope = ['settings', 'drafts', 'review', 'edit'].includes(p.page)
+  const hiddenScope = p.binding.models_only || ['drafts', 'review', 'edit'].includes(p.page)
   return col([
     top,
     ...(!hiddenScope
       ? [col([scope], { borderStyle: 'round', borderColor: '#555555', paddingX: 1 })]
       : []),
-    tabs,
+    ...(!p.binding.models_only ? [tabs] : []),
     divider(),
     ...(p.error ? [txt(p.error, { color: 'error' })] : []),
     ...(p.busy ? [muted('Loading…')] : []),

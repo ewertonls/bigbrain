@@ -207,26 +207,139 @@ the relationships.
 
 Use **Blink multilingual 64M int8** for local hybrid search. BigBrain runs
 the WordPiece tokenizer, pools the packed int8 rows and normalizes the
-256-dimensional result in Go. Install the model once while online. The
-download script fetches `model.safetensors`, `tokenizer.json` and `config.json`
-at revision `de97a396996d93b039aa48463ab34f5459657529` and verifies each
-file with SHA-256 before installing the directory. Rerunning it on an
-existing installation verifies the files locally.
-[Model release](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/de97a396996d93b039aa48463ab34f5459657529) · [Checksums](scripts/blink.sha256)
+256-dimensional result in Go. Search the built-in catalog by alias, repository
+or keyword. List shows verified installations. Both commands work offline.
 
 ```sh
-./scripts/download-blink.sh build/models/blink
-export BIGBRAIN_EMBEDDINGS="$PWD/build/models/blink"
-./build/bigbrain shutdown
-./build/bigbrain --json query --current-project --text 'cópias de segurança' --limit 3
+./build/bigbrain model search Portuguese
+./build/bigbrain model install blink-multilingual
+./build/bigbrain model list --json
+./build/bigbrain model use blink-multilingual --global
+./build/bigbrain query --current-project --mode hybrid --text 'cópias de segurança'
 ```
 
-For an offline installation, copy the verified directory and point
-`BIGBRAIN_EMBEDDINGS` at its absolute path before starting BigBrain. Recording
-and querying use the local binary, its existing LadybugDB library and the
-bundle. Model installation is always explicit.
+Install accepts the alias or full repository name. It downloads `config.json`,
+`tokenizer.json` and `model.safetensors` at revision
+`de97a396996d93b039aa48463ab34f5459657529` (71,417,492 bytes). It checks
+their sizes and SHA-256 hashes and loads the bundle before publishing it.
+A repeat install verifies the files locally. Byte progress goes to stderr.
+Use `--json` for a versioned result or error on stdout.
+[Model release](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/de97a396996d93b039aa48463ab34f5459657529) · [Checksums](scripts/blink.sha256)
 
-A regular file selects the existing word2vec backend. It accepts plain or
+**Model selection.** Install makes the revision available to every project.
+`model use` selects an installed revision by alias or repository name and saves
+its exact revision. A project inherits the global selection until it sets its
+own. Without either selection, hybrid queries fall back to associative search.
+
+```sh
+./build/bigbrain model use blink-multilingual@de97a396996d93b039aa48463ab34f5459657529 --current-project
+./build/bigbrain model inherit --project my-project
+./build/bigbrain model reset --global
+```
+
+`use`, `inherit` and `reset` use the current project by default. Linked Git
+worktrees share their project ID. Use `--project ID` outside the repository to
+address the same choice. A project reset restores inheritance. A global reset
+clears the global selection and preserves explicit project choices.
+
+**Shared model directory.** On Linux and macOS the default is
+`$XDG_DATA_HOME/bigbrain/models` when `XDG_DATA_HOME` is absolute, otherwise
+`~/.local/share/bigbrain/models`. An absolute directory override applies to
+every project and database using the same settings file. Each revision occupies
+one `<directory>/<alias>/<revision>` directory.
+The store and its parent directories must be owned by you or root and protected
+from writes by other users. Root-owned sticky directories such as `/tmp` are
+accepted.
+
+```sh
+./build/bigbrain model dir "/absolute/path/to/shared models"
+./build/bigbrain model dir --json
+./build/bigbrain model dir --reset
+```
+
+Changing or resetting this setting only changes where BigBrain looks. Files
+stay where they are. `model dir` shows the configured selections, expected
+paths and local availability. If a revision is missing, switch back to the
+directory containing it or run `model install` explicitly in the new directory.
+If its files are damaged, move that revision aside and install it again.
+For an offline setup, copy a verified revision into the same directory layout
+and select it with `model use`.
+
+Settings are stored in `$XDG_CONFIG_HOME/bigbrain/models.json` when
+`XDG_CONFIG_HOME` is set to an absolute path. The default file on Linux is
+`~/.config/bigbrain/models.json`. On macOS it is
+`~/Library/Application Support/bigbrain/models.json`. Clients and a daemon
+using that file and an explicit models directory resolve the same installation,
+even with different data homes. The daemon reads settings for each hybrid
+query. A query already in progress finishes with the model it started with.
+
+**Session overrides.** A serving daemon's `BIGBRAIN_EMBEDDINGS` takes precedence
+over project and global choices. Set it to a local Blink bundle directory or
+a word2vec file. `BIGBRAIN_VECTOR_INDEX=off` takes precedence over both and
+forces associative fallback. Restart the daemon to change its environment.
+Variables set only on a later client leave the running daemon's choices intact.
+The settings file contains only persistent choices.
+
+**Model status.** Inspect the current project, an explicit project ID, or the
+global settings. Outside a configured project the command shows global settings.
+
+```sh
+./build/bigbrain model status
+./build/bigbrain model status --project my-project --json
+./build/bigbrain model status --global
+```
+
+The JSON result pairs local `configured` intent with `active` from the serving
+daemon for the requested scope. `daemon` identifies the process. `active` is
+null when live status is unavailable. Reading status leaves a stopped daemon
+stopped. A ready model can encode a new query. A particular query can still
+lack a usable embedding or visible documents.
+
+The model source identifies the selection. The identity source identifies
+catalog metadata, and the path source identifies the models directory or the
+daemon environment override. The cutoff and vector switch each have their own
+source. A local word2vec file reports its format and path. A local Blink path
+gets a repository and revision when its bytes uniquely match a catalog entry.
+Use the reported fallback and recovery action when a model cannot serve queries.
+
+Explorer **Settings** uses this same report. Select **Refresh status** after a
+CLI edit. The folder selector controls project or global model selection.
+**Inherit global model** clears the project's choice. Catalog search and status
+work offline. **Install model** starts an explicit download with progress and
+cancellation. The directory picker applies globally and accepts absolute paths.
+
+**Minimum cosine.** Hybrid search admits a vector candidate when its cosine
+is at least the cutoff. The serving daemon resolves this field independently
+of the model choice. In order, it uses `BIGBRAIN_VECTOR_MIN_COSINE` from its
+own environment, the project's override, the global override, then the loaded
+model's default. The pinned multilingual revision uses **0.15** and word2vec
+uses **0.45**. A cutoff must be a finite number from −1 through 1, inclusive.
+
+```sh
+./build/bigbrain model cutoff --set 0.25 --global
+./build/bigbrain model cutoff --set 0 --project my-project
+./build/bigbrain model cutoff --project my-project --json
+./build/bigbrain model cutoff --reset --project my-project
+./build/bigbrain model cutoff --reset --global
+```
+
+`model cutoff` shows the persisted override for that scope and its source.
+A project reset restores cutoff inheritance. A global reset restores the
+loaded model's default for inheriting projects. Edits apply to the next hybrid
+query and reuse the existing vectors, including global memories. A running
+query keeps its starting cutoff.
+
+For a session override, set `BIGBRAIN_VECTOR_MIN_COSINE` before starting the
+daemon. An empty value restores normal inheritance. An invalid value produces
+`invalid_vector_cutoff` and associative results until the daemon starts with
+a valid environment. A Blink directory supplied by path gets its catalog
+default when the three loaded files match a verified revision. A compatible
+local bundle with different bytes returns `model_cutoff_required` and
+associative results until you set an explicit cutoff. Lexical matches and
+graph neighbors can still appear at high cutoffs.
+[Cutoff study and no-answer controls](docs/MEMORY-EVALUATION.md#cutoff-study-with-no-answer-controls)
+
+A regular file selects the word2vec backend. It accepts plain or
 gzipped text with a vocabulary size and dimension in the header, and preserves
 the original case lookup with lowercase fallback. Use the 50-dimensional GloVe
 Wiki/Gigaword model to reproduce the baseline.
@@ -248,27 +361,39 @@ weighted graph contribution. Ties break by memory ID. The `count` includes
 the unique candidates before the output limit.
 
 LadybugDB determines which memories and edges are visible. A private
-`memory.lbug.vectors` file next to the graph holds derived vectors for both
-backends. Each entry belongs to one scope and memory ID and is keyed to the
-memory text, the model files and the encoder version. All projects reuse
-the same global entries. The daemon retains search indexes for global and
-the most recently searched project. Exact cosine search scans the active
-vectors in the scopes selected for each query.
+`memory.lbug.vectors` file next to the graph stores derived vectors by scope,
+encoder fingerprint and memory ID. Each lookup verifies the current memory
+text and a checksum. The fingerprint covers the model files and encoder
+version. Projects using the same encoder share its global vectors. A hybrid
+query uses one encoder for its search text, project memories and included
+global memories. Changing the cosine cutoff reuses the same vectors.
 
-After recording or updating text, the next hybrid search encodes just the
-missing or changed memories in its scopes. Invalidation and deletion take
-effect as soon as the graph write commits. On a daemon restart, a search
-reads matching entries from disk. When model files change, BigBrain loads
-the new encoder and rebuilds affected scopes on demand. Restart the daemon
-after changing the path in its environment. To force a complete rebuild,
-stop the daemon and move `memory.lbug.vectors` aside.
+The daemon keeps one active encoder and search indexes for global and the most
+recently searched project. On disk, each scope retains the four most recently
+**created** encoder namespaces. The first committed batch for a fifth evicts
+the oldest for that scope. Switching back to a retained encoder or restarting
+reads its valid vectors without rewriting the cache. Revisiting an evicted
+encoder rebuilds that scope on demand. bbolt reuses freed pages, so the file
+can keep its previous size.
 
-While `query`, `graph` or `context --text` has pending work, a terminal on
-stderr shows the phase (`invalidation` or `recalculation`), scope and
-completed/total memories.
-The count advances when a batch commits. Interrupting the rebuild preserves
-the committed batches. Cache hits are quiet, and `--json` writes its
-regular response to stdout.
+Older cache files upgrade in place. When a namespaced entry is missing or
+invalid, BigBrain checks the old slot against the selected encoder and current
+text. A match moves into the namespace in one transaction. An intact legacy
+slot can remain available for a different encoder. BigBrain discards a slot
+with an invalid checksum once a valid replacement exists. New or changed
+text is encoded on demand. Invalidation and deletion remove a memory from
+retrieval as soon as the graph write commits
+and clear its cached copies. After an interrupted deletion, a search still
+uses the graph's visible IDs and cleans up leftover entries when it reads
+the affected namespace. Restart the daemon after changing its model path
+through the environment. To force a full rebuild, stop the daemon and move
+`memory.lbug.vectors` aside.
+
+While `query`, `graph` or `context --text` has pending work, terminal stderr
+shows the scope and counts for recalculation, migration or removal of stale
+entries (invalidation). Counts advance when each batch of up to 64 memories
+commits. Interrupted work resumes from those commits. Cache hits are quiet,
+and `--json` writes its regular response to stdout.
 
 A missing or malformed bundle, unavailable cache, or text without a usable
 vector selects associative retrieval with the same visibility, depth and

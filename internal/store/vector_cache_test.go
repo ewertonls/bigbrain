@@ -18,7 +18,7 @@ import (
 // that produce no vector. The counter wraps the encoder used by real queries.
 func countDocumentEncodes(t *testing.T, s *Store) *int {
 	t.Helper()
-	model, reason := s.vectorModel()
+	model, _, reason := s.vectorModel("global")
 	if model == nil {
 		t.Fatalf("load model: %s", reason)
 	}
@@ -41,6 +41,7 @@ func TestVectorCacheAcrossScopesAndRestarts(t *testing.T) {
 	}
 	t.Setenv("BIGBRAIN_EMBEDDINGS", file)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	path := filepath.Join(dir, "memory.lbug")
 	s := openTestStore(t, path)
 	record := func(scope, key, text string) string {
@@ -129,6 +130,7 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 	configure(0)
 	t.Setenv("BIGBRAIN_EMBEDDINGS", model)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	path := filepath.Join(dir, "memory.lbug")
 	s := openTestStore(t, path)
 	const remaining = 3
@@ -138,6 +140,7 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 		recordForTest(t, s, protocol.RecordRequest{Scope: "global", Key: fmt.Sprint(i), Text: "car", Source: "test"})
 	}
 	queryForTest(t, s, q)
+	first := s.model
 	info, err := os.Stat(model)
 	if err != nil {
 		t.Fatal(err)
@@ -172,10 +175,20 @@ func TestVectorRebuildResumesCommittedWork(t *testing.T) {
 			want = append(want, protocol.IndexProgress{Phase: name, Scope: "global", Total: total, Completed: count})
 		}
 	}
-	phase("invalidation", n, 0, vectorBatchSize, n)
 	phase("recalculation", n, 0, vectorBatchSize)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("interrupted progress: %+v", got)
+	}
+	err = s.cache.View(func(tx *bolt.Tx) error {
+		b := vectorsForScope(tx, "global")
+		old, partial := b.namespace(first), b.namespace(s.model)
+		if old == nil || partial == nil || old.Stats().KeyN != n || partial.Stats().KeyN != vectorBatchSize {
+			t.Fatal("canceled rebuild lost the first encoder or published a partial batch")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	s.Close()
 	s = openTestStore(t, path)
@@ -208,12 +221,13 @@ func TestDamagedVectorEntryAndUnavailableCache(t *testing.T) {
 	}
 	t.Setenv("BIGBRAIN_EMBEDDINGS", model)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	s := openTestStore(t, path)
 	id := recordForTest(t, s, protocol.RecordRequest{Scope: "global", Key: "k", Text: "car", Source: "document"}).ID
 	q := protocol.QueryRequest{Scope: "global", Text: "lookup", Mode: "hybrid"}
 	queryForTest(t, s, q)
 	err := s.cache.Update(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket([]byte("global"))
+		bucket := vectorsForScope(tx, "global").namespace(s.model)
 		key := []byte(id)
 		damaged := slices.Clone(bucket.Get(key))
 		damaged[len(damaged)-1] ^= 1

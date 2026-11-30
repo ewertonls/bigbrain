@@ -47,6 +47,12 @@ are independent. An explicit query can start the daemon. Automatic recall skips
 a stopped daemon. The desktop hook review is described in the
 [Codex hooks guide](https://learn.chatgpt.com/docs/hooks).
 
+On startup, resume, and after compaction, SessionStart also asks the agent to
+suggest durable decisions, verified findings, or reusable lessons when it
+finishes substantive work. This guidance is available without a previous handoff.
+The agent shows the proposed text, source, and destination in its reply. It
+stages and saves the proposal through checkpoint after the user approves it.
+
 In a sandboxed Codex shell, a preview can return `DAEMON_UNAVAILABLE` with
 `connect: operation not permitted`. The error identifies the database's Unix
 socket. A shell needs permission to connect to that socket even for a read-only
@@ -58,7 +64,7 @@ Open `"$executable" ui --session SESSION_ID` using the printed URL in a local
 browser. Within Codex the CLI defaults to `CODEX_THREAD_ID` when set. The URL
 contains a per-launch secret. Search, review and automation run entirely on
 loopback; no Node runtime or MCP companion is required. End the foreground
-viewer with Ctrl-C. The optional [desktop Explorer panel](#open-explorer-beside-a-desktop-conversation) uses a separate MCP registration, read-only by default.
+viewer with Ctrl-C. The optional [desktop Explorer panel](#open-explorer-beside-a-desktop-conversation) uses a separate MCP registration. Memory review is read-only by default.
 
 To update, finish outstanding work, shut down the old daemon with the old
 binary and its original DB selection, then replace the entire native package.
@@ -75,7 +81,7 @@ binary, canonical database, pending drafts and frozen retry manifests.
 
 ### Open Explorer beside a desktop conversation
 
-The optional MCP server serves the project workspace beside a conversation and compact cards inside the chat. It starts read-only.
+The optional MCP server serves the project workspace beside a conversation and compact cards inside the chat. Memory review is read-only by default. Explicit model settings and installation controls are available to the panel.
 Build the native package with `make package-macos-arm64`. Register the absolute
 executable once to follow the working directory of each local Codex chat:
 
@@ -85,12 +91,12 @@ codex mcp add bigbrain-explorer -- "$executable" mcp --explorer-workspace .
 
 For a separate database, insert `--db /absolute/path/to/db` before `mcp`.
 Each chat resolves its own project. In a new repository, run
-`bigbrain project init PROJECT_ID` and select **Try again** in the panel. To pin one workspace across
+`bigbrain project init PROJECT_ID` and reopen the panel. An unbound workspace opens global model settings. To pin one workspace across
 all chats, replace the dot with its absolute path. The scope selector displays
 the resolved project name.
 
 In Codex Desktop, open the side panel for the conversation, open its tab menu
-and select **BigBrain Explorer**. The **Overview** opens on recent memories.
+and select **BigBrain Explorer**. A running daemon opens **Overview** on recent memories. A stopped daemon opens **Settings** with saved intent and a disconnected active model.
 Open the folder selector to change scope or global inclusion. Select a recent memory to see its source, or **Explore graph** to follow a stored link. **Pending review** opens drafts for the pinned session. The gear opens settings.
 **Memories** also supports manual search. Its retrieval explanation shows the
 recorded walk, including reverse traversal. The step details preserve the stored direction and source. **Activity** shows up to
@@ -155,7 +161,10 @@ follow its neighbors and view recorded feedback. The desktop draws the network
 as a diagram and the terminal shows its directed links as text.
 **Activity** lists recent records and, in project plus global, the session's
 recall and hook events. Open **Settings** for recall policy, context previews
-and handoff review.
+and handoff review. Model settings follow the folder selection. Compare saved intent
+with the active daemon, search or install a catalog revision, change the global
+directory, or restore project inheritance. When the daemon is stopped, a bound
+pane offers **Start daemon** in Settings.
 Use Tab or the arrow keys to focus a control, Enter to activate it and Esc to
 close the pane. The mod starts a local viewer for the current project and
 session while the pane is open. Closing it leaves the shared database daemon

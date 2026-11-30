@@ -705,3 +705,32 @@ summary {
 .graph-node .node-label + text {
   stroke: none;
 }
+
+.model-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+.model-card, .catalog-model, .directory-picker:not(:empty), .transfer:not(:empty) {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px;
+  margin: 7px 0;
+}
+.model-card dl { grid-template-columns: minmax(66px, .42fr) minmax(0, 1fr); }
+.model-card p, .model-card button, .catalog-model button { margin-top: 8px; }
+.model-badge, .source-badge {
+  background: var(--well);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.model-badge[data-state=ready], .model-badge[data-state=installed] { color: var(--teal); }
+.model-badge[data-state=missing], .model-badge[data-state=incompatible],
+.source-badge[data-source=environment] { color: var(--amber); }
+.source-badge { display: inline-block; margin-left: 5px; }
+.model-path { margin: 6px 0; }
+.catalog-model small, .transfer small, .transfer progress { display: block; }
+.directory-picker input { width: 100%; margin: 8px 0; }
+.transfer progress { width: 100%; margin: 8px 0; accent-color: var(--teal); }

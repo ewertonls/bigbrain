@@ -53,6 +53,7 @@ func TestMemoryLifecycleSurvivesRestartAndImport(t *testing.T) {
 	}
 	t.Setenv("BIGBRAIN_EMBEDDINGS", model)
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "")
+	t.Setenv("BIGBRAIN_VECTOR_MIN_COSINE", "0.45")
 	path := filepath.Join(dir, "original.lbug")
 	db := openTestStore(t, path)
 	record := func(key, scope, text, kind string) protocol.RecordRequest {
