@@ -63,6 +63,21 @@ var multilingual = entry{
 	},
 }
 
+var english = entry{
+	Model: Model{
+		ID: "blink-english", Repo: "minishlab/blink-8M-int8",
+		Revision:  "77b76fc18377f652b55eced0e361fe17f72ea71d",
+		Purpose:   "Model2Vec semantic retrieval and sentence similarity",
+		Languages: "English",
+		DType:     "int8", Dimensions: 256, DefaultMinCosine: 0.20,
+	},
+	files: [...]pin{
+		{197, "62ab74f172a3f39c4810a3baa0c82513b68fa5fa4efdc53fa94a8285b28447f7"},
+		{718504, "37cd76732f3877bd1863b9dbc209984ebd70f8361e4e322f8d06426848e0ced1"},
+		{7680088, "3d6747b061a4997f761821afeb3557432d4427bd7905390ebf2da58a1d31af36"},
+	},
+}
+
 // A Store shares a caller-supplied model directory across projects.
 type Store struct {
 	dir     string
@@ -70,7 +85,7 @@ type Store struct {
 	client  *http.Client
 }
 
-var builtins = []entry{multilingual}
+var builtins = []entry{multilingual, english}
 
 // LocalCutoff recognizes the bytes consumed by the Blink loader at any path.
 // A path cannot disambiguate revisions with identical bytes and different defaults.

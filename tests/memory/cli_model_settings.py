@@ -1,4 +1,4 @@
-"""Check live model settings using a built CLI and two supplied offline fixtures."""
+"""Check live model settings. Set BIGBRAIN_BLINK_ENGLISH_BUNDLE to also test catalog switches."""
 import gzip
 import json
 import math
@@ -69,7 +69,7 @@ def check(binary, blink, glove, root):
         hits = {m["source"] for m in result["matches"] if m["reason"].get("cosine", 0) > .999}
         assert "fallback" not in result and hits == {project, "shared"}, result
 
-    entry, = run("model", "search")
+    entry, = run("model", "search", "blink-multilingual")
     model_id, revision = entry["id"], entry["revision"]
     default_dir = Path(run("model", "dir")["models_directory"])
     directory = root / "shared models"
@@ -149,7 +149,7 @@ def check(binary, blink, glove, root):
         selected, = changed["configured"]
         assert changed["directory_source"] == "global" and selected["state"] == "missing"
         assert selected["path"] == str(empty / model_id / revision)
-        assert run("model", "list") == [] and not run("model", "search")[0]["installed"]
+        assert run("model", "list") == [] and not run("model", "search", model_id)[0]["installed"]
         assert query("A", client=data_b)["fallback"] == "model_missing" and not empty.exists()
         missing = status("--project", "A", client=data_b)
         assert missing["configured"]["state"] == missing["active"]["state"] == "missing"
@@ -184,6 +184,41 @@ def check(binary, blink, glove, root):
         assert run("status") == daemon and path.stat().st_ino == inode
         print(f"Blink daemon {daemon['instance_id']} (PID {daemon['pid']}): two data homes, two linked worktrees, "
               "explicit outside project, one bundle, live use/inherit/reset, missing, incompatible and recovery")
+
+        english = os.environ.get("BIGBRAIN_BLINK_ENGLISH_BUNDLE")
+        if english:
+            candidate, = run("model", "search", "blink-english")
+            shutil.copytree(english, directory / candidate["id"] / candidate["revision"])
+            assert run("model", "install", candidate["id"])["installed"]
+            cache = root / "db/memory.lbug.vectors"
+
+            def check_selection(selected):
+                blink_hit("A")  # project and global vectors are both visible
+                active = status("--project", "A")["active"]
+                assert active["ready"] and active["model"]["revision"] == selected["revision"]
+                assert active["cutoff_source"] == "catalog" and active["min_cosine"] == selected["default_min_cosine"]
+                # Pinned king/queen cosines: English 0.093862, multilingual 0.507821.
+                result = query("A", "queen")
+                royal = [m for m in result["matches"] if m["source"] == "royal"]
+                assert "fallback" not in result
+                if selected["id"] == "blink-english":
+                    assert not royal, royal
+                else:
+                    assert len(royal) == 1 and abs(royal[0]["reason"]["cosine"] - 0.507821) < 1e-6
+
+            check_selection(entry)
+            run("model", "use", candidate["id"], "--project", "A")
+            check_selection(candidate)
+            warm = cache.read_bytes(), cache.stat().st_mtime_ns
+            run("shutdown")
+            check_selection(candidate)
+            run("model", "inherit", "--project", "A")
+            check_selection(entry)
+            run("model", "use", candidate["id"], "--project", "A")
+            check_selection(candidate)
+            assert warm == (cache.read_bytes(), cache.stat().st_mtime_ns)
+            run("model", "inherit", "--project", "A")
+            print("Both catalog cutoffs and rankings verified across restart and switches, with unchanged warm cache")
 
         run("model", "dir", str(empty))
         run("shutdown")

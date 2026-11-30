@@ -310,6 +310,78 @@ CGO_CFLAGS="-I$PWD/lib-ladybug" CGO_LDFLAGS="-L$PWD/lib-ladybug" \
   "$PWD/build/models/glove-50.gz"
 ```
 
+## English Blink admission
+
+The English release `77b76fc18377f652b55eced0e361fe17f72ea71d` contains a
+30,000 × 256 int8 embedding table and a plain BertPreTokenizer. WordPiece sees
+each complete BERT word and accepts up to 100 scalars per word. The vocabulary's
+median UTF-8 length is 6 bytes, so the 8,192-token limit first caps the input at
+49,152 Unicode scalars. Unknown tokens consume a token slot before removal.
+[Release files](https://huggingface.co/minishlab/blink-8M-int8/tree/77b76fc18377f652b55eced0e361fe17f72ea71d) · [SHA-256 manifest](../scripts/blink-english.sha256)
+
+The pinned encoder oracle above produced 35 cases with 33,550 ordered IDs.
+Go matched every ID, every availability decision and all 8,960 coordinates at
+absolute tolerance `1e-6`. The boundary cases use distinct punctuation at the
+cut, a literal unknown in slot 8,192, a multibyte input crossing the scalar
+cap and 100- and 101-scalar words.
+
+The 40-point sweep ran against the English bundle by path, before catalog
+admission. It maximized correct sources in the top three, then minimized
+irrelevant answerable returns plus all no-answer returns. A new candidate
+uses the highest cutoff in a remaining tie. **0.20** won outright with 7/7
+sources and 9 irrelevant returns. The next best cutoff, 0.15, had 7/7 and
+10 irrelevant returns. The study froze 0.20 before loading the held-out corpus.
+
+| Split | Retrieval | Correct source @3 | Answerable irrelevant / returned | No-answer prompts with returns | No-answer returns | Warm p95 (ms) | Daemon RSS (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | Associative | 4/7 | 2/11 | 2/4 | 5 | 36.21 | 162.92 |
+| Original | English 0.20 | 7/7 | 3/17 | 2/4 | 6 | 32.86 | 183.62 |
+| Original | Multilingual 0.15 | 6/7 | 3/15 | 3/4 | 8 | 32.40 | 257.80 |
+| Held-out | Associative | 4/8 | 4/8 | 3/4 | 6 | 43.84 | 177.95 |
+| Held-out | English 0.20 | 5/8 | 6/11 | 3/4 | 7 | 32.76 | 189.41 |
+| Held-out | Multilingual 0.15 | 8/8 | 9/17 | 3/4 | 7 | 33.02 | 271.03 |
+
+On the original English questions, both models found all three direct sources
+and the graph source. English found 3/3 paraphrases and multilingual found
+2/3. On held-out questions, both found the two identifiers and all three
+conflicting decisions, including the Portuguese retention question. English
+missed all three PT-BR paraphrases over English memories. Multilingual found
+all three. Both models' seven held-out no-answer returns comprised six existing
+lexical candidates and one new vector match.
+
+The table uses the two installed catalog aliases on the final CLI. The English
+alias reproduced all 40 candidate scores and both splits' retrieval results.
+Both studies ran on the same macOS arm64 host with Go 1.27.4, LadybugDB 0.17.0
+and the plugin launcher, with IP blocked after download. Each measurement used
+a fresh database and daemon, warmed all queries and timed five repetitions per
+query. The associative rows above are from the English study. The repeated
+associative control in the multilingual study returned identical scores.
+
+To reproduce the candidate study, use the observer and Python environment
+from the encoder oracle section, then run from the checkout root.
+
+```sh
+./scripts/download-blink.sh --english build/models/blink-english
+export BIGBRAIN_BLINK_ENGLISH_BUNDLE="$PWD/build/models/blink-english"
+HF_HUB_OFFLINE=1 python tests/memory/blink_reference.py --english "$BIGBRAIN_BLINK_ENGLISH_BUNDLE"
+go test -count=1 -run '^TestEnglish(ReleaseGoldens|BundleLocalIdentity)$' ./internal/blink ./internal/modelcatalog
+make build
+CGO_CFLAGS="-I$PWD/lib-ladybug" CGO_LDFLAGS="-L$PWD/lib-ladybug" \
+  go run -tags system_ladybug -ldflags "-r '$PWD/lib-ladybug'" ./tests/acceptance \
+  --cutoff-study-bundle "$PWD/build/bigbrain" tests/memory "$BIGBRAIN_BLINK_ENGLISH_BUNDLE" \
+  77b76fc18377f652b55eced0e361fe17f72ea71d
+```
+
+After installing both revisions, run the catalog study above once per alias.
+With `BIGBRAIN_BLINK_ENGLISH_BUNDLE` set, the existing CLI settings test also
+checks both revisions' cutoffs, rankings and persistent vector reuse across
+a restart and project selection changes.
+
+```sh
+python3 tests/memory/cli_model_settings.py "$PWD/build/bigbrain" \
+  "$BIGBRAIN_BLINK_BUNDLE" "$PWD/build/models/glove-50.gz"
+```
+
 ## Potion format investigation
 
 Potion Base 8M is the negative control for the native Blink loader. Its pinned

@@ -30,7 +30,7 @@ func readFixture(path string, dst any) {
 func seedCutoffFixture(c cli, path string, controls []string) cutoffFixture {
 	var f cutoffFixture
 	readFixture(path, &f.memoryFixture)
-	require(f.Limit == 3 && len(controls) > 0, "expected top-three fixture and no-answer controls")
+	require(f.Limit == 3, "expected top-three fixture")
 	memories, ids := f.seed(c)
 	f.byID = make(map[string]evaluationMemory)
 	for key, id := range ids {
@@ -64,6 +64,7 @@ func seedCutoffFixture(c cli, path string, controls []string) cutoffFixture {
 
 type cutoffScore struct {
 	Hits             int            `json:"correct_source_at_3"`
+	HitsByKind       map[string]int `json:"correct_by_kind"`
 	Irrelevant       int            `json:"irrelevant"`
 	Returned         int            `json:"answerable_returned"`
 	AnyFalsePositive int            `json:"no_answer_queries_with_returns"`
@@ -72,7 +73,7 @@ type cutoffScore struct {
 }
 
 func (f cutoffFixture) score(c cli, mode string, repetitions int) (cutoffScore, int64) {
-	row := cutoffScore{Origin: make(map[string]int)}
+	row := cutoffScore{Origin: make(map[string]int), HitsByKind: make(map[string]int)}
 	var times []int64
 	for _, question := range f.Questions {
 		q := evaluationQuery{question.Search, mode, true}
@@ -88,6 +89,7 @@ func (f cutoffFixture) score(c cli, mode string, repetitions int) (cutoffScore, 
 				row.Returned++
 				if key == question.Expected {
 					row.Hits++
+					row.HitsByKind[question.Kind]++
 				}
 				if !slices.Contains(question.Relevant, key) {
 					row.Irrelevant++
@@ -121,30 +123,46 @@ func setStudyCutoff(c cli, value float64) {
 	decode[json.RawMessage](c.run("model", "cutoff", "--global", "--set", strconv.FormatFloat(value, 'f', -1, 64)))
 }
 
-func runCutoffStudy(root, binary, fixtures, models, id string, word2vec []string) {
+// A candidate takes its bundle path and revision. A catalog study takes its
+// install directory and alias and also measures the published default.
+func runCutoffStudy(root, binary, fixtures, models, ref string, candidate bool, word2vec []string) {
 	c := cli{bin: binary, db: filepath.Join(root, "sweep"), env: []string{
-		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "BIGBRAIN_EMBEDDINGS=", "BIGBRAIN_VECTOR_MIN_COSINE=", "BIGBRAIN_VECTOR_INDEX=",
+		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "XDG_DATA_HOME=" + filepath.Join(root, "data"),
+		"BIGBRAIN_VECTOR_MIN_COSINE=", "BIGBRAIN_VECTOR_INDEX=",
 	}}
 	dir, err := filepath.Abs(models)
 	check(err)
-	decode[json.RawMessage](c.run("model", "dir", dir))
-	installed := decode[[]modelcatalog.Model](c.run("model", "list"))
-	index := slices.IndexFunc(installed, func(m modelcatalog.Model) bool { return m.ID == id })
-	require(index >= 0, "install %s explicitly before running the study", id)
-	entry := installed[index]
-	decode[json.RawMessage](c.run("model", "use", id+"@"+entry.Revision, "--global"))
+	var historical *float64
+	var modelPath, id, revision string
+	if candidate {
+		modelPath, id, revision = dir, filepath.Base(dir), ref
+		c.env = append(c.env, "BIGBRAIN_EMBEDDINGS="+modelPath)
+	} else {
+		c.env = append(c.env, "BIGBRAIN_EMBEDDINGS=")
+		decode[json.RawMessage](c.run("model", "dir", dir))
+		installed := decode[[]modelcatalog.Model](c.run("model", "list"))
+		index := slices.IndexFunc(installed, func(m modelcatalog.Model) bool { return m.ID == ref })
+		require(index >= 0, "install %s explicitly before running the study", ref)
+		entry := installed[index]
+		historical, id, revision = &entry.DefaultMinCosine, entry.ID, entry.Revision
+		decode[json.RawMessage](c.run("model", "use", id+"@"+revision, "--global"))
+	}
 	var controls map[string][]string
 	readFixture(filepath.Join(fixtures, "no-answer.json"), &controls)
+	require(len(controls["original"]) > 0 && len(controls["held_out"]) > 0, "expected no-answer controls for both splits")
 	original := filepath.Join(fixtures, "fixture.json")
-	historical := entry.DefaultMinCosine
 	type trial struct {
 		Cutoff float64 `json:"cutoff"`
 		cutoffScore
 	}
 	var sweep []trial
 	// Freeze on the original split: maximize source hits, minimize all irrelevant
-	// returns, then choose the closest cutoff to the existing catalog default.
-	frozen := historical
+	// returns, then prefer the existing default or the highest tied candidate.
+	tieTarget := 1.0
+	if historical != nil {
+		tieTarget = *historical
+	}
+	frozen := tieTarget
 	func() {
 		defer shutdown(c)
 		f := seedCutoffFixture(c, original, controls["original"])
@@ -156,12 +174,12 @@ func runCutoffStudy(root, binary, fixtures, models, id string, word2vec []string
 			sweep = append(sweep, trial{cut, score})
 			bad := score.Irrelevant + score.FalsePositives
 			if score.Hits > bestHits || score.Hits == bestHits && (bad < bestIrrelevant ||
-				bad == bestIrrelevant && math.Abs(cut-historical) < math.Abs(frozen-historical)) {
+				bad == bestIrrelevant && math.Abs(cut-tieTarget) < math.Abs(frozen-tieTarget)) {
 				bestHits, bestIrrelevant, frozen = score.Hits, bad, cut
 			}
 		}
 	}()
-	fmt.Fprintf(os.Stderr, "Froze %g on the original split for %s@%s\n", frozen, entry.ID, entry.Revision)
+	fmt.Fprintf(os.Stderr, "Froze %g on the original split for %s@%s\n", frozen, id, revision)
 	type measurement struct {
 		Split  string   `json:"split"`
 		Mode   string   `json:"mode"`
@@ -191,14 +209,16 @@ func runCutoffStudy(root, binary, fixtures, models, id string, word2vec []string
 			f.score(client, mode, 0) // warm all queries and populate both scopes
 			score, p95 := f.score(client, mode, 5)
 			if label == "catalog_default" {
-				cut = &historical
+				cut = historical
 			}
 			rows = append(rows, measurement{split, label, cut, score, p95, daemonRSSKiB(status(client).PID), 5 * len(f.Questions)})
 		}
 		measure("associative", "associative", nil, "")
-		measure("catalog_default", "hybrid", nil, "")
-		if historical != frozen {
-			measure("frozen", "hybrid", &frozen, "")
+		if historical != nil {
+			measure("catalog_default", "hybrid", nil, "")
+		}
+		if historical == nil || *historical != frozen {
+			measure("frozen", "hybrid", &frozen, modelPath)
 		}
 		if len(word2vec) > 0 {
 			legacy, err := filepath.Abs(word2vec[0])
@@ -207,7 +227,7 @@ func runCutoffStudy(root, binary, fixtures, models, id string, word2vec []string
 		}
 	}
 	check(json.NewEncoder(os.Stdout).Encode(map[string]any{
-		"id": entry.ID, "revision": entry.Revision, "frozen": frozen, "historical": historical,
+		"id": id, "revision": revision, "frozen": frozen, "historical": historical,
 		"original_sweep": sweep, "measurements": rows,
 	}))
 }

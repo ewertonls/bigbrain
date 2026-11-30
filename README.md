@@ -205,8 +205,13 @@ the relationships.
 
 ## Offline hybrid search
 
-Use **Blink multilingual 64M int8** for local hybrid search. BigBrain runs
-the WordPiece tokenizer, pools the packed int8 rows and normalizes the
+Choose **blink-english** for a small English model (8,398,789 bytes), or
+**blink-multilingual** (71,417,492 bytes) for searches across languages.
+On the evaluation corpus, English found all seven original English sources.
+Multilingual found all three held-out PT-BR paraphrases over English memories,
+which English missed. [Retrieval results](docs/MEMORY-EVALUATION.md#english-blink-admission)
+
+BigBrain runs the WordPiece tokenizer, pools the packed int8 rows and normalizes the
 256-dimensional result in Go. Search the built-in catalog by alias, repository
 or keyword. List shows verified installations. Both commands work offline.
 
@@ -218,13 +223,13 @@ or keyword. List shows verified installations. Both commands work offline.
 ./build/bigbrain query --current-project --mode hybrid --text 'cópias de segurança'
 ```
 
-Install accepts the alias or full repository name. It downloads `config.json`,
-`tokenizer.json` and `model.safetensors` at revision
-`de97a396996d93b039aa48463ab34f5459657529` (71,417,492 bytes). It checks
+Use `bigbrain model install blink-english` and `bigbrain model use blink-english --global`
+to select English. Install accepts either alias or full repository name. It downloads
+`config.json`, `tokenizer.json` and `model.safetensors` at the pinned revision. It checks
 their sizes and SHA-256 hashes and loads the bundle before publishing it.
 A repeat install verifies the files locally. Byte progress goes to stderr.
 Use `--json` for a versioned result or error on stdout.
-[Model release](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/de97a396996d93b039aa48463ab34f5459657529) · [Checksums](scripts/blink.sha256)
+[Multilingual release](https://huggingface.co/minishlab/blink-multilingual-64M-int8/tree/de97a396996d93b039aa48463ab34f5459657529) · [Multilingual checksums](scripts/blink.sha256) · [English release](https://huggingface.co/minishlab/blink-8M-int8/tree/77b76fc18377f652b55eced0e361fe17f72ea71d) · [English checksums](scripts/blink-english.sha256)
 
 **Model selection.** Install makes the revision available to every project.
 `model use` selects an installed revision by alias or repository name and saves
@@ -312,8 +317,9 @@ cancellation. The directory picker applies globally and accepts absolute paths.
 is at least the cutoff. The serving daemon resolves this field independently
 of the model choice. In order, it uses `BIGBRAIN_VECTOR_MIN_COSINE` from its
 own environment, the project's override, the global override, then the loaded
-model's default. The pinned multilingual revision uses **0.15** and word2vec
-uses **0.45**. A cutoff must be a finite number from −1 through 1, inclusive.
+model's default. English Blink calibrated to **0.20**.
+Multilingual Blink uses **0.15** and word2vec uses **0.45**. A cutoff must
+be a finite number from −1 through 1, inclusive.
 
 ```sh
 ./build/bigbrain model cutoff --set 0.25 --global

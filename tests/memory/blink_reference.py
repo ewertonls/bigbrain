@@ -1,8 +1,9 @@
 """Generate token IDs and normalized vectors using the official, local-only reference.
 
-Usage: python tests/memory/blink_reference.py [verified-bundle-directory [output.json]]
+Usage: python tests/memory/blink_reference.py [--english] [verified-bundle-directory [output.json]]
 With no argument, regenerate the small deterministic fixture used by make test.
 """
+import argparse
 import base64
 import hashlib
 from importlib import import_module
@@ -11,7 +12,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 import numpy as np
@@ -51,6 +51,22 @@ CASES = [
     ("unknown", "\U0010ffff [UNK]", None),
 ]
 
+FINITE_CASES = [
+    ("word_100", "a" * 100, None),
+    ("word_101", "a" * 101, None),
+    ("multibyte_tokens", "東京 café οσ", None),
+    # One token per punctuation mark. Distinct final IDs expose off-by-one cuts.
+    ("tokens_8191", "!" * 8190 + "?", None),
+    ("tokens_8192", "!" * 8191 + "?", None),
+    ("tokens_8193", "!" * 8191 + "?.", None),
+    ("unknown_slot_8192", "!" * 8191 + "[UNK]?", None),
+]
+
+ENGLISH_CASES = FINITE_CASES + [
+    # The English median is six bytes. At limit 2 the 12th scalar is kept.
+    ("scalar_pre_cap", "\u00a0" * 11 + "?.", 2),
+]
+
 
 def synthetic_bundle(path):
     specials = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]"]
@@ -75,18 +91,18 @@ def synthetic_bundle(path):
     save_file({"embeddings": table}, str(path / "model.safetensors"))
 
 
-def generate(path, output):
+def generate(path, output, probes_to_run=CASES):
     trace = os.environ.get("BIGBRAIN_BLINK_TRACE")
     if not trace:
         raise RuntimeError("Set BIGBRAIN_BLINK_TRACE to the pinned blink_trace executable (docs/MEMORY-EVALUATION.md)")
     model = StaticModel.from_pretrained(path)
     cases = []
-    inputs = [(text, model.max_length if limit is None else limit) for _, text, limit in CASES]
+    inputs = [(text, model.max_length if limit is None else limit) for _, text, limit in probes_to_run]
     # The observer records the IDs consumed by the very encode call that
     # returns each traced vector, after the character cap, token cap and UNK filter.
     probes = {"tokenizer": model.tokenizer.to_str(), "normalize": model.normalize, "cases": inputs}
     result = subprocess.run([trace, str(path)], input=json.dumps(probes), text=True, stdout=subprocess.PIPE, check=True)
-    for (name, text, limit), (_, max_length), (ids, traced) in zip(CASES, inputs, json.loads(result.stdout), strict=True):
+    for (name, text, limit), (_, max_length), (ids, traced) in zip(probes_to_run, inputs, json.loads(result.stdout), strict=True):
         vector = np.asarray(traced, dtype=np.float32)
         wheel_vector = model.encode(text, max_length=max_length)
         rows = model.embedding[ids].sum(axis=0, dtype=np.int64)
@@ -113,14 +129,22 @@ def generate(path, output):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        bundle = Path(sys.argv[1]).resolve()
-        for line in (ROOT / "scripts/blink.sha256").read_text().splitlines():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--english", dest="release", action="store_const", const="blink-english")
+    parser.add_argument("bundle", type=Path, nargs="?")
+    parser.add_argument("output", type=Path, nargs="?")
+    args = parser.parse_args()
+    if args.bundle:
+        bundle = args.bundle.resolve()
+        release = args.release or "blink"
+        for line in (ROOT / "scripts" / f"{release}.sha256").read_text().splitlines():
             checksum, name = line.split()
             if hashlib.sha256((bundle / name).read_bytes()).hexdigest() != checksum:
                 raise ValueError(f"{name}: incorrect release checksum")
-        output = Path(sys.argv[2]) if len(sys.argv) > 2 else OUT / "blink.json"
-        generate(bundle, output)
+        extra = {"blink-english": ENGLISH_CASES}.get(release, [])
+        generate(bundle, args.output or OUT / f"{release}.json", CASES + extra)
+    elif args.release:
+        parser.error("pass the verified bundle directory for " + args.release)
     else:
         with tempfile.TemporaryDirectory() as d:
             bundle = Path(d)

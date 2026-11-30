@@ -3,8 +3,31 @@ package modelcatalog
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"testing"
+
+	"github.com/ewertonls/bigbrain/internal/blink"
 )
+
+func TestEnglishBundleLocalIdentity(t *testing.T) {
+	checkBundleLocalIdentity(t, "BIGBRAIN_BLINK_ENGLISH_BUNDLE", english)
+}
+
+func checkBundleLocalIdentity(t *testing.T, env string, want entry) {
+	t.Helper()
+	dir := os.Getenv(env)
+	if dir == "" {
+		t.Skipf("set %s to the verified %s release", env, want.ID)
+	}
+	model, err := blink.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, cutoff := LocalIdentity(model.FileHashes), LocalCutoff(model.FileHashes)
+	if identity == nil || identity.ID != want.ID || identity.Revision != want.Revision || cutoff == nil || *cutoff != want.DefaultMinCosine {
+		t.Fatalf("expected local bundle to resolve to %s@%s with cutoff %g", want.ID, want.Revision, want.DefaultMinCosine)
+	}
+}
 
 func TestLocalCutoffNeedsAnUnambiguousRelease(t *testing.T) {
 	var hashes [len(filenames)][sha256.Size]byte

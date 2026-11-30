@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -210,14 +211,24 @@ func TestOfflineModelCatalog(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", root)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, tc := range []struct {
-		args  []string
-		count int
+	pins := map[string]struct {
+		repo, revision string
+		bytes          int64
+		cutoff         float64
 	}{
-		{[]string{"model", "search", "PoRTugUese", "--json"}, 1},
-		{[]string{"model", "--json", "search", "minishlab/blink-multilingual-64M-int8"}, 1},
-		{[]string{"--json", "model", "search", "unlisted-model"}, 0},
-		{[]string{"model", "list", "--json"}, 0},
+		"blink-multilingual": {"minishlab/blink-multilingual-64M-int8", "de97a396996d93b039aa48463ab34f5459657529", 71417492, 0.15},
+		"blink-english":      {"minishlab/blink-8M-int8", "77b76fc18377f652b55eced0e361fe17f72ea71d", 8398789, 0.20},
+	}
+	for _, tc := range []struct {
+		args []string
+		ids  []string
+	}{
+		{[]string{"model", "search", "PoRTugUese", "--json"}, []string{"blink-multilingual"}},
+		{[]string{"model", "--json", "search", "minishlab/blink-multilingual-64M-int8"}, []string{"blink-multilingual"}},
+		{[]string{"model", "--json", "search", "minishlab/blink-8M-int8"}, []string{"blink-english"}},
+		{[]string{"model", "search", "English", "--json"}, []string{"blink-english", "blink-multilingual"}},
+		{[]string{"--json", "model", "search", "unlisted-model"}, nil},
+		{[]string{"model", "list", "--json"}, nil},
 	} {
 		var stdout, stderr bytes.Buffer
 		if err := run(tc.args, &stdout, &stderr); err != nil || stderr.Len() != 0 {
@@ -228,15 +239,22 @@ func TestOfflineModelCatalog(t *testing.T) {
 			Result  []modelcatalog.Model
 		}
 		if err := json.Unmarshal(stdout.Bytes(), &reply); err != nil || reply.Version != protocol.Version ||
-			reply.Result == nil || len(reply.Result) != tc.count {
+			reply.Result == nil {
 			t.Fatalf("%v: %s, %v", tc.args, &stdout, err)
 		}
+		var ids []string
 		for _, m := range reply.Result {
-			if m.ID != "blink-multilingual" || m.Publisher != "minishlab" || m.Repo != "minishlab/blink-multilingual-64M-int8" ||
-				m.Revision != "de97a396996d93b039aa48463ab34f5459657529" || !strings.Contains(m.ModelCard, m.Revision) ||
-				m.Purpose == "" || m.Languages == "" || m.DType != "int8" || m.Dimensions != 256 || m.Bytes != 71417492 || m.Installed {
+			ids = append(ids, m.ID)
+			pin := pins[m.ID]
+			if m.Publisher != "minishlab" || m.Repo != pin.repo || m.Revision != pin.revision || !strings.Contains(m.ModelCard, m.Revision) ||
+				m.Purpose == "" || m.Languages == "" || m.DType != "int8" || m.Dimensions != 256 || m.Bytes != pin.bytes ||
+				m.DefaultMinCosine != pin.cutoff || m.Installed {
 				t.Fatalf("wrong catalog entry: %+v", m)
 			}
+		}
+		slices.Sort(ids)
+		if !slices.Equal(ids, tc.ids) {
+			t.Fatalf("%v: got %v, want %v", tc.args, ids, tc.ids)
 		}
 	}
 	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {

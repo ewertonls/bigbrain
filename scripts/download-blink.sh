@@ -1,9 +1,19 @@
 #!/bin/sh
 set -eu
 revision=de97a396996d93b039aa48463ab34f5459657529
-url=https://huggingface.co/minishlab/blink-multilingual-64M-int8/resolve/$revision
-manifest=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/blink.sha256
-dest=${1:-build/models/blink-multilingual-64M-int8}
+repo=blink-multilingual-64M-int8
+checksums=blink.sha256
+case "${1:-}" in
+--english)
+    shift
+    revision=77b76fc18377f652b55eced0e361fe17f72ea71d
+    repo=blink-8M-int8
+    checksums=blink-english.sha256
+    ;;
+esac
+url=https://huggingface.co/minishlab/$repo/resolve/$revision
+manifest=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/$checksums
+dest=${1:-build/models/$repo}
 verify() (
     cd -- "$1"
     if command -v sha256sum >/dev/null 2>&1; then

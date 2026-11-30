@@ -54,6 +54,14 @@ func TestReleaseGoldens(t *testing.T) {
 	checkGoldens(t, dir, "testdata/blink.json")
 }
 
+func TestEnglishReleaseGoldens(t *testing.T) {
+	dir := os.Getenv("BIGBRAIN_BLINK_ENGLISH_BUNDLE")
+	if dir == "" {
+		t.Skip("set BIGBRAIN_BLINK_ENGLISH_BUNDLE to the verified English release")
+	}
+	checkGoldens(t, dir, "testdata/blink-english.json")
+}
+
 func TestPotionBase8MRejected(t *testing.T) {
 	dir := os.Getenv("BIGBRAIN_POTION_BASE_8M_BUNDLE")
 	if dir == "" {
@@ -81,6 +89,32 @@ func TestPotionBase8MRejected(t *testing.T) {
 	model, err := Load(dir)
 	if model != nil || err == nil || !strings.Contains(err.Error(), "config.json: expected normalized int8 embeddings") {
 		t.Fatalf("expected Potion rejection at the int8 config check, got model present=%t, err=%v", model != nil, err)
+	}
+}
+
+func TestPlainBertWordPiece(t *testing.T) {
+	// The median token is three UTF-8 bytes and one scalar.
+	rules := []byte(`{"version":"1.0","normalizer":{"type":"BertNormalizer","clean_text":true,"handle_chinese_chars":true,"lowercase":true},
+		"pre_tokenizer":{"type":"BertPreTokenizer"},"model":{"type":"WordPiece","unk_token":"[UNK]","continuing_subword_prefix":"##",
+		"max_input_chars_per_word":100,"vocab":{"[UNK]":0,"a":1,"##a":2,"東":3,"京":4,"海":5,"?":6}}}`)
+	tok, err := parseTokenizer(rules, 8192)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		text string
+		want []int
+	}{
+		{strings.Repeat("a", 100), append([]int{1}, slices.Repeat([]int{2}, 99)...)},
+		{strings.Repeat("a", 101) + "?", []int{6}},
+		{"東京", []int{3, 4}},
+		{strings.Repeat("?", 8191) + " x a", slices.Repeat([]int{6}, 8191)},
+	} {
+		checkIDs(t, tok.ids(tc.text), tc.want)
+	}
+	tok.maxTokens = 2
+	if got := tok.ids(strings.Repeat("\u00a0", 5) + "?a"); !slices.Equal(got, []int{6}) {
+		t.Fatalf("six-scalar pre-cap: got %v", got)
 	}
 }
 
@@ -121,9 +155,7 @@ func checkGoldens(t *testing.T, dir, path string) {
 					t.Fatal(err)
 				}
 			}
-			if got := m.tokenizer.ids(c.Text); !slices.Equal(got, c.IDs) {
-				t.Fatalf("token IDs %v, want %v", got, c.IDs)
-			}
+			checkIDs(t, m.tokenizer.ids(c.Text), c.IDs)
 			got, usable := m.Encode(c.Text)
 			if len(c.F32LE) != 4*len(got) {
 				t.Fatalf("reference has %d bytes", len(c.F32LE))
@@ -140,6 +172,18 @@ func checkGoldens(t *testing.T, dir, path string) {
 				t.Fatalf("vector availability = %v, want %v", usable, any)
 			}
 		})
+	}
+}
+
+func checkIDs(t *testing.T, got, want []int) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("got %d token IDs, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("token %d: got ID %d, want %d", i, got[i], want[i])
+		}
 	}
 }
 

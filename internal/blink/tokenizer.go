@@ -68,10 +68,16 @@ func parseTokenizer(data []byte, maxTokens int) (tokenizer, error) {
 	if norm.Type != "BertNormalizer" || norm.Clean == nil || norm.Chinese == nil || norm.Lower == nil {
 		return t, errors.New("unsupported normalizer")
 	}
-	if pre.Type != "Sequence" || len(pre.Stages) != 2 || pre.Stages[0].Type != "BertPreTokenizer" || pre.Stages[1].Type != "FixedLength" || pre.Stages[1].Length <= 0 {
-		return t, errors.New("expected BertPreTokenizer followed by FixedLength")
+	switch {
+	case pre.Type == "BertPreTokenizer" && len(pre.Stages) == 0:
+		// WordPiece applies maxWord to the entire BERT word.
+	case pre.Type == "Sequence" && len(pre.Stages) == 2 &&
+		pre.Stages[0].Type == "BertPreTokenizer" && pre.Stages[1].Type == "FixedLength" && pre.Stages[1].Length > 0:
+		t.chunk = pre.Stages[1].Length
+	default:
+		return t, errors.New("expected BertPreTokenizer, optionally followed by FixedLength")
 	}
-	t.vocab, t.maxWord, t.prefix, t.chunk, t.maxTokens = model.Vocab, model.MaxWord, model.Prefix, pre.Stages[1].Length, maxTokens
+	t.vocab, t.maxWord, t.prefix, t.maxTokens = model.Vocab, model.MaxWord, model.Prefix, maxTokens
 	t.clean, t.chinese, t.lowercase = *norm.Clean, *norm.Chinese, *norm.Lower
 	t.strip = t.lowercase
 	if norm.Strip != nil {
@@ -195,8 +201,12 @@ func (t *tokenizer) span(text string, ids []int) []int {
 	}
 	var word []rune
 	emit := func() {
-		for chunk := range slices.Chunk(word, t.chunk) {
-			ids = t.wordPiece(chunk, ids)
+		if t.chunk == 0 {
+			ids = t.wordPiece(word, ids)
+		} else {
+			for chunk := range slices.Chunk(word, t.chunk) {
+				ids = t.wordPiece(chunk, ids)
+			}
 		}
 		word = word[:0]
 	}
