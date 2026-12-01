@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -31,6 +33,32 @@ func TestViewerRequestBoundary(t *testing.T) {
 		v.ServeHTTP(w, r)
 		if w.Code != tc.want {
 			t.Fatalf("%s %s %s: %d", tc.method, tc.host, tc.path, w.Code)
+		}
+	}
+}
+
+func TestLearningReviewRequiresExplicitLaunchAndOriginalProject(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("CODEX_THREAD_ID", "environment-session")
+	if _, err := uiCommand(&options{}, []string{"--cwd", root, "--review"}); err == nil {
+		t.Fatal("environment session enabled browser review without explicitly selecting a session")
+	}
+	for _, optIn := range []bool{false, true} {
+		workspace := t.TempDir()
+		v := viewer{workspace: pluginOptions{cwd: workspace, session: "test"}, db: workspace + "/db"}
+		launch, err := v.currentBinding(t.Context(), true)
+		if err != nil || !launch.ModelsOnly {
+			t.Fatalf("models-only launch: %v %v", launch, err)
+		}
+		v.learningReview = optIn && sessionReviewBinding(launch)
+		if err := os.WriteFile(filepath.Join(workspace, localProjectFile), []byte("new\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		status, err := v.bootstrap(t.Context())
+		if err != nil || status.Binding.Scope != "project:new" || status.LearningReviewWritable {
+			t.Fatalf("unbound launch gained writing after init: %+v %v", status, err)
 		}
 	}
 }

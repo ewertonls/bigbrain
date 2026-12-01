@@ -1,10 +1,21 @@
-// These operations only inspect the pinned project. The daemon evaluates
+import { knowledgeReviews, knowledgeReviewView } from './knowledge-review.js'
+
+// The daemon evaluates
 // saved facts itself so preparing a briefing preserves the original types.
 export function learningActions(p, api) {
   const read = (op, args) => api(op, { scope: p.binding.scope, ...args })
   return {
+    ...knowledgeReviews(p, read),
     async list(cursor = '') {
       const page = await read('experiences', cursor ? { limit: 10, cursor } : { limit: 10 })
+      if (p.learningWritable && !p.databaseID) {
+        const status = await api('status')
+        if (status.binding.scope !== p.binding.scope || status.binding.session_id !== p.session ||
+            !status.learning_review_writable || !status.daemon?.database_id) {
+          throw new Error('Reopen Explorer with the pinned review project and session.')
+        }
+        p.databaseID = status.daemon.database_id
+      }
       p.experiences = page.experiences
       p.experienceNext = page.next_cursor
       p.page = 'learning'
@@ -21,6 +32,7 @@ export function learningActions(p, api) {
         include_global: p.scope === 'combined', max_content_bytes: 8192, max_items: 5 })
     },
     async revision(id, ordinal, scope) {
+      if (!Number.isSafeInteger(ordinal)) throw new Error('Open the candidate review or select the exact ordinal with the CLI.')
       p.inspection = null
       p.inspection = { revision: await read('revision', { knowledge_id: id, revision: ordinal,
         include_global: scope === 'global', knowledge_scope: scope || p.binding.scope }) }
@@ -39,7 +51,9 @@ export function learningActions(p, api) {
   }
 }
 
-export function learningView(p, { heading, txt, muted, button, fact }) {
+export function learningView(p, ui) {
+  const { heading, txt, muted, button, fact } = ui
+  if (p.page === 'knowledge-review') return knowledgeReviewView(p, ui)
   const a = p.actions.learn
   const out = []
   if (p.page === 'learning') {
@@ -89,7 +103,7 @@ export function learningView(p, { heading, txt, muted, button, fact }) {
   }
   out.push(heading('Learning and evidence'))
   for (const c of candidates) {
-    out.push(txt(c.status + ' · ' + c.statement))
+    out.push(txt(c.status + ' · ' + c.statement), button('review-candidate-' + c.id, 'Review candidate', () => a.candidate(c.id)))
     if (c.knowledge_id && c.revision) out.push(revisionButton(c.id, c.knowledge_id, c.revision))
   }
   if (p.episode.truncated || p.episode.candidates_truncated) out.push(muted('Additional records omitted at the inspection limit.'))
@@ -99,6 +113,10 @@ export function learningView(p, { heading, txt, muted, button, fact }) {
     out.push(heading('Reviewed revision ' + r.revision), txt(r.statement), fact('Knowledge ID', r.knowledge_id),
       fact('Lifecycle', r.lifecycle), fact('Support', support_status), fact('Approved source', r.approved_source),
       fact('Applies when', JSON.stringify(r.applies_when)), fact('Exceptions', JSON.stringify(r.excluded_when)))
+  }
+  if (p.learningWritable && p.inspection?.revision?.revision.scope === p.binding.scope) {
+    const revision = p.inspection.revision.revision
+    out.push(button('public-projection', 'Prepare public projection', () => a.transfer(revision)))
   }
   if (p.inspection?.application) {
     out.push(heading('Application receipt'))

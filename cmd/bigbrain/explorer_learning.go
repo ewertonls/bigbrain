@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"strconv"
 	"time"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
@@ -23,14 +24,25 @@ type episodeBriefing struct {
 }
 
 type explorerRevisionRequest struct {
-	protocol.KnowledgeReadRequest
+	Scope          string `json:"scope"`
+	KnowledgeID    string `json:"knowledge_id"`
+	Revision       *int64 `json:"revision,omitempty"`
+	RevisionText   string `json:"revision_text,omitempty"`
+	IncludeGlobal  bool   `json:"include_global"`
 	KnowledgeScope string `json:"knowledge_scope,omitempty"`
 }
 
 func (q explorerRevisionRequest) exactRead() (protocol.KnowledgeReadRequest, error) {
-	r := q.KnowledgeReadRequest
-	if r.Revision == nil {
-		return r, invalid("Select the exact revision ordinal from the application or briefing.")
+	r := protocol.KnowledgeReadRequest{Scope: q.Scope, KnowledgeID: q.KnowledgeID, Revision: q.Revision, IncludeGlobal: q.IncludeGlobal}
+	if (r.Revision == nil) == (q.RevisionText == "") {
+		return r, invalid("Supply one exact revision ordinal in revision or revision_text.")
+	}
+	if q.RevisionText != "" {
+		n, err := strconv.ParseInt(q.RevisionText, 10, 64)
+		if err != nil || n < 1 || strconv.FormatInt(n, 10) != q.RevisionText {
+			return r, invalid("Supply a positive canonical decimal int64 for revision_text.")
+		}
+		r.Revision = &n
 	}
 	if q.KnowledgeScope != "" {
 		if q.KnowledgeScope != r.Scope && !(q.KnowledgeScope == "global" && r.IncludeGlobal) {
@@ -41,6 +53,13 @@ func (q explorerRevisionRequest) exactRead() (protocol.KnowledgeReadRequest, err
 	return r, nil
 }
 
+func (q explorerRevisionRequest) Validate() error {
+	r, err := q.exactRead()
+	if err != nil {
+		return err
+	}
+	return r.Validate()
+}
 func (v *viewer) learningScope(scope string, includeGlobal bool) error {
 	if v.binding.ModelsOnly || v.binding.Scope != scope || scope == "global" || includeGlobal && !v.binding.IncludeGlobal {
 		return protocol.NewError("INVALID_SCOPE", "Select the project and visibility bound to this Explorer.")
@@ -106,10 +125,21 @@ func (v *viewer) learningRead(ctx context.Context, name string, body io.Reader) 
 			} `json:"revision"`
 		}
 		if json.Unmarshal(raw, &identity) != nil || identity.Revision.KnowledgeID != revision.KnowledgeID ||
-			identity.Revision.Ordinal != *revision.Revision ||
+			identity.Revision.Ordinal != *request.(protocol.KnowledgeReadRequest).Revision ||
 			(revision.KnowledgeScope != "" && identity.Revision.Scope != revision.KnowledgeScope) ||
 			(identity.Revision.Scope != *scope && !(identity.Revision.Scope == "global" && revision.IncludeGlobal)) {
 			return nil, protocol.NewError("INVALID_RESPONSE", "The daemon returned a different revision from the one requested.")
+		}
+		if revision.RevisionText != "" {
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				return nil, err
+			}
+			fields["revision_json"], err = json.Marshal(string(raw))
+			if err != nil {
+				return nil, err
+			}
+			return fields, nil
 		}
 	}
 	return raw, nil
@@ -179,6 +209,8 @@ func addExplorerLearningTools(server *mcp.Server, v *viewer, appOnly mcp.Meta) {
 	brief.Properties["experience_id"] = &jsonschema.Schema{Type: "string"}
 	brief.Required = []string{"scope", "include_global", "max_content_bytes", "max_items"}
 	brief.OneOf = []*jsonschema.Schema{{Required: []string{"experience_id"}}, {Required: []string{"task_id", "goal", "context", "context_origins"}}}
+	revision := explorerInputSchema[explorerRevisionRequest]()
+	revision.OneOf = []*jsonschema.Schema{{Required: []string{"revision"}}, {Required: []string{"revision_text"}}}
 	for _, view := range []struct {
 		name, description string
 		schema            *jsonschema.Schema
@@ -187,29 +219,34 @@ func addExplorerLearningTools(server *mcp.Server, v *viewer, appOnly mcp.Meta) {
 		{"experience", "Inspect an experience with its attempts, assessments and candidates.", explorerInputSchema[protocol.ExperienceReadRequest]()},
 		{"evidence", "Inspect an original in the bound project.", explorerInputSchema[protocol.ExperienceReadRequest]()},
 		{"application", "Inspect an application or an exact event.", explorerInputSchema[protocol.ApplicationReadRequest]()},
-		{"revision", "Read the exact owner and revision cited in an application or briefing.", explorerInputSchema[explorerRevisionRequest]()},
+		{"revision", "Read the exact owner and revision cited in an application or briefing.", revision},
 		{"briefing", "Preview native guidance for a saved experience or an explicit task.", brief},
 	} {
-		// The high-level SDK handler can normalize numbers while validating its schema.
-		// Decode original arguments directly so signed 64-bit procedure inputs survive.
-		server.AddTool(&mcp.Tool{Name: "explorer_" + view.name, Description: view.description, Meta: appOnly,
-			InputSchema: view.schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
-			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				defer cancel()
-				var result mcp.CallToolResult
-				if err := v.checkBinding(ctx); err != nil {
-					result.SetError(err)
-					return &result, nil
-				}
-				data, err := v.learningRead(ctx, view.name, bytes.NewReader(req.Params.Arguments))
-				if err != nil {
-					result.SetError(err)
-					return &result, nil
-				}
-				result.Content = []mcp.Content{&mcp.TextContent{Text: "BigBrain view ready."}}
-				result.Meta = mcp.Meta{"bigbrain": data}
-				return &result, nil
-			})
+		addExplorerRawTool(server, v, &mcp.Tool{Name: "explorer_" + view.name, Description: view.description, Meta: appOnly,
+			InputSchema: view.schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, body io.Reader) (any, error) {
+			return v.learningRead(ctx, view.name, body)
+		})
 	}
+}
+
+// The high-level SDK can normalize numbers during schema validation. Decode
+// the original bytes to retain exact ordinals, saved requests and bindings.
+func addExplorerRawTool(server *mcp.Server, v *viewer, tool *mcp.Tool, handle func(context.Context, io.Reader) (any, error)) {
+	server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		var result mcp.CallToolResult
+		if err := v.checkBinding(ctx); err != nil {
+			result.SetError(err)
+			return &result, nil
+		}
+		data, err := handle(ctx, bytes.NewReader(req.Params.Arguments))
+		if err != nil {
+			result.SetError(err)
+			return &result, nil
+		}
+		result.Content = []mcp.Content{&mcp.TextContent{Text: "BigBrain view ready."}}
+		result.Meta = mcp.Meta{"bigbrain": data}
+		return &result, nil
+	})
 }

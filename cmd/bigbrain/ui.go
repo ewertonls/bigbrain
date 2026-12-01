@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -42,12 +43,15 @@ type viewer struct {
 	dir, host, token string
 	workspace        pluginOptions
 	db               string
+	learningReview   bool
+	reviewDatabase   string // first confirmed daemon identity, protected by bindingMu
 }
 
 func uiCommand(o *options, args []string) (any, error) {
 	f := newFlags("ui")
 	o.register(f)
 	connectOnly := f.Bool("connect-only", false, "use a running daemon without starting one")
+	review := f.Bool("review", false, "enable learning review actions for an explicit --session ID")
 	var p pluginOptions
 	p.register(f)
 	if err := o.parseFlags(f, args); err != nil {
@@ -56,9 +60,20 @@ func uiCommand(o *options, args []string) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	v := viewer{workspace: p, db: o.db}
-	if _, err := v.currentBinding(ctx, true); err != nil {
+	explicitSession := false
+	f.Visit(func(flag *flag.Flag) {
+		if flag.Name == "session" && strings.TrimSpace(p.session) != "" {
+			explicitSession = true
+		}
+	})
+	if *review && !explicitSession {
+		return nil, invalid("Open learning review with --review and an explicit --session ID.")
+	}
+	b, err := v.currentBinding(ctx, true)
+	if err != nil {
 		return nil, err
 	}
+	v.learningReview = *review && sessionReviewBinding(b)
 	dir, err := p.stateDir()
 	if err != nil {
 		return nil, err
@@ -139,7 +154,11 @@ func (v *viewer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Viewer authorization expired or origin rejected. Reopen the printed URL.", 403)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, draftBytes+4096)
+	bodyLimit := int64(draftBytes + 4096)
+	if path == "/api/review_batch" || path == "/api/publication_preview" {
+		bodyLimit = reviewEnvelopeBytes
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	result, err := v.api(ctx, r)
@@ -181,6 +200,8 @@ func (v *viewer) api(ctx context.Context, r *http.Request) (any, error) {
 	}
 	b := v.binding
 	switch r.URL.Path {
+	case "/api/review_candidate", "/api/publication_preview", "/api/review_batch":
+		return v.explorerReview(ctx, strings.TrimPrefix(r.URL.Path, "/api/"), r.Body)
 	case "/api/experiences", "/api/experience", "/api/evidence", "/api/application", "/api/briefing", "/api/revision":
 		return v.learningRead(ctx, strings.TrimPrefix(r.URL.Path, "/api/"), r.Body)
 	case "/api/automation", "/api/preview", "/api/policy":
@@ -277,8 +298,9 @@ func (v *viewer) currentBinding(ctx context.Context, allowModelsOnly bool) (bind
 }
 
 type viewerStatus struct {
-	Binding binding               `json:"binding"`
-	Daemon  protocol.StatusResult `json:"daemon"`
+	Binding                binding               `json:"binding"`
+	Daemon                 protocol.StatusResult `json:"daemon"`
+	LearningReviewWritable bool                  `json:"learning_review_writable"`
 }
 
 func (v *viewer) bootstrap(ctx context.Context) (viewerStatus, error) {
@@ -292,8 +314,13 @@ func (v *viewer) bootstrap(ctx context.Context) (viewerStatus, error) {
 		status.State = "unavailable"
 	} else if client != nil {
 		status = client.Status()
+		if v.reviewWritable(b) {
+			if err := v.confirmReviewDatabase(status.DatabaseID); err != nil {
+				return viewerStatus{}, err
+			}
+		}
 	}
-	return viewerStatus{Binding: b, Daemon: status}, nil
+	return viewerStatus{Binding: b, Daemon: status, LearningReviewWritable: v.reviewWritable(b)}, nil
 }
 
 func (v *viewer) checkBinding(ctx context.Context) error {

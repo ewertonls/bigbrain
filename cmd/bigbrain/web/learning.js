@@ -52,12 +52,20 @@ function emittedReceipt(receipt) {
   return box;
 }
 
-async function mountLearning(page, api, selection, current, openActivity) {
+async function mountLearning(
+  page,
+  api,
+  selection,
+  current,
+  openActivity,
+  reviews,
+) {
   const scope = selection.scope, trail = [{ name: "Experiences" }];
   let generation = 0;
 
-  function open(route) {
+  function open(route, replace = false) {
     trail.at(-1).focus = document.activeElement?.textContent;
+    if (replace) trail.pop();
     trail.push(route);
     return render(false, true);
   }
@@ -68,19 +76,26 @@ async function mountLearning(page, api, selection, current, openActivity) {
       () => open({ name: "Knowledge revision", id, ordinal, owner }),
       "text-button",
     );
-    if (owner === "global" && !selection.include_global) {
+    if (typeof ordinal === "number" && !Number.isSafeInteger(ordinal)) {
+      button.disabled = true;
+      button.textContent = "Exact revision number unavailable · " + id;
+    } else if (owner === "global" && !selection.include_global) {
       button.disabled = true;
       button.textContent += " · Enable Include global to inspect";
     }
     return button;
   }
-  function evidence(box, ids, label = "Evidence") {
+  function evidence(box, ids, label = "Evidence", statuses) {
     if (!ids?.length) return;
     const group = element("div", null, "learning-links");
     group.append(element("strong", label));
     for (const id of ids) {
       group.append(
-        action(id, () => open({ name: "Evidence", id }), "text-button"),
+        action(
+          id + (statuses ? " · " + (statuses[id] || "uninspected") : ""),
+          () => open({ name: "Evidence", id }),
+          "text-button",
+        ),
       );
     }
     box.append(group);
@@ -236,6 +251,12 @@ async function mountLearning(page, api, selection, current, openActivity) {
           "text-button",
         ),
       );
+      row.append(
+        action(
+          "Review candidate",
+          () => open({ name: "Candidate review", id: c.id }),
+        ),
+      );
       if (c.knowledge_id && c.revision) {
         row.append(revisionLink(c.knowledge_id, c.revision));
       }
@@ -271,7 +292,17 @@ async function mountLearning(page, api, selection, current, openActivity) {
         return render(true, true);
       }, "text-button"));
     }
-    page.append(title, body);
+    page.append(title);
+    if (route.name !== "Review queue") {
+      page.append(
+        action(
+          "Review queue",
+          () => open({ name: "Review queue" }),
+          "text-button",
+        ),
+      );
+    }
+    page.append(body);
     body.setAttribute("aria-busy", "true");
     const loading = element("p", "Loading…");
     loading.setAttribute("role", "status");
@@ -405,18 +436,45 @@ async function mountLearning(page, api, selection, current, openActivity) {
         }
       } else if (route.name === "Briefing preview") {
         mountBriefing(body, api, selection, route, live, revisionLink);
-      } else if (route.name === "Knowledge revision") {
-        const data = await api("revision", {
-          scope,
-          knowledge_scope: route.owner,
-          knowledge_id: route.id,
-          revision: route.ordinal,
-          include_global: route.owner === "global" && selection.include_global,
+      } else if (route.name === "Candidate review") {
+        await reviews.candidate(body, route, {
+          open,
+          live,
+          evidence,
+          revisionLink,
         });
+      } else if (route.name === "Review queue") {
+        reviews.queue(body, { open, live });
+      } else if (route.name === "Preview publication") {
+        reviews.publication(body, route, { open, live });
+      } else if (route.name === "Compare revisions") {
+        compareRevisions(body, api, selection, route, live);
+      } else if (route.name === "Knowledge revision") {
+        const data = await api(
+          "revision",
+          typeof route.ordinal === "string"
+            ? reviewRevisionRequest(
+              selection,
+              route.id,
+              route.owner,
+              route.ordinal,
+            )
+            : {
+              scope,
+              knowledge_scope: route.owner,
+              knowledge_id: route.id,
+              revision: route.ordinal,
+              include_global: route.owner === "global" &&
+                selection.include_global,
+            },
+        );
         if (!live()) return;
         const r = data.revision;
         if (
-          r.knowledge_id !== route.id || r.revision !== route.ordinal ||
+          r.knowledge_id !== route.id ||
+          (data.revision_json
+              ? revisionFields(data.revision_json).get("revision")
+              : reviewOrdinal(r.revision)) !== reviewOrdinal(route.ordinal) ||
           r.scope !== route.owner
         ) {
           throw new Error(
@@ -427,7 +485,7 @@ async function mountLearning(page, api, selection, current, openActivity) {
           element("h2", r.statement || "Statement unavailable"),
           facts([
             ["Knowledge ID", r.knowledge_id],
-            ["Revision", r.revision],
+            ["Revision", route.ordinal],
             ["Scope", r.scope],
             ["Kind", r.knowledge_kind || null],
             ["Lifecycle", r.lifecycle || null],
@@ -446,6 +504,25 @@ async function mountLearning(page, api, selection, current, openActivity) {
             ["Reviewed", learningTime(r.review?.reviewed_at)],
           ]),
         );
+        body.append(
+          action(
+            "Compare revisions",
+            () => open({ ...route, name: "Compare revisions" }),
+          ),
+        );
+        if (r.scope === scope) {
+          body.append(
+            action(
+              "Preview publication",
+              () =>
+                open({
+                  ...route,
+                  name: "Preview publication",
+                  privateRead: data,
+                }),
+            ),
+          );
+        }
         if (r.procedure) {
           body.append(element("pre", JSON.stringify(r.procedure, null, 2)));
         }

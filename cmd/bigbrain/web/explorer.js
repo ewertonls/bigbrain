@@ -54,6 +54,7 @@ async function mountWorkspace(api, local) {
     edgeToInspect = "",
     back = [],
     activitySession,
+    reviews,
     recent = [],
     cursor = "";
   function scope() {
@@ -156,6 +157,7 @@ async function mountWorkspace(api, local) {
         const loaded = await api("status");
         if (!current()) return;
         status = loaded;
+        reviews = learningReviews(api, status);
         if (status.binding.models_only || status.daemon.state !== "running") {
           view = "settings";
           markTab();
@@ -254,7 +256,7 @@ async function mountWorkspace(api, local) {
         await mountLearning(page, api, s, current, (session) => {
           activitySession = session;
           return move("activity");
-        });
+        }, reviews);
       } else if (view === "memories") {
         page.append(
           heading(

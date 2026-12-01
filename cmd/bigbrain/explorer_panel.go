@@ -22,11 +22,12 @@ func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser,
 	p := pluginOptions{cwd: workspace, include: true, session: session, state: os.Getenv("BIGBRAIN_CODEX_STATE")}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	v := viewer{workspace: p, db: db}
-	_, err := v.currentBinding(ctx, true)
+	bound, err := v.currentBinding(ctx, true)
 	cancel()
 	if err != nil {
 		return err
 	}
+	v.learningReview = review && sessionReviewBinding(bound)
 	defer v.install.stop()
 	if session != "" {
 		v.dir, err = p.stateDir()
@@ -59,10 +60,12 @@ func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser,
 			return nil, err
 		}
 		b := status.Binding
-		return map[string]any{"binding": map[string]any{"scope": b.Scope, "include_global": b.IncludeGlobal, "session_id": b.Session, "models_only": b.ModelsOnly}, "daemon": status.Daemon}, nil
+		return map[string]any{"binding": map[string]any{"scope": b.Scope, "include_global": b.IncludeGlobal, "session_id": b.Session, "models_only": b.ModelsOnly}, "daemon": status.Daemon,
+			"learning_review_writable": status.LearningReviewWritable}, nil
 	})
 	appOnly := mcp.Meta{"ui": map[string]any{"visibility": []string{"app"}}}
 	addExplorerLearningTools(server, &v, appOnly)
+	addExplorerReviewTools(server, &v, appOnly)
 	for _, spec := range viewerModelTools {
 		tool := &mcp.Tool{Name: "explorer_" + spec.name, Description: spec.description, Meta: appOnly,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !spec.write}}

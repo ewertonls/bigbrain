@@ -35,10 +35,11 @@ async function act($, panel, action) {
   }
 }
 
-async function open($) {
+async function open($, review = false) {
   const previous = active
   const panel = {
     session: '',
+    review,
     cwd: '',
     page: 'setup',
     term: '',
@@ -67,6 +68,8 @@ async function open($) {
       const status = await request($, panel, 'status')
       if (status.binding.session_id !== panel.session) throw new Error('Viewer session changed.')
       panel.binding = status.binding
+      panel.learningWritable = review && status.learning_review_writable === true
+      panel.databaseID = status.daemon?.database_id
       panel.daemon = status.daemon?.state || 'unknown'
       panel.scope = status.binding.models_only ? 'global' : status.binding.include_global === false ? 'project' : 'combined'
       panel.actions = workspace($, panel)
@@ -84,12 +87,12 @@ export function register(on) {
     await disconnect()
     await $.command.register({
       name: 'bigbrain-explorer',
-      description: 'Browse project memories, review handoffs and manage embedding models',
+      description: 'Browse project memories. Add review to review and publish knowledge in this session.',
     })
     return next(e)
   })
-  on('command.run', { command: 'bigbrain-explorer' }, async ($) => {
-    await open($)
+  on('command.run', { command: 'bigbrain-explorer' }, async ($, e) => {
+    await open($, (e.args || '').trim() === 'review')
     return {}
   })
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
@@ -97,7 +100,7 @@ export function register(on) {
     const panel = active
     if (panel?.session && !await sameSession($, panel)) await disconnect(panel)
     const current = active
-    return draw($, e, current, (action) => act($, current, action), () => open($))
+    return draw($, e, current, (action) => act($, current, action), () => open($, current?.review))
   })
   on('ui.message', async ($, e, next) => {
     if (e.requestId === paneId && e.element === 'model-transfer') {

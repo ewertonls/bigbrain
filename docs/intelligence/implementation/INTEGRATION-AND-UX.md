@@ -148,6 +148,8 @@ Reuse existing review patterns: selected items, exact reviewed revisions, disabl
 
 A stale-version error should preserve the user's unsubmitted edits and show what changed. Do not silently apply an old review to a new proposal revision. Batch review must report partial outcomes accurately.
 
+The implemented Explorer binds review mode to the selected project, database and session. The local HTTP bridge and app-only MCP tools preserve the saved CLI request, expected revision, source snapshot and idempotency key for each selection. A batch can contain up to 16 decisions. A successful retry returns the original receipt. The review queue displays the daemon's result for each item. [Review workflow](../../../integrations/README.md#review-a-knowledge-revision) · [Native two-reviewer acceptance](../../../tests/acceptance/explorer_review.py)
+
 ## 7. Revision comparison and adaptive strategies
 
 **Entry points:** lesson/strategy detail → History or Compare, or a proposed update.

@@ -781,3 +781,16 @@ summary {
 .catalog-model small, .transfer small, .transfer progress { display: block; }
 .directory-picker input { width: 100%; margin: 8px 0; }
 .transfer progress { width: 100%; margin: 8px 0; accent-color: var(--teal); }
+.review-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 8px 20px;
+}
+.review-comparison pre {
+  margin-top: 4px;
+}
+.change-label {
+  margin-inline-start: 8px;
+  font-weight: normal;
+  color: var(--muted);
+}

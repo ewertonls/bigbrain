@@ -56,3 +56,22 @@ func TestLearningCanonicalJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestLearningEnvelopePreservesNativeDecoderSemantics(t *testing.T) {
+	type saved struct {
+		Request string `json:"request"`
+	}
+	source := `{"request":"` + strings.Repeat("x", MaxLearningBytes) + `"}`
+	if err := DecodeLearningRequest(strings.NewReader(source), new(saved)); err == nil {
+		t.Fatal("native request limit changed")
+	}
+	var have saved
+	if err := DecodeLearningEnvelope(strings.NewReader(source), &have, len(source)); err != nil || len(have.Request) != MaxLearningBytes {
+		t.Fatalf("larger wrapper: %v", err)
+	}
+	for _, bad := range []string{`{"request":"one","request":"two"}`, `{"Request":"alias"}`, `{"request":"\ud800"}`, `{"extra":1}`, `{"request":null}`} {
+		if err := DecodeLearningEnvelope(strings.NewReader(bad), new(saved), MaxLearningBytes*2); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}

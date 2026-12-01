@@ -57,7 +57,7 @@ export function draw($, event, p, run, reopen) {
   const a = p.actions
   const project = p.binding.scope.replace(/^project:/, '')
   const scopeTitle = p.scope === 'global' ? 'Global' : project
-  const tab = ({ detail: 'memories', episode: 'learning' })[p.page] || p.page
+  const tab = ({ detail: 'memories', episode: 'learning', 'knowledge-review': 'learning' })[p.page] || p.page
   const goGraph = (id) => {
     p.trail = []
     return a.graph(id)
@@ -348,8 +348,8 @@ export function draw($, event, p, run, reopen) {
         if (node.id !== p.seed) body.push(button('follow', 'Explore neighbors', () => a.follow(node.id)))
       }
     }
-  } else if (p.page === 'learning' || p.page === 'episode') {
-    body.push(...learningView(p, { heading, txt, muted, button, fact }))
+  } else if (p.page === 'learning' || p.page === 'episode' || p.page === 'knowledge-review') {
+    body.push(...learningView(p, { heading, txt, muted, button, fact, Input, refresh: () => $.ui.invalidate('ui.render') }))
   } else if (p.page === 'activity') {
     body.push(heading('Brain activity'))
     if (p.scope !== 'global') {

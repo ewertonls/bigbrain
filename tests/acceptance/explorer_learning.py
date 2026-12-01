@@ -25,15 +25,18 @@ from qualified_loop import (
 
 
 @contextmanager
-def viewer(session, workspace):
+def viewer(
+    session, workspace, *, review=False, include_global=False, connect_only=True
+):
     process = subprocess.Popen(
         [
             session.binary,
             "--db",
             session.db,
             "ui",
-            "--connect-only",
-            "--include-global=false",
+            *(["--connect-only"] if connect_only else []),
+            "--include-global=" + str(include_global).lower(),
+            *(["--review"] if review else []),
             "--cwd",
             workspace,
             "--session",

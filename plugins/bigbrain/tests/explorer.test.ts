@@ -451,3 +451,82 @@ test('inspects scoped experience, application, evidence and exact advice in the 
   expect(await ui.find({ type: 'Text', text: 'Release review' })).toBeUndefined()
   expect(calls.filter(op => op === 'briefing').length).toBe(1)
 })
+
+test('queues exact knowledge decisions, retains a lost acknowledgement and publishes only the previewed fields', { timeoutMs: 30000 }, async ($, on) => {
+  const scope = 'project:demo', session = 'review-chat'
+  const proposal = { id: 'candidate', scope, lifecycle: 'candidate', statement: 'Check the package', source_snapshot: 'a'.repeat(64),
+    applies_when: { field: 'target.os', op: 'eq', value: 'linux' }, excluded_when: [], verification_recipe: ['Run the install check'],
+    rationale: 'The first release missed its dependency', supporting_evidence_ids: ['private-trace'], contrary_evidence_ids: [], base: { knowledge_id: 'prior-family', expected_revision: Number('9007199254740993') } }
+  const revision = { scope, knowledge_id: 'family', revision: 1, lifecycle: 'qualified', statement: proposal.statement, approved_source: 'Private inspection' }
+  const fields = JSON.stringify({knowledge_kind:'warning', statement:'Verify the public package.', applies_when:proposal.applies_when,
+    excluded_when:[], verification_recipe:['Check the installed binary'], approved_source:'Public release notes',
+    review:{reviewer:'reviewer',policy_version:'v1',reviewed_at:'2026-11-30T12:00:00Z'}})
+  const attempts: string[] = []
+  on('session.id', () => ({ value: session }))
+  on('session.cwd', () => ({ value: '/review-demo' }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.spawn', async function* (_, e) {
+    expect(e.argv.includes('--review')).toBe(true)
+    yield { stream: 'stdout', text: 'http://127.0.0.1:9711/#secret\n' }
+    return { value: { code: 0, signal: null } }
+  })
+  on('http.fetch', (_, e) => {
+    const op = new URL(e.url).pathname.slice(5), q = JSON.parse((e.init.body as string) || '{}')
+    let result: unknown
+    switch (op) {
+      case 'status': result = { binding: { scope, session_id: session }, daemon: { state: 'running', database_id: 'db' }, learning_review_writable: true }; break
+      case 'browse': result = { memories: [] }; break
+      case 'drafts': result = []; break
+      case 'experiences': result = { experiences: [{ id: 'ep', goal: 'Deliver the package', task_id: 'release' }] }; break
+      case 'experience': result = { experience: { id: 'ep', goal: 'Verify', task_id: 'release', producer: { agent: 'builder' }, context: {} },
+        attempts: [], assessments: [], applications: [], candidates: [{ id: proposal.id, status: 'candidate', statement: proposal.statement, knowledge_id: 'family', revision: 1 }], evidence_ids: [] }; break
+      case 'review_candidate': result = { candidate: proposal, expected_review_id: null, expected_revision_text: '9007199254740993', base_evidence: { supporting_evidence_ids: ['retired-proof'], required_support_count: 2, contrary_evidence_ids: [] }, evidence_status: { 'private-trace': 'invalidated', 'retired-proof': 'uninspected' }, candidate_json: JSON.stringify(proposal).replace('9007199254740992','9007199254740993') }; break
+      case 'revision': result = { revision, support_status: 'current' }; break
+      case 'publication_preview':
+        expect(q.request_json).toContain(fields)
+        result = { knowledge_id: 'family', expected_revision_text: '1', source_snapshot: 'b'.repeat(64), public_fields_json: fields }; break
+      case 'review_batch':
+        expect([q.scope, q.session_id, q.database_id]).toEqual([scope,session,'db'])
+        attempts.push(JSON.stringify(q.items))
+        if (attempts.length === 1) return { value: { ok: false, status: 503, headers: {}, text: '' } }
+        result = { items: q.items.map((i: {id:string,operation:string,request_json:string,approve?:boolean}) => {
+          if (i.operation === 'publish') {
+            expect(i.approve).toBe(true)
+            expect(i.request_json).toContain(fields)
+            expect(i.request_json.includes('private-trace')).toBe(false)
+            return { id: i.id, result: { id: 'global-family', replayed: false } }
+          }
+          expect(i.operation).toBe('revise')
+          expect(i.request_json).toContain('"expected_revision":9007199254740993')
+          expect(JSON.parse(i.request_json).review.reviewer).toBe('reviewer')
+          return { id: i.id, result: { id: 'local-review', replayed: true } }
+        }) }; break
+      default: throw Error(op)
+    }
+    return { value: { ok: true, status: 200, headers: {}, text: JSON.stringify({ result }) } }
+  })
+  await $.command.run({ command: 'bigbrain-explorer', args: 'review' })
+  const ui = await $.ui.mount(pane)
+  await ui.press({ key: 'learning' })
+  await ui.press({ key: 'experience-ep' })
+  await ui.press({ key: 'review-candidate-candidate' })
+  expect(await ui.find({ type: 'Text', text: 'private-trace · invalidated' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /retired-proof · uninspected/ })).toBeDefined()
+  await ui.input({ key: 'knowledge-reviewer', text: 'reviewer', kind: 'submit' })
+  await ui.input({ key: 'knowledge-policy', text: 'v1', kind: 'submit' })
+  await ui.input({ key: 'knowledge-rationale', text: 'Observed the install result', kind: 'submit' })
+  await ui.press({ key: 'queue-revise' })
+  await ui.press({ key: 'submit-reviews' })
+  await ui.press({ key: 'submit-reviews' })
+  expect(attempts[0]).toBe(attempts[1])
+  expect(await ui.find({ type: 'Text', text: 'local-review' })).toBeDefined()
+  await ui.press({ key: 'back-episode' })
+  await ui.press({ key: 'revision-candidate' })
+  await ui.press({ key: 'public-projection' })
+  await ui.input({ key: 'public-fields', text: fields, kind: 'submit' })
+  await ui.press({ key: 'preview-fields' })
+  expect(await ui.find({ type: 'Text', text: fields })).toBeDefined()
+  await ui.press({ key: 'approve-publication' })
+  await ui.press({ key: 'submit-reviews' })
+  expect(await ui.find({ type: 'Text', text: 'global-family' })).toBeDefined()
+})

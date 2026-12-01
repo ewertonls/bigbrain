@@ -85,6 +85,16 @@ with `codex plugin remove bigbrain@bigbrain-local`. Verify in a new session
 that its hooks are absent. Removal preserves the separately installed native
 binary, canonical database, pending drafts and frozen retry manifests.
 
+### Review a knowledge revision
+
+Open `bigbrain ui --review --session SESSION_ID` in the bound workspace. In **Learning**, choose an experience and **Review candidate**. Inspect the source evidence, proposed conditions, exceptions, reviewer history and exact base revision. **Compare revisions** on a knowledge revision lets you inspect two ordinals side by side. When another reviewer has advanced the head, the candidate view retains the original base and shows the intervening revision.
+
+Select a decision and enter the reviewer and policy version configured for the project. A local candidate decision also records a rationale. Add each intended action to **Review queue**, then submit the selected items. Each item receives its own receipt or error. A stale item can be refreshed and reviewed again. After a lost acknowledgement, retry the original item to recover its receipt. A successful item stays visible when another item fails.
+
+To transfer an accepted revision, open **Preview publication** and enter the fields intended for other projects. The daemon returns the exact public projection, including its public source and reviewer. Review and approve those fields before queuing the publication. The receiving project can inspect the new global ID and revision with global visibility enabled. [Public field contract](../docs/intelligence/contracts/learning-wire-v1.md)
+
+The desktop MCP panel uses the same review controls with `--explorer-session SESSION_ID --explorer-review`. In Claude Code, invoke `/bigbrain-explorer review` to open its writable native pane. A normal launch supports inspection. [Explorer registration](#open-explorer-beside-a-desktop-conversation)
+
 ### Exported procedure drafts
 
 `bigbrain skill export` writes one `SKILL.md`. The fixed `name` and `description` frontmatter use the Agent Skills layout recognized by the packaged Codex and Claude Code integrations. The Markdown body carries the applicability, exceptions, named parameters, expected observations, hazards, verification recipe and approved source revision. A host that only reads ordinary Markdown can display the same complete document. Conditions and stop checks require evaluation in the receiving environment.
@@ -121,6 +131,7 @@ release. Each context emission records its origin, byte count and number of
 memories. A reviewed handoff records the reviewed revision and its saved,
 dismissed, partial or uncertain outcome. Previews and page reads do not add
 events. Prompts, sources, excerpts and draft bodies stay out of the log.
+
 
 **Recent activity** shows up to 20 active memories in the selected scope and
 the latest observed hook times for the pinned session in project plus global.

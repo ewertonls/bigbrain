@@ -18,9 +18,15 @@ const MaxLearningResponseBytes = 1 << 20
 // Represent required nullable fields with pointers and retain their null in JSON.
 // This lets us distinguish an explicit null from an absent field, even in nested objects.
 func DecodeLearningRequest(body io.Reader, dst any) error {
-	data, err := io.ReadAll(io.LimitReader(body, MaxLearningBytes+1))
-	if err != nil || len(data) > MaxLearningBytes || !utf8.Valid(data) || !validLearningEscapes(data) {
-		return NewError("INVALID_REQUEST", "Expected at most 65536 bytes of UTF-8 JSON.")
+	return DecodeLearningEnvelope(body, dst, MaxLearningBytes)
+}
+
+// DecodeLearningEnvelope also supports a bounded wrapper around saved native requests.
+// Callers decode each saved request with the ordinary native wire limit.
+func DecodeLearningEnvelope(body io.Reader, dst any, maxBytes int) error {
+	data, err := io.ReadAll(io.LimitReader(body, int64(maxBytes)+1))
+	if err != nil || len(data) > maxBytes || !utf8.Valid(data) || !validLearningEscapes(data) {
+		return NewError("INVALID_REQUEST", fmt.Sprintf("Expected at most %d bytes of UTF-8 JSON.", maxBytes))
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
@@ -47,8 +53,8 @@ func DecodeLearningRequest(body io.Reader, dst any) error {
 	if err != nil {
 		return err
 	}
-	if len(encoded) > MaxLearningBytes {
-		return NewError("INVALID_REQUEST", "Canonical learning JSON exceeds 65536 bytes.")
+	if len(encoded) > maxBytes {
+		return NewError("INVALID_REQUEST", fmt.Sprintf("Canonical learning JSON exceeds %d bytes.", maxBytes))
 	}
 	typed = json.NewDecoder(bytes.NewReader(encoded))
 	typed.UseNumber()

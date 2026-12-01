@@ -17,7 +17,7 @@ export async function startViewer($, panel) {
   const binding = ['--cwd', panel.cwd, '--session', panel.session]
   if (panel.closed) return
   const child = $.process.spawn({
-    argv: [launcher, '--claude', 'ui', '--connect-only', ...binding],
+    argv: [launcher, '--claude', 'ui', '--connect-only', ...(panel.review ? ['--review'] : []), ...binding],
     cwd: panel.cwd,
   })
   panel.child = child

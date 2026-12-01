@@ -27,7 +27,7 @@ func verifyExplorerPanel(c cli) {
 		return r
 	}
 	require(browse("global").IsError, "unconfigured workspace exposed global memories")
-	learningTools := []string{"explorer_experiences", "explorer_experience", "explorer_evidence", "explorer_application", "explorer_revision", "explorer_briefing"}
+	learningTools := []string{"explorer_experiences", "explorer_experience", "explorer_evidence", "explorer_application", "explorer_revision", "explorer_briefing", "explorer_review_candidate", "explorer_publication_preview"}
 	for _, name := range learningTools {
 		result, err := auto.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{"scope": "project:A"}})
 		check(err)
@@ -135,16 +135,22 @@ func verifyExplorerPanel(c cli) {
 		require(!card.IsError && strings.Contains(string(raw), draft.ID), "missing staged card")
 		list, err := pinned.ListTools(ctx, nil)
 		check(err)
-		hasSave := false
+		hasSave, hasReviews := false, false
 		for _, tool := range list.Tools {
+			if tool.Name == "explorer_review_batch" {
+				hasReviews = true
+				meta, _ := json.Marshal(tool.Meta)
+				require(!tool.Annotations.ReadOnlyHint && strings.Contains(string(meta), `"visibility":["app"]`), "knowledge review writes exposed outside the panel")
+			}
 			if tool.Name == "explorer_save" {
 				hasSave = true
 				meta, _ := json.Marshal(tool.Meta)
 				require(!tool.Annotations.ReadOnlyHint && strings.Contains(string(meta), `"visibility":["app"]`), "review writes exposed to model")
 			}
 		}
-		require(hasSave == writable, "review capability mismatch")
+		require(hasSave == writable && hasReviews == writable, "review capability mismatch")
 		if writable {
+			verifyPanelReviewBatch(local, pcall)
 			require(pcall("explorer_save", map[string]any{"id": draft.ID, "revision": draft.Revision + 1}).IsError, "accepted an unreviewed revision")
 			for range 2 {
 				require(!pcall("explorer_save", map[string]any{"id": draft.ID, "revision": draft.Revision}).IsError, "save or replay failed")
@@ -173,6 +179,42 @@ func verifyExplorerPanel(c cli) {
 	require(call("explorer_query", q).IsError, "panel followed a changed project binding")
 	require(call("explorer_experiences", map[string]any{"scope": "project:B"}).IsError, "experience list followed a changed binding")
 	require(browse("project:B").IsError, "automatic Explorer followed a changed project binding")
+}
+
+func verifyPanelReviewBatch(c cli, call func(string, any) *mcp.CallToolResult) {
+	t := revisionTrial{cli: c, pin: status(c).DatabaseID}
+	draft := t.propose("panel-review", "Inspect the package outside the source tree.", nil)
+	detail := call("explorer_review_candidate", map[string]any{"scope": revisionScope, "proposal_id": draft.id})
+	data, err := json.Marshal(detail.Meta["bigbrain"])
+	check(err)
+	require(!detail.IsError && strings.Contains(string(data), draft.snapshot), "panel missed the reviewed snapshot")
+	req := protocol.KnowledgeQualifyRequest{Scope: revisionScope, Key: "panel-decision", ProposalID: draft.id, SourceSnapshot: draft.snapshot, Decision: "narrow",
+		Rationale: "Record the target platform before offering the rule.", ReviewAttribution: protocol.ReviewAttribution{Reviewer: "reader", PolicyVersion: "panel-v1", ReviewedAt: revisionTime}}
+	raw, err := json.Marshal(req)
+	check(err)
+	batch := map[string]any{"scope": revisionScope, "database_id": t.pin, "session_id": "panel-session", "items": []map[string]any{
+		{"id": "invalid", "operation": "qualify", "request_json": "{}"}, {"id": "selected", "operation": "qualify", "request_json": string(raw)},
+	}}
+	var saved string
+	for i := range 2 {
+		answer := call("explorer_review_batch", batch)
+		data, err := json.Marshal(answer.Meta["bigbrain"])
+		check(err)
+		var result struct {
+			Items []struct {
+				ID     string
+				Result protocol.WriteResult
+				Error  *protocol.Error
+			}
+		}
+		check(json.Unmarshal(data, &result))
+		require(!answer.IsError && len(result.Items) == 2 && result.Items[0].Error != nil &&
+			result.Items[1].ID == "selected" && result.Items[1].Result.ID != "" && result.Items[1].Result.Replayed == (i == 1), "panel batch outcomes: %s", data)
+		if i == 1 {
+			require(result.Items[1].Result.ID == saved, "panel retry changed the review identity")
+		}
+		saved = result.Items[1].Result.ID
+	}
 }
 
 // Exercise each app-only read against the same scoped native data and retain
