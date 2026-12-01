@@ -1,0 +1,35 @@
+digraph BigBrain {
+graph [rankdir=TB, bgcolor="#F8FAFC", pad="0.36", nodesep="0.38", ranksep="0.48", fontname="DejaVu Sans", fontsize=20, fontcolor="#162A43", labelloc=t, labeljust=l, compound=true, newrank=true, splines=polyline, outputorder=edgesfirst, dpi=145];
+node [shape=box, style="rounded,filled", color="#C8D5E3", fillcolor="#FFFFFF", fontname="DejaVu Sans", fontsize=11, fontcolor="#162A43", margin="0.18,0.13", penwidth=1.2];
+edge [color="#7D90A8", arrowsize=0.7, penwidth=1.25, fontname="DejaVu Sans", fontsize=9, fontcolor="#52657E"];
+label=<<B>From one project's difficulty to reusable advice</B><BR/><FONT POINT-SIZE="10" COLOR="#52657E">HYPOTHETICAL EXAMPLE  |  Transfer the reviewed lesson, preserve private sources</FONT>>;
+subgraph cluster_origin { label=<<FONT POINT-SIZE="11"><B>PROJECT A / PRIVATE</B></FONT>>; color="#DCE5EF"; fillcolor="#FFFFFF"; style="rounded,filled"; margin=16;
+problem [label=<<B>Native package fails after installation</B><BR/><FONT POINT-SIZE="10">A required shared library cannot be resolved</FONT>>, fillcolor="#FAECEB", color="#D6AAA5"];
+repair [label=<<B>A corrected package passes its check</B><BR/><FONT POINT-SIZE="10">Record the actual loader / install evidence</FONT>>, fillcolor="#EAF1FB", color="#A9BEDD"];
+candidate [label=<<B>Proposed generalization</B><BR/><FONT POINT-SIZE="10">Validate native distribution outside the checkout</FONT>>, fillcolor="#FFF4DF", color="#D6B573"];
+revision [label="Qualified project revision", fillcolor="#E4F4F0", color="#7FB8AD"];
+candidate -> revision [label="local review"];
+problem -> repair [label="attempt and observation"];
+problem -> candidate [style=dashed, label="failure evidence"];
+repair -> candidate [label="supporting evidence"];
+
+}
+subgraph cluster_global { label=<<FONT POINT-SIZE="11"><B>GLOBAL / APPROVED</B></FONT>>; color="#DCE5EF"; fillcolor="#FFFFFF"; style="rounded,filled"; margin=16;
+published [label=<<B>Qualified reusable lesson</B><BR/><FONT POINT-SIZE="10">Advice + conditions + approved public reference</FONT>>, fillcolor="#E4F4F0", color="#7FB8AD"];
+privacy [label=<<B>Private source IDs and rationale stay in A</B><BR/><FONT POINT-SIZE="10">No automatic transfer of private evidence</FONT>>, shape=note, fillcolor="#F6FAF9", color="#B5D3CB"];
+published -> privacy [style=dashed, arrowhead=none];
+
+}
+subgraph cluster_target { label=<<FONT POINT-SIZE="11"><B>PROJECT B / PRIVATE</B></FONT>>; color="#DCE5EF"; fillcolor="#FFFFFF"; style="rounded,filled"; margin=16;
+newtask [label=<<B>New Go project with a native dependency</B><BR/><FONT POINT-SIZE="10">Different library; relevant distribution conditions</FONT>>, fillcolor="#EAF1FB", color="#A9BEDD"];
+match [label=<<B>Check applicability</B><BR/><FONT POINT-SIZE="10">Conditions match • exclusions do not</FONT>>, fillcolor="#FFF4DF", color="#D6B573"];
+use [label=<<B>Apply and verify</B><BR/><FONT POINT-SIZE="10">Clean install check + local outcome receipt</FONT>>, fillcolor="#E4F4F0", color="#7FB8AD"];
+newtask -> match;
+match -> use [label="eligible advice"];
+
+}
+revision -> published [label="review exact public fields", color="#2A8476", penwidth=1.7];
+published -> match [label="public advice only", color="#2A8476", penwidth=1.7];
+
+}
+

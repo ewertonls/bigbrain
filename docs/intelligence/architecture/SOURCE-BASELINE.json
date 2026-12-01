@@ -1,0 +1,351 @@
+{
+  "schema_version": 1,
+  "repository": "ewertonls/bigbrain",
+  "branch": "main",
+  "commit": "4baf1c02472d497e6cd87ef82991387d99bb06f3",
+  "commit_date": "2026-11-30T14:39:35Z",
+  "tree_sha": "76c1aca230e158af6edfd28cd3a21a03ed5a242d",
+  "access_date": "2026-11-30",
+  "review_mode": "read-only selected source inspection; no execution",
+  "source_files_read": [
+    {
+      "path": ".kadai.yaml",
+      "blob_sha": "3cf40277d4ded99e71f95af696df392731f3f6df",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/.kadai.yaml",
+      "characters": 87
+    },
+    {
+      "path": "Makefile",
+      "blob_sha": "50864d7e277dd896828c721a66d800abe1fc5e63",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/Makefile",
+      "characters": 1659
+    },
+    {
+      "path": "README.md",
+      "blob_sha": "b449e8c26d8711405ead0161c12dc8e440984a7c",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/README.md",
+      "characters": 34020
+    },
+    {
+      "path": "ROADMAP.md",
+      "blob_sha": "93c814f4411b9d73bbeb592fa13de8f1d49a9cda",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/ROADMAP.md",
+      "characters": 1682
+    },
+    {
+      "path": "cmd/bigbrain/automation.go",
+      "blob_sha": "ec1084234d3f03f09f7be8ff873100c53ee4cb52",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/automation.go",
+      "characters": 2019
+    },
+    {
+      "path": "cmd/bigbrain/context.go",
+      "blob_sha": "fea47c9fff65590b7d525ce56ea93d3aaa8bbfe1",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/context.go",
+      "characters": 5863
+    },
+    {
+      "path": "cmd/bigbrain/handoff.go",
+      "blob_sha": "d9a420ed2db7ca1b996c884d9efb45f941c95a57",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/handoff.go",
+      "characters": 4997
+    },
+    {
+      "path": "cmd/bigbrain/handoff_save.go",
+      "blob_sha": "995775f56fd15d1cab04e44f7eae66a39e4c32c7",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/handoff_save.go",
+      "characters": 4081
+    },
+    {
+      "path": "cmd/bigbrain/hook.go",
+      "blob_sha": "a064faf4b12589636e8f16ccfec97100bdd1bcae",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/hook.go",
+      "characters": 4884
+    },
+    {
+      "path": "cmd/bigbrain/main.go",
+      "blob_sha": "77764a1c62bc2502db3b73ae482ac48830e73fa6",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/main.go",
+      "characters": 27022
+    },
+    {
+      "path": "cmd/bigbrain/plugin.go",
+      "blob_sha": "dbbaa9d851971c858aa9cac96505cbcefe4e5d06",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/plugin.go",
+      "characters": 4819
+    },
+    {
+      "path": "cmd/bigbrain/plugin_state.go",
+      "blob_sha": "f5800c286c1ebb012b80a5500791d96e62c282c7",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/cmd/bigbrain/plugin_state.go",
+      "characters": 2026
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "blob_sha": "c4743b5dbb203e041f7295ade0fab6bf743409fa",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/docs/ARCHITECTURE.md",
+      "characters": 12874
+    },
+    {
+      "path": "go.mod",
+      "blob_sha": "16a79110c730509ce592914d7e26ab18c1bebcd3",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/go.mod",
+      "characters": 1086
+    },
+    {
+      "path": "integrations/README.md",
+      "blob_sha": "2145394b4c507fe8b19837f3e8c5b9039131f1c6",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/integrations/README.md",
+      "characters": 12112
+    },
+    {
+      "path": "internal/daemon/server.go",
+      "blob_sha": "e5cfa73ab9161d42c945d7e402e8a26be156b96f",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/daemon/server.go",
+      "characters": 10561
+    },
+    {
+      "path": "internal/mcp/server.go",
+      "blob_sha": "79f5cee2608eddd824cc34d64361b94a911153ed",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/mcp/server.go",
+      "characters": 7024
+    },
+    {
+      "path": "internal/modelcatalog/catalog.go",
+      "blob_sha": "5df5b023979886df71587999382b27cdf760111f",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/modelcatalog/catalog.go",
+      "characters": 7130
+    },
+    {
+      "path": "internal/modelsettings/settings.go",
+      "blob_sha": "c6596d225f399c64eb80fb046113ff79f5334b60",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/modelsettings/settings.go",
+      "characters": 6433
+    },
+    {
+      "path": "internal/protocol/browse.go",
+      "blob_sha": "5e0f51b7712a9971ffdf674d10e21c85e8de0f48",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/protocol/browse.go",
+      "characters": 775
+    },
+    {
+      "path": "internal/protocol/consolidation.go",
+      "blob_sha": "817380463aab603ede395e654e56660a94157e90",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/protocol/consolidation.go",
+      "characters": 2362
+    },
+    {
+      "path": "internal/protocol/feedback.go",
+      "blob_sha": "978e929fbc5bc9b94c7ebfa38d33d2cbb83c6c86",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/protocol/feedback.go",
+      "characters": 3906
+    },
+    {
+      "path": "internal/protocol/protocol.go",
+      "blob_sha": "48d7247ba421c5fc024b3395c997b339318264a4",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/protocol/protocol.go",
+      "characters": 8072
+    },
+    {
+      "path": "internal/protocol/publication.go",
+      "blob_sha": "8ef8fd1aa2119e721e7058d454db52a26ea3e812",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/protocol/publication.go",
+      "characters": 827
+    },
+    {
+      "path": "internal/protocol/reconciliation.go",
+      "blob_sha": "0705133979efeca8585b55dd4a4e8c6b29d96dd5",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/protocol/reconciliation.go",
+      "characters": 2105
+    },
+    {
+      "path": "internal/store/browse.go",
+      "blob_sha": "bb497aa711f6d1e61cb7f22dd828ce654e96d738",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/browse.go",
+      "characters": 1695
+    },
+    {
+      "path": "internal/store/consolidation.go",
+      "blob_sha": "3cba618986d7df19f0a71d0cc02a7807f4964944",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/consolidation.go",
+      "characters": 4778
+    },
+    {
+      "path": "internal/store/embeddings.go",
+      "blob_sha": "faa11220cce13c4fffbe094ac7b2a8b9e778e871",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/embeddings.go",
+      "characters": 4201
+    },
+    {
+      "path": "internal/store/feedback.go",
+      "blob_sha": "09eb095bfa43e091ef06976fdbdf65c163b12823",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/feedback.go",
+      "characters": 9284
+    },
+    {
+      "path": "internal/store/history.go",
+      "blob_sha": "29808135af3d426ebc0234b2914a35297285af4b",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/history.go",
+      "characters": 5583
+    },
+    {
+      "path": "internal/store/hybrid.go",
+      "blob_sha": "a8de3989c1257a2cb1a74533cdf94894b67064dd",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/hybrid.go",
+      "characters": 6697
+    },
+    {
+      "path": "internal/store/lifecycle.go",
+      "blob_sha": "1e7445733f8e9a89642f46b3e8386e985dfa94e2",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/lifecycle.go",
+      "characters": 4308
+    },
+    {
+      "path": "internal/store/propagation.go",
+      "blob_sha": "4fa728966249448f9d005520b36e0827e8b39310",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/propagation.go",
+      "characters": 6270
+    },
+    {
+      "path": "internal/store/publication.go",
+      "blob_sha": "df6067da87a2fe93e971af38cc3578874f6be75f",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/publication.go",
+      "characters": 1194
+    },
+    {
+      "path": "internal/store/reconciliation.go",
+      "blob_sha": "d76fbb3bba2ed712f8d2b3120d707a5e097ce2b5",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/reconciliation.go",
+      "characters": 1854
+    },
+    {
+      "path": "internal/store/retrieval.go",
+      "blob_sha": "0209e50d389d488cd9782d220d2167701edd6320",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/retrieval.go",
+      "characters": 3244
+    },
+    {
+      "path": "internal/store/schema.go",
+      "blob_sha": "aaf3a84d5f102d9779cb75481d60eb4706b1c232",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/schema.go",
+      "characters": 5670
+    },
+    {
+      "path": "internal/store/search.go",
+      "blob_sha": "51ee0450ec8df09f7c9ad3e9125b2c96043bdf1e",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/search.go",
+      "characters": 4590
+    },
+    {
+      "path": "internal/store/store.go",
+      "blob_sha": "64524de3f49919ca7d9b688a9c9268314a911883",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/store/store.go",
+      "characters": 8081
+    },
+    {
+      "path": "plugins/bigbrain/skills/checkpoint/SKILL.md",
+      "blob_sha": "b3d28d153241f9b05e69d37ac288852e7716c990",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/plugins/bigbrain/skills/checkpoint/SKILL.md",
+      "characters": 3325
+    },
+    {
+      "path": "plugins/bigbrain/skills/recall/SKILL.md",
+      "blob_sha": "4509779b47a8cde7e4e9f447c2516927451fd864",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/plugins/bigbrain/skills/recall/SKILL.md",
+      "characters": 1110
+    },
+    {
+      "path": "tasks/04-learning/01-consolidation.md",
+      "blob_sha": "e85306f43838df73903c6ae35a1fdf7aef7e104d",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/tasks/04-learning/01-consolidation.md",
+      "characters": 1262
+    },
+    {
+      "path": "tasks/04-learning/phase.md",
+      "blob_sha": "f2e5ad4cdf7aa341b5b292b90334dce14822ead8",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/tasks/04-learning/phase.md",
+      "characters": 992
+    },
+    {
+      "path": "tasks/07-embedding-models/03-daemon-status-gui.md",
+      "blob_sha": "15c28b862b326ffb8b7d4908df750f8ded9c2747",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/tasks/07-embedding-models/03-daemon-status-gui.md",
+      "characters": 3744
+    },
+    {
+      "path": "tasks/07-embedding-models/08-deferred-formats.md",
+      "blob_sha": "3874938079b15d4fda319d1a49eee8b928da1094",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/tasks/07-embedding-models/08-deferred-formats.md",
+      "characters": 583
+    },
+    {
+      "path": "tasks/07-embedding-models/phase.md",
+      "blob_sha": "ad4f3d7810ec9811701d033bd22d2c67912575d2",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/tasks/07-embedding-models/phase.md",
+      "characters": 1064
+    },
+    {
+      "path": "tests/acceptance/learning.go",
+      "blob_sha": "9c18e53063ae627fc9f7751c1fbf6757ca7a4aa2",
+      "url": "https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/tests/acceptance/learning.go",
+      "characters": 5594
+    }
+  ],
+  "tracked_agents_md_found": false,
+  "current_schema_version": 8,
+  "current_protocol_version": 1,
+  "kadai": {
+    "schema_version": 1,
+    "root": "tasks",
+    "prefix": "BB",
+    "timezone": "America/Maceio",
+    "next_id": "not assumed",
+    "examples": [
+      {
+        "id": "BB-0005",
+        "status": "done",
+        "path": "tasks/04-learning/phase.md"
+      },
+      {
+        "id": "BB-0027",
+        "status": "done",
+        "path": "tasks/04-learning/01-consolidation.md"
+      },
+      {
+        "id": "BB-0052",
+        "status": "todo",
+        "path": "tasks/07-embedding-models/phase.md"
+      },
+      {
+        "id": "BB-0055",
+        "status": "done",
+        "path": "tasks/07-embedding-models/03-daemon-status-gui.md"
+      },
+      {
+        "id": "BB-0060",
+        "status": "todo",
+        "path": "tasks/07-embedding-models/08-deferred-formats.md"
+      }
+    ]
+  },
+  "material_gaps": [
+    "No structured experience/application/outcome schema",
+    "No persistent strategy version lifecycle",
+    "Extractive grouping is not semantic generalization",
+    "Global publication omits structured proposal applicability",
+    "Existing feedback increments use/weight without outcome semantics",
+    "Reconciliation does not automatically change claim lifecycle",
+    "Task-time intent-aware recall absent from inspected hooks",
+    "Legacy confidence and usage are not calibrated success evidence"
+  ],
+  "not_verified": [
+    "build",
+    "tests execution",
+    "host integration execution",
+    "all test assertions",
+    "all open branch/issue changes"
+  ],
+  "source_file_count": 47,
+  "source_content_included": false,
+  "reproducibility_note": "Selected-file provenance manifest from the read-only review. Blob hashes and immutable URLs identify inspected inputs; no repository source is redistributed. Reconcile this snapshot with the actual checkout before task creation or implementation."
+}

@@ -1,0 +1,123 @@
+[
+  {
+    "contract_version": 1,
+    "kind": "knowledge_revision",
+    "knowledge_id": "global-relocation-check",
+    "revision": 1,
+    "scope": "global",
+    "knowledge_kind": "lesson",
+    "lifecycle": "qualified",
+    "statement": "For dynamically linked native dependencies, verify a copied package without development-only library paths.",
+    "applies_when": {
+      "all": [
+        {
+          "field": "language",
+          "op": "eq",
+          "value": "go"
+        },
+        {
+          "field": "build.linkage",
+          "op": "eq",
+          "value": "dynamic-native"
+        }
+      ]
+    },
+    "excluded_when": [],
+    "verification_recipe": [
+      "Copy the complete package to a clean directory outside the source checkout.",
+      "Launch without development-only library paths and verify native dependency resolution.",
+      "Run the relevant functional smoke check on the target platform."
+    ],
+    "approved_source": "Fictional, explicitly reviewed portable packaging guide; no private evidence references.",
+    "review": {
+      "reviewer": "fictional-authorized-reviewer",
+      "policy_version": "explicit-transfer-v1",
+      "reviewed_at": "2026-11-02T10:00:00Z"
+    }
+  },
+  {
+    "contract_version": 1,
+    "kind": "experience",
+    "id": "exp-packaging-02",
+    "scope": "project:second-package",
+    "task_id": "task-package-02",
+    "goal": "Package a different Go service with a shared C library for Linux.",
+    "context": {
+      "language": "go",
+      "target.os": "linux",
+      "target.arch": "arm64",
+      "build.linkage": "dynamic-native"
+    },
+    "producer": {
+      "agent": "fictional-codex-adapter",
+      "model": null,
+      "prompt_version": "proposal-template-v1",
+      "source": "Synthetic planning fixture; no command in this fixture was executed."
+    },
+    "started_at": "2026-11-03T10:00:00Z"
+  },
+  {
+    "contract_version": 1,
+    "kind": "attempt",
+    "id": "attempt-target",
+    "scope": "project:second-package",
+    "experience_id": "exp-packaging-02",
+    "approach": "Use platform-specific packaging and the transferable clean-directory verification principle.",
+    "evidence_ids": [
+      "e-target-check"
+    ],
+    "previous_attempt_id": null
+  },
+  {
+    "contract_version": 1,
+    "kind": "evidence",
+    "id": "e-target-check",
+    "scope": "project:second-package",
+    "text": "Fictional independent target check: the complete Linux package was copied outside the source checkout, launched with development-only library paths removed, resolved its bundled native dependency, and passed the target functional smoke check.",
+    "source": "fixture://second-package/clean-target-verification",
+    "origin": "tool_result",
+    "evidence_group_id": "episode-package-02",
+    "observed_at": "2026-11-03T10:20:00Z"
+  },
+  {
+    "contract_version": 1,
+    "kind": "application",
+    "id": "event-app-relocation-02",
+    "scope": "project:second-package",
+    "experience_id": "exp-packaging-02",
+    "attempt_id": "attempt-target",
+    "knowledge_id": "global-relocation-check",
+    "knowledge_revision": 1,
+    "state": "applied",
+    "context_fingerprint": "fixture-target-context-02",
+    "deviation": null,
+    "recorded_at": "2026-11-03T10:05:00Z",
+    "application_id": "app-relocation-02",
+    "previous_event_id": null,
+    "transition_reason": "Initial applied state reported by the fictional adapter."
+  },
+  {
+    "contract_version": 1,
+    "kind": "outcome",
+    "id": "assessment-application-02",
+    "scope": "project:second-package",
+    "target_kind": "application",
+    "target_id": "app-relocation-02",
+    "result": "success",
+    "verification": {
+      "kind": "deterministic_check",
+      "assessor": "fictional-tool-runner",
+      "check_description": "The copied target package launched without development-only library paths, resolved its native dependency, and passed the functional smoke check.",
+      "evidence_ids": [
+        "e-target-check"
+      ]
+    },
+    "observed_at": "2026-11-03T10:20:00Z",
+    "supersedes_assessment_id": null,
+    "utility": "unknown",
+    "execution_id": "execution-assessment-application-02",
+    "utility_assessor": null,
+    "utility_evidence_ids": [],
+    "utility_rationale": null
+  }
+]

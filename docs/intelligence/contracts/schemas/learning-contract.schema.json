@@ -1,0 +1,1048 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bigbrain:planning:learning-contract:1",
+  "title": "Proposed BigBrain learning design records; not the current wire API",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/evidence"
+    },
+    {
+      "$ref": "#/$defs/experience"
+    },
+    {
+      "$ref": "#/$defs/attempt"
+    },
+    {
+      "$ref": "#/$defs/outcome"
+    },
+    {
+      "$ref": "#/$defs/application"
+    },
+    {
+      "$ref": "#/$defs/knowledge_proposal"
+    },
+    {
+      "$ref": "#/$defs/knowledge_revision"
+    },
+    {
+      "$ref": "#/$defs/advice_request"
+    }
+  ],
+  "$defs": {
+    "condition": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/predicate"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1,
+              "maxItems": 16
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1,
+              "maxItems": 16
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "predicate": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "op": {
+              "const": "eq"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "required": [
+            "field",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "op": {
+              "const": "in"
+            },
+            "value": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "field",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "op": {
+              "enum": [
+                "version_gte",
+                "version_lt"
+              ]
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "scheme": {
+              "const": "semver"
+            }
+          },
+          "required": [
+            "field",
+            "op",
+            "value",
+            "scheme"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "producer": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "prompt_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "agent",
+        "model",
+        "prompt_version",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "deterministic_check",
+            "user_attestation",
+            "agent_assertion"
+          ]
+        },
+        "assessor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "check_description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "kind",
+        "assessor",
+        "check_description",
+        "evidence_ids"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "evidence"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^(global|project:.+)$",
+          "maxLength": 512
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "origin": {
+          "enum": [
+            "tool_result",
+            "user_statement",
+            "agent_summary"
+          ]
+        },
+        "evidence_group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "id",
+        "scope",
+        "text",
+        "source",
+        "origin",
+        "evidence_group_id",
+        "observed_at"
+      ],
+      "additionalProperties": false
+    },
+    "experience": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "experience"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^project:.+$",
+          "maxLength": 512
+        },
+        "task_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "producer": {
+          "$ref": "#/$defs/producer"
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "id",
+        "scope",
+        "task_id",
+        "goal",
+        "context",
+        "producer",
+        "started_at"
+      ],
+      "additionalProperties": false
+    },
+    "attempt": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "attempt"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^project:.+$",
+          "maxLength": 512
+        },
+        "experience_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "approach": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "previous_attempt_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "id",
+        "scope",
+        "experience_id",
+        "approach",
+        "evidence_ids",
+        "previous_attempt_id"
+      ],
+      "additionalProperties": false
+    },
+    "outcome": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "outcome"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^project:.+$",
+          "maxLength": 512
+        },
+        "target_kind": {
+          "enum": [
+            "experience",
+            "attempt",
+            "application"
+          ]
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "result": {
+          "enum": [
+            "success",
+            "failure",
+            "partial",
+            "unknown",
+            "blocked"
+          ]
+        },
+        "verification": {
+          "$ref": "#/$defs/verification"
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "supersedes_assessment_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "utility": {
+          "enum": [
+            "helpful",
+            "harmful",
+            "neutral",
+            "unknown"
+          ]
+        },
+        "utility_assessor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "utility_evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "utility_rationale": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "id",
+        "scope",
+        "target_kind",
+        "target_id",
+        "execution_id",
+        "result",
+        "verification",
+        "observed_at",
+        "supersedes_assessment_id",
+        "utility",
+        "utility_assessor",
+        "utility_evidence_ids",
+        "utility_rationale"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "success",
+                  "failure",
+                  "partial"
+                ]
+              },
+              "verification": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "deterministic_check",
+                      "user_attestation"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "verification": {
+                "properties": {
+                  "evidence_ids": {
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "target_kind": {
+                "enum": [
+                  "experience",
+                  "attempt"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "utility": {
+                "const": "unknown"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "utility": {
+                "enum": [
+                  "helpful",
+                  "harmful",
+                  "neutral"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "utility_assessor": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "utility_evidence_ids": {
+                "minItems": 1
+              },
+              "utility_rationale": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            }
+          }
+        }
+      ]
+    },
+    "application": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "application"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^project:.+$",
+          "maxLength": 512
+        },
+        "experience_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "application_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "previous_event_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transition_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "attempt_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "knowledge_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "knowledge_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "enum": [
+            "seen",
+            "applied",
+            "skipped"
+          ]
+        },
+        "context_fingerprint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "deviation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4000
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "id",
+        "scope",
+        "experience_id",
+        "application_id",
+        "previous_event_id",
+        "transition_reason",
+        "attempt_id",
+        "knowledge_id",
+        "knowledge_revision",
+        "state",
+        "context_fingerprint",
+        "deviation",
+        "recorded_at"
+      ],
+      "additionalProperties": false
+    },
+    "knowledge_proposal": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "knowledge_proposal"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^project:.+$",
+          "maxLength": 512
+        },
+        "knowledge_kind": {
+          "enum": [
+            "lesson",
+            "warning",
+            "preference",
+            "procedure"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "applies_when": {
+          "$ref": "#/$defs/condition"
+        },
+        "excluded_when": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "verification_recipe": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "supporting_evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "contrary_evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "minItems": 0,
+          "maxItems": 12
+        },
+        "producer": {
+          "$ref": "#/$defs/producer"
+        },
+        "source_snapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "base": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "knowledge_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "expected_revision": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "knowledge_id",
+                "expected_revision"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "id",
+        "scope",
+        "knowledge_kind",
+        "statement",
+        "applies_when",
+        "excluded_when",
+        "verification_recipe",
+        "supporting_evidence_ids",
+        "contrary_evidence_ids",
+        "rationale",
+        "limitations",
+        "producer",
+        "source_snapshot",
+        "base"
+      ],
+      "additionalProperties": false,
+      "$comment": "Illustrative common envelope for the initial lesson/warning loop. Procedure-specific structure and preference origin/precedence metadata must be finalized in INT-023 and INT-024; this envelope alone is not the complete contract for those capabilities."
+    },
+    "knowledge_revision": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "knowledge_revision"
+        },
+        "knowledge_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^(global|project:.+)$",
+          "maxLength": 512
+        },
+        "knowledge_kind": {
+          "enum": [
+            "lesson",
+            "warning",
+            "preference",
+            "procedure"
+          ]
+        },
+        "lifecycle": {
+          "enum": [
+            "candidate",
+            "qualified",
+            "disputed",
+            "superseded",
+            "retired"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "applies_when": {
+          "$ref": "#/$defs/condition"
+        },
+        "excluded_when": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "verification_recipe": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "approved_source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "review": {
+          "type": "object",
+          "properties": {
+            "reviewer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "policy_version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "reviewed_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "reviewer",
+            "policy_version",
+            "reviewed_at"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "knowledge_id",
+        "revision",
+        "scope",
+        "knowledge_kind",
+        "lifecycle",
+        "statement",
+        "applies_when",
+        "excluded_when",
+        "verification_recipe",
+        "approved_source",
+        "review"
+      ],
+      "additionalProperties": false,
+      "$comment": "Illustrative common envelope for the initial lesson/warning loop. Procedure-specific structure and preference origin/precedence metadata must be finalized in INT-023 and INT-024; this envelope alone is not the complete contract for those capabilities."
+    },
+    "advice_request": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "advice_request"
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^project:.+$",
+          "maxLength": 512
+        },
+        "include_global": {
+          "type": "boolean"
+        },
+        "task_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "max_content_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "max_items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "required": [
+        "contract_version",
+        "kind",
+        "scope",
+        "include_global",
+        "task_id",
+        "goal",
+        "context",
+        "max_content_bytes",
+        "max_items"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

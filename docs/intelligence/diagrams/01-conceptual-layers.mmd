@@ -1,0 +1,19 @@
+flowchart TB
+  subgraph engine["One local Go engine and LadybugDB graph"]
+    I["Intelligence: task advice and revision policy"]
+    K["Knowledge: qualified lessons and procedures"]
+    E["Experience: tasks, attempts and outcomes"]
+    M["Memory: source-linked observations"]
+    I <--> K
+    K <--> E
+    E <--> M
+  end
+  A["Connected agents supply reasoning"]
+  A -.-> I
+  classDef navy fill:#183b56,color:#fff,stroke:#183b56
+  classDef teal fill:#e4f4f0,stroke:#7fb8ad,color:#162a43
+  classDef blue fill:#eaf1fb,stroke:#a9bedd,color:#162a43
+  class I navy
+  class K teal
+  class E blue
+

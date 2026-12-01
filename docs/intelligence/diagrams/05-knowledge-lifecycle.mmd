@@ -1,0 +1,26 @@
+flowchart TB
+  subgraph K["Knowledge revision lifecycle"]
+    C["Candidate"]
+    Q["Qualified"]
+    D["Disputed"]
+    S["Superseded"]
+    R["Retired"]
+    C -->|Qualify| Q
+    C -->|Reject or withdraw| R
+    Q -->|Reviewed dispute| D
+    D -->|Review support or qualify successor| Q
+    Q -->|Qualified successor| S
+    Q -->|Withdraw| R
+    D -->|Withdraw| R
+  end
+  F["Freshness: current, stale or missing"]
+  L["Record lifecycle: active, invalidated or deleted"]
+  G{"Advice eligibility: all checks pass"}
+  Q -.-> G
+  F --> G
+  L --> G
+  classDef teal fill:#e4f4f0,stroke:#7fb8ad,color:#162a43
+  classDef rose fill:#faeceb,stroke:#d6aaa5,color:#162a43
+  class Q teal
+  class D rose
+

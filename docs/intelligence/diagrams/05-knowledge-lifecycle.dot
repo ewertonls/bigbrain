@@ -1,0 +1,32 @@
+digraph BigBrain {
+graph [rankdir=TB, bgcolor="#F8FAFC", pad="0.36", nodesep="0.38", ranksep="0.48", fontname="DejaVu Sans", fontsize=20, fontcolor="#162A43", labelloc=t, labeljust=l, compound=true, newrank=true, splines=polyline, outputorder=edgesfirst, dpi=145];
+node [shape=box, style="rounded,filled", color="#C8D5E3", fillcolor="#FFFFFF", fontname="DejaVu Sans", fontsize=11, fontcolor="#162A43", margin="0.18,0.13", penwidth=1.2];
+edge [color="#7D90A8", arrowsize=0.7, penwidth=1.25, fontname="DejaVu Sans", fontsize=9, fontcolor="#52657E"];
+label=<<B>Knowledge status is separate from source state</B><BR/><FONT POINT-SIZE="10" COLOR="#52657E">PROPOSED LIFECYCLE  |  Ordinary memory history remains inspectable</FONT>>;
+subgraph cluster_knowledge { label=<<FONT POINT-SIZE="11"><B>KNOWLEDGE REVISION LIFECYCLE</B></FONT>>; color="#DCE5EF"; fillcolor="#FFFFFF"; style="rounded,filled"; margin=16;
+candidate [label=<<B>CANDIDATE</B><BR/><FONT POINT-SIZE="10">Stored proposal; not automatic advice</FONT>>, fillcolor="#FFF4DF", color="#D6B573"];
+qualified [label=<<B>QUALIFIED</B><BR/><FONT POINT-SIZE="10">Accepted under an explicit policy</FONT>>, fillcolor="#E4F4F0", color="#7FB8AD"];
+disputed [label=<<B>DISPUTED</B><BR/><FONT POINT-SIZE="10">Visible contrary evidence needs review</FONT>>, fillcolor="#FAECEB", color="#D6AAA5"];
+superseded [label=<<B>SUPERSEDED</B><BR/><FONT POINT-SIZE="10">A successor version was accepted</FONT>>, fillcolor="#F0F3F7", color="#BBC8D8"];
+retired [label=<<B>RETIRED</B><BR/><FONT POINT-SIZE="10">Withdrawn from future advice</FONT>>, fillcolor="#F0F3F7", color="#BBC8D8"];
+candidate -> qualified [label="qualify"];
+candidate -> retired [label="reject / withdraw", style=dashed];
+qualified -> disputed [label="reviewed dispute"];
+disputed -> qualified [label="review support / qualify successor", constraint=false];
+qualified -> superseded [label="qualify successor"];
+disputed -> retired [label="withdraw"];
+qualified -> retired [label="withdraw", constraint=false, style=dashed];
+{rank=same; disputed; superseded}
+
+}
+freshness [label=<<B>EVIDENCE FRESHNESS</B><BR/><FONT POINT-SIZE="10">Current • stale • missing</FONT>>, fillcolor="#EAF1FB", color="#A9BEDD"];
+record [label=<<B>EXISTING RECORD LIFECYCLE</B><BR/><FONT POINT-SIZE="10">Active • invalidated • deleted</FONT>>, fillcolor="#EAF1FB", color="#A9BEDD"];
+gate [label=<<B>Advice eligibility requires all checks</B><BR/><FONT POINT-SIZE="10">Qualified + active + current support + applicable</FONT>>, fillcolor="#183B56", color="#183B56", fontcolor="#FFFFFF"];
+{rank=same; freshness; record}
+qualified -> gate [style=dashed, label="one requirement", color="#2A8476"];
+freshness -> gate [label="independent dimension"];
+record -> gate [label="independent dimension"];
+retired -> freshness [style=invis];
+
+}
+

@@ -1,0 +1,24 @@
+digraph BigBrain {
+graph [rankdir=TB, bgcolor="#F8FAFC", pad="0.36", nodesep="0.38", ranksep="0.48", fontname="DejaVu Sans", fontsize=20, fontcolor="#162A43", labelloc=t, labeljust=l, compound=true, newrank=true, splines=polyline, outputorder=edgesfirst, dpi=145];
+node [shape=box, style="rounded,filled", color="#C8D5E3", fillcolor="#FFFFFF", fontname="DejaVu Sans", fontsize=11, fontcolor="#162A43", margin="0.18,0.13", penwidth=1.2];
+edge [color="#7D90A8", arrowsize=0.7, penwidth=1.25, fontname="DejaVu Sans", fontsize=9, fontcolor="#52657E"];
+label=<<B>A learning loop grounded in outcomes</B><BR/><FONT POINT-SIZE="10" COLOR="#52657E">PROPOSED BEHAVIOR  |  Synthesis happens in the connected agent</FONT>>;
+observe [label=<<B>1  OBSERVE</B><BR/><FONT POINT-SIZE="10">Task attempts and attributable evidence</FONT>>, fillcolor="#EAF1FB", color="#A9BEDD"];
+propose [label=<<B>2  PROPOSE</B><BR/><FONT POINT-SIZE="10">Agent drafts a lesson or scoped exception</FONT>>, fillcolor="#EAF1FB", color="#A9BEDD"];
+validate [label=<<B>3  VALIDATE</B><BR/><FONT POINT-SIZE="10">Sources, conditions and authorized review</FONT>>, fillcolor="#FFF4DF", color="#D6B573"];
+brief [label="Later task declares intent\nRead-only, qualified guidance", fillcolor="#E4F4F0", color="#7FB8AD"];
+apply [label=<<B>4  APPLY</B><BR/><FONT POINT-SIZE="10">Use an exact qualified revision</FONT>>, fillcolor="#E4F4F0", color="#7FB8AD"];
+evaluate [label=<<B>5  EVALUATE</B><BR/><FONT POINT-SIZE="10">Record result and verification basis</FONT>>, fillcolor="#E4F4F0", color="#7FB8AD"];
+revise [label=<<B>6  REVISE</B><BR/><FONT POINT-SIZE="10">New version or counterexample</FONT>>, fillcolor="#EAF1FB", color="#A9BEDD"];
+pending [label=<<B>Needs evidence / narrower scope</B><BR/><FONT POINT-SIZE="10">A stored draft is not established guidance</FONT>>, fillcolor="#F0F3F7", color="#BBC8D8"];
+observe -> propose [label="bounded bundle"];
+propose -> validate;
+validate -> brief [label="qualified revision"];
+brief -> apply [label="actual use"];
+apply -> evaluate [label="application receipt"];
+evaluate -> revise [label="attributed outcome"];
+revise:e -> propose:e [label="incremental change", style=dashed, constraint=false, color="#2A8476"];
+validate -> pending [label="not ready", style=dashed];
+
+}
+

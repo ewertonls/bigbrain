@@ -1,0 +1,35 @@
+flowchart TB
+  qualify["08 · Capture, propose and qualify<br/>Contract spike BB-0067 through qualification BB-0076"]
+  advice["Select and render guidance<br/>BB-0078 and BB-0080"]
+  receipt["Record application and test recovery<br/>BB-0077 and BB-0079"]
+  loop["08 · Fresh-session acceptance<br/>BB-0083 demonstrates the loop; close BB-0061"]
+  rev["09 · Guard revisions<br/>BB-0066 advances the head and preserves attribution"]
+  publicRev["09 · Review public projection<br/>BB-0072 approves the exact public fields"]
+  procedures["10 · Procedures, preferences and views<br/>Use revision and reconciliation capabilities"]
+  hooks["11 · Verify bounded host triggers<br/>BB-0088 checks actual delivery and timing"]
+  transfer["09 · Demonstrate reviewed transfer<br/>BB-0091 uses reconciliation and target-local results"]
+  artifacts["10 · Deliver skill drafts and review UI<br/>BB-0090 and BB-0092"]
+  evals["11 · Measure resources and behavior<br/>BB-0095 and BB-0096 use held-out cases"]
+  release["11 · Verify the native release<br/>BB-0097 joins required acceptance evidence"]
+  qualify --> advice
+  qualify --> receipt
+  advice --> loop
+  receipt --> loop
+  loop --> rev
+  rev --> publicRev
+  rev --> procedures
+  rev --> hooks
+  publicRev --> transfer
+  publicRev -->|public projection| artifacts
+  procedures --> artifacts
+  transfer --> evals
+  procedures -->|procedure comparison arm| evals
+  artifacts --> release
+  hooks --> release
+  evals --> release
+  classDef scope fill:#EAF1FB,stroke:#A9BEDD,color:#162A43
+  class qualify,advice,receipt,publicRev,procedures,hooks scope
+  classDef gate fill:#FFF4DF,stroke:#D6B573,color:#162A43
+  class rev,release gate
+  classDef result fill:#E4F4F0,stroke:#7FB8AD,color:#162A43
+  class loop,transfer,artifacts,evals result

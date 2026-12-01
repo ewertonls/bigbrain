@@ -1,0 +1,29 @@
+digraph BigBrain {
+graph [rankdir=TB, bgcolor="#F8FAFC", pad="0.36", nodesep="0.38", ranksep="0.48", fontname="DejaVu Sans", fontsize=20, fontcolor="#162A43", labelloc=t, labeljust=l, compound=true, newrank=true, splines=polyline, outputorder=edgesfirst, dpi=145];
+node [shape=box, style="rounded,filled", color="#C8D5E3", fillcolor="#FFFFFF", fontname="DejaVu Sans", fontsize=11, fontcolor="#162A43", margin="0.18,0.13", penwidth=1.2];
+edge [color="#7D90A8", arrowsize=0.7, penwidth=1.25, fontname="DejaVu Sans", fontsize=9, fontcolor="#52657E"];
+  label="Selecting advice for a declared task";
+  task [label="Declare intent and facts\nResolve the project and visible global scope", fillcolor="#EAF1FB", color="#A9BEDD"];
+  batch [label="Fetch a bounded candidate batch\nUse scoped retrieval with model fallback", fillcolor="#EAF1FB", color="#A9BEDD"];
+  gates [label="Check the current revision\nRequire qualification, fresh support and visible conflict checks", fillcolor="#FFF4DF", color="#D6B573"];
+  facts [label="Evaluate prerequisites and exclusions\nMatch, mismatch or unknown", fillcolor="#FFF4DF", color="#D6B573"];
+  recommend [label="Admit a recommendation\nAll required facts match and exclusions are ruled out", fillcolor="#E4F4F0", color="#7FB8AD"];
+  conditional [label="Keep a conditional check\nName the missing fact or pair the visible dispute", fillcolor="#FFF4DF", color="#D6B573"];
+  withhold [label="Withhold direct advice\nStale, superseded, incompatible or unresolved", fillcolor="#FAECEB", color="#D6AAA5"];
+  coverage [label="Check remaining slots and budgets\nRefill after rejected candidates when coverage permits", fillcolor="#EAF1FB", color="#A9BEDD"];
+  emit [label="Rank and fit up to five items in 8,192 UTF-8 bytes\nDistinguish an exhausted search from a capped search", fillcolor="#E4F4F0", color="#7FB8AD"];
+  task -> batch;
+  batch -> gates;
+  gates -> facts [label="eligible"];
+  gates -> conditional [label="visible dispute"];
+  gates -> withhold [label="ineligible or unresolved"];
+  facts -> recommend [label="match"];
+  facts -> conditional [label="unknown"];
+  facts -> withhold [label="mismatch or definite exclusion"];
+  recommend -> coverage;
+  conditional -> coverage;
+  withhold -> coverage;
+  coverage -> batch [label="more candidates and budget"];
+  coverage -> emit [label="enough, exhausted or capped"];
+  {rank=same; recommend; conditional; withhold;}
+}

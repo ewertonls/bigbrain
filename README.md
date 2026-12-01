@@ -6,6 +6,8 @@ Projects can propose lessons, publish reviewed text, and compare it with
 new evidence. BigBrain stores the graph in LadybugDB 0.17.0. Stop a running
 daemon before starting the new binary so it can migrate the database.
 
+The [persistent expertise specification and task map](docs/intelligence/README.md) describes the planned intelligence capabilities and how to implement each phase.
+
 ## Local development
 
 BigBrain uses the official Go binding and native LadybugDB library, both at

@@ -1,0 +1,36 @@
+digraph BigBrain {
+graph [rankdir=TB, bgcolor="#F8FAFC", pad="0.36", nodesep="0.38", ranksep="0.48", fontname="DejaVu Sans", fontsize=20, fontcolor="#162A43", labelloc=t, labeljust=l, compound=true, newrank=true, splines=polyline, outputorder=edgesfirst, dpi=145];
+node [shape=box, style="rounded,filled", color="#C8D5E3", fillcolor="#FFFFFF", fontname="DejaVu Sans", fontsize=11, fontcolor="#162A43", margin="0.18,0.13", penwidth=1.2];
+edge [color="#7D90A8", arrowsize=0.7, penwidth=1.25, fontname="DejaVu Sans", fontsize=9, fontcolor="#52657E"];
+  label="Native milestones and their capability dependencies";
+  qualify [label="08 · Capture, propose and qualify\nContract spike BB-0067 through qualification BB-0076", fillcolor="#EAF1FB", color="#A9BEDD"];
+  advice [label="Select and render guidance\nBB-0078 and BB-0080", fillcolor="#EAF1FB", color="#A9BEDD"];
+  receipt [label="Record application and test recovery\nBB-0077 and BB-0079", fillcolor="#EAF1FB", color="#A9BEDD"];
+  loop [label="08 · Fresh-session acceptance\nBB-0083 demonstrates the loop; close BB-0061", fillcolor="#E4F4F0", color="#7FB8AD"];
+  rev [label="09 · Guard revisions\nBB-0066 advances the head and preserves attribution", fillcolor="#FFF4DF", color="#D6B573"];
+  publicRev [label="09 · Review public projection\nBB-0072 approves the exact public fields", fillcolor="#EAF1FB", color="#A9BEDD"];
+  procedures [label="10 · Procedures, preferences and views\nUse revision and reconciliation capabilities", fillcolor="#EAF1FB", color="#A9BEDD"];
+  hooks [label="11 · Verify bounded host triggers\nBB-0088 checks actual delivery and timing", fillcolor="#EAF1FB", color="#A9BEDD"];
+  transfer [label="09 · Demonstrate reviewed transfer\nBB-0091 uses reconciliation and target-local results", fillcolor="#E4F4F0", color="#7FB8AD"];
+  artifacts [label="10 · Deliver skill drafts and review UI\nBB-0090 and BB-0092", fillcolor="#E4F4F0", color="#7FB8AD"];
+  evals [label="11 · Measure resources and behavior\nBB-0095 and BB-0096 use held-out cases", fillcolor="#E4F4F0", color="#7FB8AD"];
+  release [label="11 · Verify the native release\nBB-0097 joins required acceptance evidence", fillcolor="#FFF4DF", color="#D6B573"];
+  qualify -> advice;
+  qualify -> receipt;
+  advice -> loop;
+  receipt -> loop;
+  loop -> rev;
+  rev -> publicRev;
+  rev -> procedures;
+  rev -> hooks;
+  publicRev -> transfer;
+  publicRev -> artifacts [label="public projection"];
+  procedures -> artifacts;
+  transfer -> evals;
+  procedures -> evals [label="procedure comparison arm"];
+  artifacts -> release;
+  hooks -> release;
+  evals -> release;
+  {rank=same; advice; receipt;}
+  {rank=same; publicRev; procedures; hooks;}
+}

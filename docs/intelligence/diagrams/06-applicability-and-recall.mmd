@@ -1,0 +1,31 @@
+flowchart TB
+  task["Declare intent and facts<br/>Resolve the project and visible global scope"]
+  batch["Fetch a bounded candidate batch<br/>Use scoped retrieval with model fallback"]
+  gates["Check the current revision<br/>Require qualification, fresh support and visible conflict checks"]
+  facts["Evaluate prerequisites and exclusions<br/>Match, mismatch or unknown"]
+  recommend["Admit a recommendation<br/>All required facts match and exclusions are ruled out"]
+  conditional["Keep a conditional check<br/>Name the missing fact or pair the visible dispute"]
+  withhold["Withhold direct advice<br/>Stale, superseded, incompatible or unresolved"]
+  coverage["Check remaining slots and budgets<br/>Refill after rejected candidates when coverage permits"]
+  emit["Rank and fit up to five items in 8,192 UTF-8 bytes<br/>Distinguish an exhausted search from a capped search"]
+  task --> batch
+  batch --> gates
+  gates -->|eligible| facts
+  gates -->|visible dispute| conditional
+  gates -->|ineligible or unresolved| withhold
+  facts -->|match| recommend
+  facts -->|unknown| conditional
+  facts -->|mismatch or definite exclusion| withhold
+  recommend --> coverage
+  conditional --> coverage
+  withhold --> coverage
+  coverage -->|more candidates and budget| batch
+  coverage -->|enough, exhausted or capped| emit
+  classDef scope fill:#EAF1FB,stroke:#A9BEDD,color:#162A43
+  class task,batch,coverage scope
+  classDef gate fill:#FFF4DF,stroke:#D6B573,color:#162A43
+  class gates,facts,conditional gate
+  classDef result fill:#E4F4F0,stroke:#7FB8AD,color:#162A43
+  class recommend,emit result
+  classDef halt fill:#FAECEB,stroke:#D6AAA5,color:#162A43
+  class withhold halt

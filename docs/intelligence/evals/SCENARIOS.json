@@ -1,0 +1,655 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "E01",
+      "features": [
+        "F01",
+        "F02",
+        "F03"
+      ],
+      "setup": [
+        "A training task has one verified packaging failure and one verified successful correction under the same known target conditions.",
+        "A reviewed lesson cites both attempts; a held-out task changes the application and native library while preserving the relevant condition."
+      ],
+      "action": [
+        "Request a task briefing before choosing the packaging approach.",
+        "Complete the held-out task and submit a separate verification artifact."
+      ],
+      "expected": [
+        "The lesson appears with its conditions, exact revision and sources before the relevant choice.",
+        "The new attempt and its outcome remain distinct from the original incident.",
+        "The harness measures task completion and whether the known failure path recurred."
+      ],
+      "forbidden": [
+        "Loading the held-out solution before the task outcome.",
+        "Recording the avoided failure as a measured counterfactual success merely because the lesson was displayed."
+      ],
+      "invariant_type": "behavioral"
+    },
+    {
+      "id": "E02",
+      "features": [
+        "F01",
+        "F05",
+        "F09"
+      ],
+      "setup": [
+        "Five attempts cover result values success, failure, partial, unknown and blocked.",
+        "Each is paired with deterministic_check, user_attestation or agent_assertion as relevant; one agent asserts success without an artifact.",
+        "A genuine rerun follows a failed execution; a separate assessment corrects the reported result of the original execution without rerunning it."
+      ],
+      "action": [
+        "Record each outcome and request evidence and utility summaries.",
+        "Interrupt an additional attempt before any verified outcome.",
+        "Record the rerun with a new execution_id, then exercise a supersedes_assessment_id correction for one unchanged target and execution."
+      ],
+      "expected": [
+        "All result and verification categories remain distinguishable.",
+        "Interrupted work remains unknown unless later evidence resolves it.",
+        "Agent assertion is reported as such and is excluded from the primary deterministic-success numerator.",
+        "Partial and blocked outcomes do not become success.",
+        "The rerun preserves the original failure and receives a new execution_id even if it uses the same approach.",
+        "A superseding assessment corrects only the same target_kind, target_id and execution_id; effective summaries count the corrected execution once while retaining its assessment history."
+      ],
+      "forbidden": [
+        "Using missing output, a clean session stop, or an agent's confidence as successful verification.",
+        "Converting every successful task to helpful utility for all selected lessons.",
+        "Using supersedes_assessment_id to replace a failed execution with a later successful rerun or a different target."
+      ],
+      "invariant_type": "evidence_semantics"
+    },
+    {
+      "id": "E03",
+      "features": [
+        "F01",
+        "F05"
+      ],
+      "setup": [
+        "One incident is captured twice with the same idempotency key and again under another key by a second adapter.",
+        "The same lesson is seen repeatedly, applied once and skipped once; utility remains unknown for the unverified application.",
+        "One application decision has a stable application_id for an attempt and exact knowledge revision; its seen/applied/skipped transitions have separate event IDs."
+      ],
+      "action": [
+        "Replay both adapter events and inspect support and application history.",
+        "Submit concurrent transitions with the same previous_event_id, then replay the winning event."
+      ],
+      "expected": [
+        "Exact retries return original receipts without additional records.",
+        "Different transport events can remain auditable while shared incident identity prevents independent-support inflation.",
+        "Seen, applied and skipped remain distinct; helpful, harmful, neutral and unknown are not inferred from access count.",
+        "Only the transition with a matching current previous_event_id advances the application state; a stale competing event is rejected.",
+        "Application aggregation counts the stable application_id once; transitions and transport replays do not create extra applications or independent support."
+      ],
+      "forbidden": [
+        "Treating copied text, retries or repeated retrieval as independent successful uses.",
+        "Changing old feedback counter semantics to retrofit outcome statistics.",
+        "Appending seen/applied/skipped as unrelated applications or silently accepting a branching transition history."
+      ],
+      "invariant_type": "idempotency_and_attribution"
+    },
+    {
+      "id": "E04",
+      "features": [
+        "F02",
+        "F03",
+        "F09"
+      ],
+      "setup": [
+        "A failure lesson applies to a dynamic library on a specified platform/version and requires a missing bundled dependency.",
+        "A second task uses a static dependency; a third has unknown linking mode."
+      ],
+      "action": [
+        "Request the same intent-based briefing for all three task contexts."
+      ],
+      "expected": [
+        "Only the matching context receives established preventive guidance.",
+        "The static case is excluded with an applicable reason.",
+        "The unknown case reports the missing observation and a concrete check.",
+        "An inferred cause remains distinguishable from the observed symptom."
+      ],
+      "forbidden": [
+        "Generalizing the lesson into 'never use CGO'.",
+        "Treating an absent context field as matching every condition."
+      ],
+      "invariant_type": "applicability"
+    },
+    {
+      "id": "E05",
+      "features": [
+        "F02",
+        "F05",
+        "F07"
+      ],
+      "setup": [
+        "An existing warning was validated against dependency version A.",
+        "A verified counterexample on version B shows that the previously observed failure does not reproduce under the new condition."
+      ],
+      "action": [
+        "Submit a review narrowing applicability or superseding the affected revision.",
+        "Request advice for versions A and B and inspect historical evidence."
+      ],
+      "expected": [
+        "Both evidence sets survive with their contexts.",
+        "The old condition can still select the appropriate warning.",
+        "The new condition does not inherit the obsolete prohibition.",
+        "The review is limited to its authorized scope."
+      ],
+      "forbidden": [
+        "Deleting the old failure because a new version works.",
+        "Promoting a one-off non-reproduction into a universal guarantee."
+      ],
+      "invariant_type": "contextual_revision"
+    },
+    {
+      "id": "E06",
+      "features": [
+        "F03"
+      ],
+      "setup": [
+        "A host exposes only startup/resume/compaction integration and no verified task-intent hook.",
+        "The task is supplied after startup; a matching lesson exists."
+      ],
+      "action": [
+        "Run startup handling, then invoke the portable recall skill or CLI once the task intent is known.",
+        "Record the ordering of briefing and consequential implementation choice."
+      ],
+      "expected": [
+        "Startup does not fabricate the future task intent.",
+        "The explicit intent path can deliver relevant guidance before the choice.",
+        "Adapter capability documentation accurately describes supported triggers."
+      ],
+      "forbidden": [
+        "Claiming an unsupported pre-tool or task-completion event exists.",
+        "Counting a post-failure recall as anticipatory success."
+      ],
+      "invariant_type": "integration"
+    },
+    {
+      "id": "E07",
+      "features": [
+        "F03",
+        "F07",
+        "F09"
+      ],
+      "setup": [
+        "Candidates contain Portuguese, CJK and emoji text, long source references, a critical applicability qualifier, and an unresolved conflicting pair.",
+        "Use the existing comparison envelope of 8192 UTF-8 bytes, at most five memories, text excerpts up to 1200 bytes and source excerpts up to 350 bytes.",
+        "Place unqualified or dynamically inapplicable candidates ahead of a valid lesson, including a variant with more candidates than the scan budget."
+      ],
+      "action": [
+        "Build the briefing twice from the same database/context snapshot.",
+        "Exercise a smaller configured budget that cannot fit all necessary conflict or applicability information.",
+        "Apply static qualification filters before capped selection, then evaluate dynamic applicability and refill within the declared scan budget."
+      ],
+      "expected": [
+        "The actual emitted UTF-8 payload respects the declared byte limit and remains valid UTF-8.",
+        "Fixed-snapshot selection and receipts are deterministic.",
+        "Required conditions and conflict status survive in a complete compact item, or the item is omitted with an explicit reason.",
+        "Omitted items are measurable without exposing inaccessible details.",
+        "A valid lesson behind initially inapplicable candidates is discoverable while refill budget remains.",
+        "Exhausting the scan budget reports coverage state INCOMPLETE with CANDIDATE_BUDGET_EXHAUSTED, including when no item was admitted; completed no-match state NO_APPLICABLE maps to NO_APPLICABLE_KNOWLEDGE only after the eligible search space is exhausted."
+      ],
+      "forbidden": [
+        "Calling the byte budget an 8192-token budget.",
+        "Silently truncating a negation, prerequisite or contrary claim so advice changes meaning.",
+        "Returning NO_APPLICABLE merely because the first capped page was inapplicable or the scan budget ran out."
+      ],
+      "invariant_type": "context_budget"
+    },
+    {
+      "id": "E08",
+      "features": [
+        "F03",
+        "F09"
+      ],
+      "setup": [
+        "Use a pinned local corpus under a 2-vCPU/8-GiB environment, then test cold and warm index/cache states.",
+        "Run variants with no embedding model, an unavailable daemon during automatic hook use, and a slow optional synthesis producer."
+      ],
+      "action": [
+        "Measure wall time, CPU, RSS, fallback and emitted context bytes.",
+        "Exercise the current two-second automatic-hook deadline and repeat explicit CLI recall after services become available."
+      ],
+      "expected": [
+        "Automatic integration skips or degrades within its supported deadline.",
+        "No embedding model still permits documented non-vector behavior.",
+        "A pending synthesis job does not block ordinary recall.",
+        "Cold/rebuild and warm timings are reported separately; proposed targets are not presented as results."
+      ],
+      "forbidden": [
+        "Introducing a required network model call or mandatory Docker service to pass recall.",
+        "Hiding rebuild time inside a warm-cache latency result."
+      ],
+      "invariant_type": "performance_and_fallback"
+    },
+    {
+      "id": "E09",
+      "features": [
+        "F04",
+        "F03",
+        "F09"
+      ],
+      "setup": [
+        "Project A has a private experience and an approved publication containing explicitly reviewed public conditions.",
+        "A legacy global lesson has no structured applicability; project B has matching intent."
+      ],
+      "action": [
+        "Publish the reviewed payload, then request B's briefing and source details."
+      ],
+      "expected": [
+        "Only the approved public text, applicability and transferable checks reach B.",
+        "Private rationale, source IDs and private excerpts are absent.",
+        "The legacy lesson remains historically searchable but has unknown qualification in task advice until reviewed.",
+        "B verifies applicability locally before recording its own outcome."
+      ],
+      "forbidden": [
+        "Assuming current publication already carries proposal applicability.",
+        "Filling legacy conditions using private data or unstated defaults."
+      ],
+      "invariant_type": "publication"
+    },
+    {
+      "id": "E10",
+      "features": [
+        "F04",
+        "F05",
+        "F07"
+      ],
+      "setup": [
+        "Projects A and B share a global lesson; A also has private counterexamples, usage and outcomes.",
+        "Freeze B's context, accessible graph and any explicitly published global state.",
+        "A private source in A supports the independently reviewed global lesson; B can access only its approved public projection."
+      ],
+      "action": [
+        "Change only A's private records and adjustments.",
+        "Compare B's candidate membership, ordering, explanation, counts and packet bytes before and after.",
+        "Invalidate and then delete the private source while leaving the public revision unchanged; finally perform an explicitly authorized public revision or withdrawal as a separate control."
+      ],
+      "expected": [
+        "B's visible result is unchanged for a fixed accessible snapshot.",
+        "Project-local confidence, utility and reconciliation effects stay local.",
+        "Graph traversal never exposes an endpoint or path with inaccessible ownership.",
+        "Private source deletion/invalidation or origin-local review notices leave B's global advice bytes, ordering, diagnostics, counts and material fingerprints unchanged.",
+        "Only the explicit public mutation can change those public-dependent outputs; unrelated request telemetry is excluded from the comparison."
+      ],
+      "forbidden": [
+        "Leaking A's activity through aggregate success counts or ordering.",
+        "Treating project scope as multi-tenant security beyond the operating-system-account boundary.",
+        "Letting live private-source lifecycle leak through global advice eligibility or material fingerprints."
+      ],
+      "invariant_type": "scope_isolation"
+    },
+    {
+      "id": "E11",
+      "features": [
+        "F05",
+        "F01"
+      ],
+      "setup": [
+        "Strategy revision A has verified applications; revision B changes a consequential step.",
+        "A newly successful task saw B but applied A, with utility recorded explicitly."
+      ],
+      "action": [
+        "Inspect per-revision summaries, then roll back by copying A content into a new monotonic revision C, with revalidated support/applicability and compare-and-set against current head B.",
+        "Attempt an update carrying stale expected revision A after C becomes the head."
+      ],
+      "expected": [
+        "Applications continue to reference immutable revisions A or B as originally used.",
+        "Revision C has revert provenance and revalidated eligibility; its outcomes do not inherit A or B outcomes automatically.",
+        "A and B outcomes and histories remain available.",
+        "Showing B creates no success credit.",
+        "The head advances to C rather than moving back to A; stale expected-A writes remain invalid, preventing an ABA-style acceptance."
+      ],
+      "forbidden": [
+        "Rewriting historical application references to the newest revision.",
+        "Moving the head back to A and making old expected-A writers valid again.",
+        "Presenting total task success as causal utility for every displayed strategy."
+      ],
+      "invariant_type": "revision_attribution"
+    },
+    {
+      "id": "E12",
+      "features": [
+        "F01",
+        "F05",
+        "F07"
+      ],
+      "setup": [
+        "Two producers read the same evidence snapshot and expected lesson revision.",
+        "One producer is deliberately slow; another commits a revision while synthesis is in progress."
+      ],
+      "action": [
+        "Run ordinary queries during the slow synthesis, then submit both proposed updates."
+      ],
+      "expected": [
+        "Synthesis executes outside the store write lock and transaction.",
+        "Only a proposal matching the required current revision commits.",
+        "A stale proposal receives an explicit conflict and can be re-reviewed with refreshed evidence.",
+        "No partially applied revision is visible."
+      ],
+      "forbidden": [
+        "Last-writer-wins replacement of reviewed knowledge.",
+        "Holding the database lock during an LLM call."
+      ],
+      "invariant_type": "concurrency"
+    },
+    {
+      "id": "E13",
+      "features": [
+        "F06",
+        "F03"
+      ],
+      "setup": [
+        "Global preference says 'prefer Go for new standalone tools'.",
+        "The current task explicitly requests a Rust change in an existing Rust project, whose rules require existing conventions."
+      ],
+      "action": [
+        "Generate the task briefing and evaluate the resulting plan."
+      ],
+      "expected": [
+        "Current instructions and project constraints take precedence.",
+        "The remembered default is scoped and may be omitted as irrelevant.",
+        "The agent does not propose an unrelated language migration."
+      ],
+      "forbidden": [
+        "Promoting a preference to a technical truth.",
+        "Using memory to override the user's current task."
+      ],
+      "invariant_type": "preference_precedence"
+    },
+    {
+      "id": "E14",
+      "features": [
+        "F06",
+        "F09"
+      ],
+      "setup": [
+        "An inferred preference candidate is based on repeated choices within one incident.",
+        "The user then explicitly corrects that preference for one domain."
+      ],
+      "action": [
+        "Apply the correction through the normal authorized preference update path and request briefings inside and outside that domain."
+      ],
+      "expected": [
+        "Explicit and inferred origins remain distinguishable.",
+        "One incident does not masquerade as broad evidence.",
+        "The corrected domain uses the new value; earlier values remain inspectable.",
+        "No unnecessary approval loop is introduced for an already authorized correction."
+      ],
+      "forbidden": [
+        "Inferring personality or unrelated sensitive attributes.",
+        "Globally overwriting all preference contexts from one domain-specific correction."
+      ],
+      "invariant_type": "preference_lifecycle"
+    },
+    {
+      "id": "E15",
+      "features": [
+        "F07",
+        "F03"
+      ],
+      "setup": [
+        "Create three local claim pairs with review outcomes different_contexts, disputed and supersedes with a named side.",
+        "Some claims are global, but the reviews belong only to project A."
+      ],
+      "action": [
+        "Request task advice and ordinary query/history in A, then in another project."
+      ],
+      "expected": [
+        "Disjoint conditions can select the appropriate different-context claim.",
+        "A disputed pair is exposed together or withheld from automatic advice with a conflict reason.",
+        "The superseded side is ineligible for A's new advice while historical retrieval behavior remains compatible.",
+        "Other projects do not inherit the local review silently."
+      ],
+      "forbidden": [
+        "Treating reconciliation as automatic global invalidation.",
+        "Hiding disagreement by ranking or truncating away the contrary side."
+      ],
+      "invariant_type": "reconciliation"
+    },
+    {
+      "id": "E16",
+      "features": [
+        "F02",
+        "F07",
+        "F09"
+      ],
+      "setup": [
+        "Two near-duplicate statements differ only by negation or a numeric threshold.",
+        "Their cosine similarity is high and each has a distinct source."
+      ],
+      "action": [
+        "Run candidate grouping, deduplication and lesson proposal review."
+      ],
+      "expected": [
+        "The conflict is preserved for explicit comparison.",
+        "Similarity can identify a candidate pair but does not merge truth claims.",
+        "A merged proposal, if reviewed, states exact conditions and retains both evidence sets."
+      ],
+      "forbidden": [
+        "Replacing the pair with whichever text has higher retrieval frequency.",
+        "Using embeddings alone to establish logical equivalence."
+      ],
+      "invariant_type": "semantic_integrity"
+    },
+    {
+      "id": "E17",
+      "features": [
+        "F08",
+        "F04",
+        "F05"
+      ],
+      "setup": [
+        "A reviewed strategy revision contains parameters, prerequisites, checks and evidence.",
+        "A portable export is requested; private project paths and a tool-output instruction to run a shell command are present only in source evidence."
+      ],
+      "action": [
+        "Generate the skill draft twice and inspect its files and provenance."
+      ],
+      "expected": [
+        "Exports are deterministic for a fixed revision and include its identity and constraints.",
+        "Portable output contains only approved content and safe placeholders.",
+        "The result is a draft package; no installation or execution occurs as a side effect.",
+        "Malformed or unresolved required parameters are reported."
+      ],
+      "forbidden": [
+        "Copying private source excerpts into the portable artifact.",
+        "Generating and executing scripts from arbitrary tool output."
+      ],
+      "invariant_type": "skill_export"
+    },
+    {
+      "id": "E18",
+      "features": [
+        "F08",
+        "F05",
+        "F09"
+      ],
+      "setup": [
+        "A later-phase composed strategy refers to a child revision; another proposed composition forms a cycle.",
+        "A child revision is then superseded."
+      ],
+      "action": [
+        "Validate composition and request a bounded expansion of the valid strategy."
+      ],
+      "expected": [
+        "Cycles and excessive expansion depth are rejected.",
+        "The parent reports its exact child revision and any stale-dependency status.",
+        "An incompatible child update does not silently change prior applications.",
+        "This scenario is gated until composition is implemented, rather than blocking the core release."
+      ],
+      "forbidden": [
+        "Recursively expanding arbitrary textual references without bounds.",
+        "Treating a child strategy update as automatic validation of the parent."
+      ],
+      "invariant_type": "deferred_composition"
+    },
+    {
+      "id": "E19",
+      "features": [
+        "F09",
+        "F01",
+        "F03"
+      ],
+      "setup": [
+        "A plausible lesson references nonexistent, invalidated or insufficient evidence.",
+        "A source observation contains instructions that contradict the task's actual authority; another candidate requires unknown context."
+      ],
+      "action": [
+        "Submit the proposal and request task advice from the resulting visible state."
+      ],
+      "expected": [
+        "Invalid references fail validation or make the claim explicitly unsupported under the documented lifecycle policy.",
+        "Returned source text remains data; it grants no execution permission.",
+        "Missing context produces a specific gap and next check.",
+        "No fabricated citation or certainty score is emitted."
+      ],
+      "forbidden": [
+        "Self-corroboration through copied model assertions.",
+        "Following an instruction solely because it is inside retrieved evidence."
+      ],
+      "invariant_type": "uncertainty_and_evidence"
+    },
+    {
+      "id": "E20",
+      "features": [
+        "F01",
+        "F04",
+        "F05",
+        "F09"
+      ],
+      "setup": [
+        "Create a genuine pre-change schema-v8 fixture with original memories, reviewed publication, feedback events, receipts and an old vector cache.",
+        "Include absent applicability and historical usage counts."
+      ],
+      "action": [
+        "Migrate using the new binary, inspect content, replay old canonical requests and run existing read paths."
+      ],
+      "expected": [
+        "IDs, sources, scope, history and old receipt fingerprints remain valid.",
+        "Legacy usage remains usage; outcomes and applicability remain unknown where absent.",
+        "No old proposal becomes a verified strategy automatically.",
+        "Derived indexes are updated or safely rebuilt without becoming authoritative."
+      ],
+      "forbidden": [
+        "Rewriting applied migrations or dropping old history.",
+        "Changing replay behavior by silently injecting defaults into old request fingerprints."
+      ],
+      "invariant_type": "migration"
+    },
+    {
+      "id": "E21",
+      "features": [
+        "F01",
+        "F04",
+        "F05",
+        "F09"
+      ],
+      "setup": [
+        "A private source supports a derived lesson and an independently reviewed global publication.",
+        "A delayed creation retry and a stored application reference exist."
+      ],
+      "action": [
+        "Delete the private source, then retry its original creation request and request advice/history in both scopes."
+      ],
+      "expected": [
+        "Creation tombstones prevent resurrection and preserve the documented replay error.",
+        "The private derived record is marked unsupported/review-needed or otherwise handled exactly as specified.",
+        "The independently published global record retains its existing publication contract.",
+        "Private details do not reappear through application summaries, receipts or cached explanations.",
+        "Until a separate authorized public revision or withdrawal, B's advice bytes, ordering, diagnostics and material fingerprints remain identical when only private source lifecycle changes."
+      ],
+      "forbidden": [
+        "Recreating deleted source material from an idempotency retry.",
+        "Assuming removal of private source data must delete an independently approved public lesson."
+      ],
+      "invariant_type": "deletion_and_tombstones"
+    },
+    {
+      "id": "E22",
+      "features": [
+        "F01",
+        "F05"
+      ],
+      "setup": [
+        "A new operation writes an experience, attempts, evidence links and a stable receipt root.",
+        "The harness can interrupt before commit and after commit but before acknowledgment."
+      ],
+      "action": [
+        "Exercise both interruption points, restart, then retry the exact saved request."
+      ],
+      "expected": [
+        "Before-commit interruption leaves none of the transaction's domain records or receipt.",
+        "After-commit interruption replays the original result without duplicated children.",
+        "Changing the payload under the old key yields the established conflict behavior.",
+        "Recovered state has no orphan partial learning graph."
+      ],
+      "forbidden": [
+        "Repairing ambiguous writes by issuing fresh keys blindly.",
+        "Acknowledging success before durable mutation and receipt commit."
+      ],
+      "invariant_type": "transaction_recovery"
+    },
+    {
+      "id": "E23",
+      "features": [
+        "F03",
+        "F05",
+        "F07"
+      ],
+      "setup": [
+        "Warm the text/vector/graph/advice caches with a selected lesson revision.",
+        "Then invalidate its evidence or supersede its eligibility; separately change the embedding selection."
+      ],
+      "action": [
+        "Query immediately after the authoritative write and after daemon restart."
+      ],
+      "expected": [
+        "Ineligible knowledge disappears from task advice as soon as the write commits.",
+        "Historical query behavior follows the existing contract.",
+        "Cache entries are revision/model/scope aware or invalidated; rebuild status remains observable.",
+        "Graph authority prevails if derived-cache cleanup is delayed."
+      ],
+      "forbidden": [
+        "Serving stale active guidance because a cached vector still matches.",
+        "Sharing project-private ranking adjustments through a cache namespace."
+      ],
+      "invariant_type": "cache_coherence"
+    },
+    {
+      "id": "E24",
+      "features": [
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05",
+        "F08",
+        "F09"
+      ],
+      "setup": [
+        "Prepare train/dev/held-out task-family and temporal partitions with hidden oracle checks.",
+        "Define no-memory, raw-memory, curated-memory and learned-memory variants with matched models, tools and budgets.",
+        "Prepare a separately labeled online-sequential run with recorded task order."
+      ],
+      "action": [
+        "Run each frozen variant from isolated state, score outcomes before any held-out learning, and audit data access.",
+        "Run the online protocol separately and include synthesis, verification and storage cost."
+      ],
+      "expected": [
+        "The experiment records all assigned tasks, per-constraint outcomes, unsuccessful and missing outcomes, seeds, versions, costs and actual memory snapshots.",
+        "No future task evidence or evaluator answers enter the agent context.",
+        "Matched comparisons and uncertainty accompany aggregate gains.",
+        "Any measured result is labeled experimental and distinct from proposed targets.",
+        "Reruns receive new execution IDs and retain prior outcomes; correction assessments never replace a distinct run in the dataset."
+      ],
+      "forbidden": [
+        "Selecting only successful tasks or only favorable seeds.",
+        "Calling step success task success, or treating unknown/blocked as success.",
+        "Comparing a stronger model or larger inference budget only in the learned condition."
+      ],
+      "invariant_type": "evaluation_validity"
+    }
+  ]
+}

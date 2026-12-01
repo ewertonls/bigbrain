@@ -1,0 +1,738 @@
+{
+  "schema_version": 1,
+  "access_date": "2026-11-30",
+  "verification": {
+    "mode": "primary-source review and selected read-only source inspection",
+    "benchmarks_reproduced": false,
+    "upstream_code_executed": false,
+    "bigbrain_build_or_tests_executed": false,
+    "upstream_source_content_included": false,
+    "note": "Read scope and limitations are source-specific. Design proposals in this package are original recommendations, not measured product results. A version pin identifies the reviewed source; it does not prove experimental reproducibility."
+  },
+  "repository_snapshots": [
+    {
+      "repository": "ace-agent/ace",
+      "commit": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "commit_date": "2026-08-24",
+      "note": "Inspected snapshot postdates reviewed paper v3; not asserted to be the exact experimental artifact.",
+      "url": "https://github.com/ace-agent/ace/tree/82709de050e1db6e6ef2f07bcb0393560b94992a"
+    },
+    {
+      "repository": "zjunlp/MemP",
+      "commit": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "commit_date": "2026-01-30",
+      "note": "Inspected snapshot predates reviewed paper v4; not asserted to reproduce all v4 experiments.",
+      "url": "https://github.com/zjunlp/MemP/tree/3066a1b280a39c7433ae37d9a745861903a5d3c4"
+    },
+    {
+      "repository": "LeapLabTHU/ExpeL",
+      "commit": "e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "note": "Observed upstream snapshot; exact paper-run provenance not established.",
+      "url": "https://github.com/LeapLabTHU/ExpeL/tree/e41ec9a24823e7b560c561ab191441b56d9bcefc"
+    },
+    {
+      "repository": "zorazrw/agent-workflow-memory",
+      "commit": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "note": "Observed upstream snapshot; selected defaults may postdate the paper.",
+      "url": "https://github.com/zorazrw/agent-workflow-memory/tree/8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1"
+    },
+    {
+      "repository": "vectorize-io/hindsight",
+      "commit": "2b59d116d3905182fe575d5ec9aaa2fbf216a520",
+      "note": "Current selected documentation/source snapshot; distinct from the paper artifact.",
+      "url": "https://github.com/vectorize-io/hindsight/tree/2b59d116d3905182fe575d5ec9aaa2fbf216a520"
+    },
+    {
+      "repository": "ewertonls/bigbrain",
+      "commit": "4baf1c02472d497e6cd87ef82991387d99bb06f3",
+      "commit_date": "2026-11-30T14:39:35Z",
+      "tree_sha": "76c1aca230e158af6edfd28cd3a21a03ed5a242d",
+      "note": "Implementation baseline; per-file blob manifest is architecture/SOURCE-BASELINE.json.",
+      "url": "https://github.com/ewertonls/bigbrain/tree/4baf1c02472d497e6cd87ef82991387d99bb06f3"
+    },
+    {
+      "repository": "akitaonrails/ai-memory",
+      "commit": "10acfdf10f48b0e787ebb74f9fab0d04dc53624e",
+      "note": "README-only comparison snapshot.",
+      "url": "https://github.com/akitaonrails/ai-memory/tree/10acfdf10f48b0e787ebb74f9fab0d04dc53624e"
+    }
+  ],
+  "source_count": 31,
+  "source_counts_by_group": {
+    "ACE": 6,
+    "MEMP": 5,
+    "EXPEL": 5,
+    "AWM": 6,
+    "HINDSIGHT": 7,
+    "BIGBRAIN": 1,
+    "AI-MEMORY": 1
+  },
+  "sources": [
+    {
+      "id": "ACE-01",
+      "title": "Agentic Context Engineering: Evolving Contexts for Self-Improving Language Models",
+      "url": "https://arxiv.org/html/2510.04618v3",
+      "version": "arXiv:2510.04618v3",
+      "version_date": "2026-03-29",
+      "access_date": "2026-11-30",
+      "read_scope": "Method sections 3.1-3.2; evaluation protocol; Tables 1, 3-4; selected cost/generalization appendices",
+      "claim_locations": [
+        "ACE.md#2-what-the-research-establishes"
+      ],
+      "limitations": [
+        "Task-specific reported results; no coding-project or BigBrain performance guarantee; historical leaderboard snapshot."
+      ],
+      "group": "ACE",
+      "type": "paper",
+      "pin_kind": "arxiv_version",
+      "claims": []
+    },
+    {
+      "id": "ACE-02",
+      "title": "Official ACE project",
+      "url": "https://ace-agent.github.io/",
+      "version": "live page inspected on access date",
+      "access_date": "2026-11-30",
+      "read_scope": "Project roles and canonical paper/repository links",
+      "claim_locations": [
+        "ACE.md#3-mechanism-and-reference-implementation"
+      ],
+      "limitations": [
+        "Overview page; source code used to verify implementation details."
+      ],
+      "group": "ACE",
+      "type": "official_project",
+      "pin_kind": "access_date_only",
+      "claims": []
+    },
+    {
+      "id": "ACE-03",
+      "title": "ACE official reference README",
+      "url": "https://github.com/ace-agent/ace/blob/82709de050e1db6e6ef2f07bcb0393560b94992a/README.md",
+      "version": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "blob_sha": "c9bf961d38f19f41cd880d450fe784a5d5b66303",
+      "access_date": "2026-11-30",
+      "read_scope": "Configuration and playbook format",
+      "claim_locations": [
+        "ACE.md#3-mechanism-and-reference-implementation"
+      ],
+      "limitations": [
+        "Defaults are not recommendations for BigBrain."
+      ],
+      "group": "ACE",
+      "type": "official_source_file",
+      "repository": "ace-agent/ace",
+      "commit": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "pin_kind": "git_commit",
+      "version_date": "2026-08-24",
+      "claims": []
+    },
+    {
+      "id": "ACE-04",
+      "title": "ACE playbook utilities",
+      "url": "https://github.com/ace-agent/ace/blob/82709de050e1db6e6ef2f07bcb0393560b94992a/playbook_utils.py",
+      "version": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "access_date": "2026-11-30",
+      "read_scope": "apply_curator_operations, update_bullet_counts and related parsing/statistics",
+      "claim_locations": [
+        "ACE.md#implementation-caveat"
+      ],
+      "limitations": [
+        "Code inspection only, no execution."
+      ],
+      "group": "ACE",
+      "type": "official_source_file",
+      "repository": "ace-agent/ace",
+      "commit": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "pin_kind": "git_commit",
+      "version_date": "2026-08-24",
+      "claims": []
+    },
+    {
+      "id": "ACE-05",
+      "title": "ACE curator",
+      "url": "https://github.com/ace-agent/ace/blob/82709de050e1db6e6ef2f07bcb0393560b94992a/ace/core/curator.py",
+      "version": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "access_date": "2026-11-30",
+      "read_scope": "Curate/propose/reduce and operation validation",
+      "claim_locations": [
+        "ACE.md#implementation-caveat"
+      ],
+      "limitations": [
+        "Pinned code postdates reviewed paper."
+      ],
+      "group": "ACE",
+      "type": "official_source_file",
+      "repository": "ace-agent/ace",
+      "commit": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "pin_kind": "git_commit",
+      "version_date": "2026-08-24",
+      "claims": []
+    },
+    {
+      "id": "ACE-06",
+      "title": "ACE reflector",
+      "url": "https://github.com/ace-agent/ace/blob/82709de050e1db6e6ef2f07bcb0393560b94992a/ace/core/reflector.py",
+      "version": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "access_date": "2026-11-30",
+      "read_scope": "Reflect inputs and output feedback tags",
+      "claim_locations": [
+        "ACE.md#3-mechanism-and-reference-implementation"
+      ],
+      "limitations": [
+        "Model feedback must not be interpreted as causal proof."
+      ],
+      "group": "ACE",
+      "type": "official_source_file",
+      "repository": "ace-agent/ace",
+      "commit": "82709de050e1db6e6ef2f07bcb0393560b94992a",
+      "pin_kind": "git_commit",
+      "version_date": "2026-08-24",
+      "claims": []
+    },
+    {
+      "id": "MEMP-01",
+      "title": "MemP: Exploring Agent Procedural Memory",
+      "url": "https://arxiv.org/html/2508.06433v4",
+      "version": "arXiv:2508.06433v4",
+      "version_date": "2026-04-15",
+      "access_date": "2026-11-30",
+      "read_scope": "Build/retrieve/update; Tables 1-2; transfer and retrieval scaling analysis; limitations",
+      "claim_locations": [
+        "MEMP.md#1-source-identity-and-inspected-material",
+        "MEMP.md#2-research-finding-including-its-counterexample"
+      ],
+      "limitations": [
+        "Table 1 contains a hard-constraint regression; benchmark-provided rewards; no reproduced results."
+      ],
+      "group": "MEMP",
+      "type": "paper",
+      "pin_kind": "arxiv_version",
+      "claims": []
+    },
+    {
+      "id": "MEMP-02",
+      "title": "MemP official README",
+      "url": "https://github.com/zjunlp/MemP/blob/3066a1b280a39c7433ae37d9a745861903a5d3c4/README.md",
+      "version": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "blob_sha": "f47e34cc41762648132cccf833d1d40b9466c54e",
+      "access_date": "2026-11-30",
+      "read_scope": "Installation, offline and online entry points",
+      "claim_locations": [
+        "MEMP.md#3-what-the-inspected-code-actually-does"
+      ],
+      "limitations": [
+        "Research setup is not a drop-in BigBrain dependency."
+      ],
+      "group": "MEMP",
+      "type": "official_source_file",
+      "repository": "zjunlp/MemP",
+      "commit": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "pin_kind": "git_commit",
+      "version_date": "2026-01-30",
+      "claims": []
+    },
+    {
+      "id": "MEMP-03",
+      "title": "MemP memory implementation",
+      "url": "https://github.com/zjunlp/MemP/blob/3066a1b280a39c7433ae37d9a745861903a5d3c4/ProcedureMem/memory.py",
+      "version": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "access_date": "2026-11-30",
+      "read_scope": "Persistence, retrieve, update, process_trajectory_item_reflect",
+      "claim_locations": [
+        "MEMP.md#3-what-the-inspected-code-actually-does"
+      ],
+      "limitations": [
+        "Fixed thresholds are experimental implementation choices, not calibrated product policies."
+      ],
+      "group": "MEMP",
+      "type": "official_source_file",
+      "repository": "zjunlp/MemP",
+      "commit": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "pin_kind": "git_commit",
+      "version_date": "2026-01-30",
+      "claims": []
+    },
+    {
+      "id": "MEMP-04",
+      "title": "MemP workflow adjustment",
+      "url": "https://github.com/zjunlp/MemP/blob/3066a1b280a39c7433ae37d9a745861903a5d3c4/ProcedureMem/memory_adjust.py",
+      "version": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "access_date": "2026-11-30",
+      "read_scope": "Adjustment input and output parsing",
+      "claim_locations": [
+        "MEMP.md#3-what-the-inspected-code-actually-does"
+      ],
+      "limitations": [
+        "Revision generation does not verify correctness."
+      ],
+      "group": "MEMP",
+      "type": "official_source_file",
+      "repository": "zjunlp/MemP",
+      "commit": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "pin_kind": "git_commit",
+      "version_date": "2026-01-30",
+      "claims": []
+    },
+    {
+      "id": "MEMP-05",
+      "title": "MemP online runner",
+      "url": "https://github.com/zjunlp/MemP/blob/3066a1b280a39c7433ae37d9a745861903a5d3c4/ProcedureMem/run_memp_online.py",
+      "version": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "access_date": "2026-11-30",
+      "read_scope": "Environment reward, guidance injection and update call",
+      "claim_locations": [
+        "MEMP.md#3-what-the-inspected-code-actually-does"
+      ],
+      "limitations": [
+        "ALFWorld outcome signal is not a general real-world task assessor."
+      ],
+      "group": "MEMP",
+      "type": "official_source_file",
+      "repository": "zjunlp/MemP",
+      "commit": "3066a1b280a39c7433ae37d9a745861903a5d3c4",
+      "pin_kind": "git_commit",
+      "version_date": "2026-01-30",
+      "claims": []
+    },
+    {
+      "id": "EXPEL-01",
+      "title": "ExpeL official project page",
+      "url": "https://andrewzh112.github.io/expel/",
+      "version": "live page observed 2026-11-30",
+      "type": "official_project",
+      "claims": [
+        "Three-stage nonparametric experience-learning description",
+        "Cross-domain adaptation uses target examples"
+      ],
+      "limitations": [
+        "Project summary, not independent replication"
+      ],
+      "access_date": "2026-11-30",
+      "group": "EXPEL",
+      "pin_kind": "access_date_only",
+      "read_scope": "Three-stage nonparametric experience-learning description; Cross-domain adaptation uses target examples",
+      "claim_locations": [
+        "EXPEL.md#2-what-the-primary-sources-establish"
+      ]
+    },
+    {
+      "id": "EXPEL-02",
+      "title": "ExpeL: LLM Agents Are Experiential Learners",
+      "url": "https://arxiv.org/html/2308.10144v3",
+      "version": "arXiv:2308.10144v3",
+      "type": "paper",
+      "claims": [
+        "Section 4 algorithm",
+        "Tables 3 and 6 empirical results and context cost"
+      ],
+      "limitations": [
+        "Text environments, 2023-era API models, no coding or BigBrain evaluation",
+        "Published results not reproduced"
+      ],
+      "access_date": "2026-11-30",
+      "group": "EXPEL",
+      "version_date": "2024-12-20",
+      "pin_kind": "arxiv_version",
+      "read_scope": "Section 4 algorithm; Tables 3 and 6 empirical results and context cost",
+      "claim_locations": [
+        "EXPEL.md#2-what-the-primary-sources-establish"
+      ]
+    },
+    {
+      "id": "EXPEL-03",
+      "title": "ExpeL official implementation",
+      "url": "https://github.com/LeapLabTHU/ExpeL/tree/e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "version": "e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "type": "official_repository",
+      "claims": [
+        "Official implementation identity and snapshot"
+      ],
+      "limitations": [
+        "Snapshot is not asserted to be exact experimental artifact"
+      ],
+      "access_date": "2026-11-30",
+      "group": "EXPEL",
+      "repository": "LeapLabTHU/ExpeL",
+      "commit": "e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "pin_kind": "git_commit",
+      "read_scope": "Official implementation identity and snapshot",
+      "claim_locations": [
+        "EXPEL.md#1-identity-and-reproducibility-boundary"
+      ]
+    },
+    {
+      "id": "EXPEL-04",
+      "title": "ExpeL agent implementation",
+      "url": "https://github.com/LeapLabTHU/ExpeL/blob/e41ec9a24823e7b560c561ab191441b56d9bcefc/agent/expel.py",
+      "version": "e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "type": "official_source_file",
+      "claims": [
+        "Separate success/failure histories",
+        "Rule-edit counters and parser",
+        "Example retrieval, filtering, and per-example token checks"
+      ],
+      "limitations": [
+        "Read-only code inspection; not executed",
+        "Code operation names differ from paper terminology"
+      ],
+      "access_date": "2026-11-30",
+      "group": "EXPEL",
+      "repository": "LeapLabTHU/ExpeL",
+      "commit": "e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "pin_kind": "git_commit",
+      "read_scope": "Separate success/failure histories; Rule-edit counters and parser; Example retrieval, filtering, and per-example token checks",
+      "claim_locations": [
+        "EXPEL.md#3-implementation-mechanisms-worth-understanding"
+      ]
+    },
+    {
+      "id": "EXPEL-05",
+      "title": "ExpeL agent configuration",
+      "url": "https://github.com/LeapLabTHU/ExpeL/blob/e41ec9a24823e7b560c561ab191441b56d9bcefc/configs/agent/expel.yaml",
+      "version": "e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "type": "official_source_file",
+      "claims": [
+        "Rule, sample, retrieval and embedding configuration"
+      ],
+      "limitations": [
+        "Defaults are not a guarantee of published run configuration"
+      ],
+      "access_date": "2026-11-30",
+      "group": "EXPEL",
+      "repository": "LeapLabTHU/ExpeL",
+      "commit": "e41ec9a24823e7b560c561ab191441b56d9bcefc",
+      "pin_kind": "git_commit",
+      "read_scope": "Rule, sample, retrieval and embedding configuration",
+      "claim_locations": [
+        "EXPEL.md#33-retrieval-has-bounded-examples-but-the-bound-is-not-the-whole-context-budget"
+      ]
+    },
+    {
+      "id": "AWM-01",
+      "title": "Agent Workflow Memory",
+      "url": "https://arxiv.org/html/2409.07429v1",
+      "version": "arXiv:2409.07429v1",
+      "type": "paper",
+      "claims": [
+        "Workflow induction and offline/online protocols",
+        "Tables 1 and 3 distinguish task and step success",
+        "Workflow adherence and macro-action limitations"
+      ],
+      "limitations": [
+        "Web-agent benchmarks, not coding",
+        "Task-order effects and predicted-success selection",
+        "Results not reproduced"
+      ],
+      "access_date": "2026-11-30",
+      "group": "AWM",
+      "version_date": "2024-09-11",
+      "pin_kind": "arxiv_version",
+      "read_scope": "Workflow induction and offline/online protocols; Tables 1 and 3 distinguish task and step success; Workflow adherence and macro-action limitations",
+      "claim_locations": [
+        "AGENT-WORKFLOW-MEMORY.md#2-what-the-evidence-says"
+      ]
+    },
+    {
+      "id": "AWM-02",
+      "title": "Agent Workflow Memory official implementation",
+      "url": "https://github.com/zorazrw/agent-workflow-memory/tree/8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "version": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "type": "official_repository",
+      "claims": [
+        "Official repository identity",
+        "README reports 35.6 while paper Table 1 reports 35.5 WebArena success"
+      ],
+      "limitations": [
+        "Paper table used for cited comparison; difference unresolved"
+      ],
+      "access_date": "2026-11-30",
+      "group": "AWM",
+      "repository": "zorazrw/agent-workflow-memory",
+      "commit": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "pin_kind": "git_commit",
+      "read_scope": "Official repository identity; README reports 35.6 while paper Table 1 reports 35.5 WebArena success",
+      "claim_locations": [
+        "AGENT-WORKFLOW-MEMORY.md#1-identity-and-reviewed-material",
+        "AGENT-WORKFLOW-MEMORY.md#2-what-the-evidence-says"
+      ]
+    },
+    {
+      "id": "AWM-03",
+      "title": "AWM WebArena pipeline",
+      "url": "https://github.com/zorazrw/agent-workflow-memory/blob/8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1/webarena/pipeline.py",
+      "version": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "type": "official_source_file",
+      "claims": [
+        "Sequential inference/evaluation/induction loop"
+      ],
+      "limitations": [
+        "No execution or production robustness audit"
+      ],
+      "access_date": "2026-11-30",
+      "group": "AWM",
+      "repository": "zorazrw/agent-workflow-memory",
+      "commit": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "pin_kind": "git_commit",
+      "read_scope": "Sequential inference/evaluation/induction loop",
+      "claim_locations": [
+        "AGENT-WORKFLOW-MEMORY.md#31-an-explicit-post-task-learning-boundary"
+      ]
+    },
+    {
+      "id": "AWM-04",
+      "title": "AWM WebArena workflow induction",
+      "url": "https://github.com/zorazrw/agent-workflow-memory/blob/8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1/webarena/induce_prompt.py",
+      "version": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "type": "official_source_file",
+      "claims": [
+        "Success filter, template grouping, sampling, LLM generation and output overwrite"
+      ],
+      "limitations": [
+        "Environment-specific research script; not suitable for verbatim production adoption"
+      ],
+      "access_date": "2026-11-30",
+      "group": "AWM",
+      "repository": "zorazrw/agent-workflow-memory",
+      "commit": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "pin_kind": "git_commit",
+      "read_scope": "Success filter, template grouping, sampling, LLM generation and output overwrite",
+      "claim_locations": [
+        "AGENT-WORKFLOW-MEMORY.md#32-success-selection-and-deduplication-are-visible-policy-choices"
+      ]
+    },
+    {
+      "id": "AWM-05",
+      "title": "AWM Mind2Web online induction",
+      "url": "https://github.com/zorazrw/agent-workflow-memory/blob/8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1/mind2web/online_induction.py",
+      "version": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "type": "official_source_file",
+      "claims": [
+        "Prediction formatting, LLM induction and workflow file output"
+      ],
+      "limitations": [
+        "Snapshot defaults newer than paper; not proof of exact experimental setup"
+      ],
+      "access_date": "2026-11-30",
+      "group": "AWM",
+      "repository": "zorazrw/agent-workflow-memory",
+      "commit": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "pin_kind": "git_commit",
+      "read_scope": "Prediction formatting, LLM induction and workflow file output",
+      "claim_locations": [
+        "AGENT-WORKFLOW-MEMORY.md#33-a-research-memory-file-is-not-a-production-lifecycle"
+      ]
+    },
+    {
+      "id": "AWM-06",
+      "title": "AWM Mind2Web retrieval experiment",
+      "url": "https://github.com/zorazrw/agent-workflow-memory/blob/8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1/mind2web/workflow/retrieve.py",
+      "version": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "type": "official_source_file",
+      "claims": [
+        "Workflow names/descriptions used for retrieval experiment"
+      ],
+      "limitations": [
+        "Experimental script not a production retriever validation"
+      ],
+      "access_date": "2026-11-30",
+      "group": "AWM",
+      "repository": "zorazrw/agent-workflow-memory",
+      "commit": "8c0ff8cd11d648c8fceb99e4e42f37e3b75381b1",
+      "pin_kind": "git_commit",
+      "read_scope": "Workflow names/descriptions used for retrieval experiment",
+      "claim_locations": [
+        "AGENT-WORKFLOW-MEMORY.md#33-a-research-memory-file-is-not-a-production-lifecycle"
+      ]
+    },
+    {
+      "id": "HS-01",
+      "group": "HINDSIGHT",
+      "title": "Hindsight is 20/20: Building Agent Memory that Retains, Recalls, and Reflects",
+      "url": "https://arxiv.org/html/2512.12818v1",
+      "type": "paper",
+      "version": "arXiv:2512.12818v1",
+      "access_date": "2026-11-30",
+      "read_scope": "Sections 3–7; Tables 3–4 and reporting limitations.",
+      "claims": [],
+      "claim_locations": [
+        "HINDSIGHT.md#paper-synopsis"
+      ],
+      "limitations": [
+        "Reported benchmark results were not reproduced.",
+        "Conversational evaluation is not evidence of coding-agent improvement.",
+        "The research note records unresolved budget placeholders and reporting inconsistencies."
+      ],
+      "pin_kind": "arxiv_version",
+      "version_date": "2025-12-14"
+    },
+    {
+      "id": "HS-02",
+      "group": "HINDSIGHT",
+      "title": "Hindsight observations documentation",
+      "url": "https://github.com/vectorize-io/hindsight/blob/2b59d116d3905182fe575d5ec9aaa2fbf216a520/hindsight-docs/docs/developer/observations.mdx",
+      "type": "official_source_file",
+      "version": "2b59d116d3905182fe575d5ec9aaa2fbf216a520",
+      "access_date": "2026-11-30",
+      "read_scope": "Observation provenance, freshness, revision history and source-removal behavior.",
+      "claims": [],
+      "claim_locations": [
+        "HINDSIGHT.md#current-observation-subsystem"
+      ],
+      "limitations": [
+        "Documentation inspected; no service execution or semantic-correctness audit."
+      ],
+      "pin_kind": "git_commit",
+      "repository": "vectorize-io/hindsight",
+      "commit": "2b59d116d3905182fe575d5ec9aaa2fbf216a520"
+    },
+    {
+      "id": "HS-03",
+      "group": "HINDSIGHT",
+      "title": "Hindsight reflection documentation",
+      "url": "https://github.com/vectorize-io/hindsight/blob/2b59d116d3905182fe575d5ec9aaa2fbf216a520/hindsight-docs/docs/developer/reflect.mdx",
+      "type": "official_source_file",
+      "version": "2b59d116d3905182fe575d5ec9aaa2fbf216a520",
+      "access_date": "2026-11-30",
+      "read_scope": "Reflection retrieval loop, cited-ID checks, iteration bounds and stale-observation handling.",
+      "claims": [],
+      "claim_locations": [
+        "HINDSIGHT.md#current-reflection-subsystem"
+      ],
+      "limitations": [
+        "Documentation describes an LLM application loop; it is not a guarantee that generated answers are correct."
+      ],
+      "pin_kind": "git_commit",
+      "repository": "vectorize-io/hindsight",
+      "commit": "2b59d116d3905182fe575d5ec9aaa2fbf216a520"
+    },
+    {
+      "id": "HS-04",
+      "group": "HINDSIGHT",
+      "title": "Hindsight installation documentation",
+      "url": "https://github.com/vectorize-io/hindsight/blob/2b59d116d3905182fe575d5ec9aaa2fbf216a520/hindsight-docs/docs/developer/installation.md",
+      "type": "official_source_file",
+      "version": "2b59d116d3905182fe575d5ec9aaa2fbf216a520",
+      "access_date": "2026-11-30",
+      "read_scope": "Documented database, LLM-provider and deployment requirements/options.",
+      "claims": [],
+      "claim_locations": [
+        "HINDSIGHT.md#current-deployment"
+      ],
+      "limitations": [
+        "Installation was not performed; documented options are not independent operational validation."
+      ],
+      "pin_kind": "git_commit",
+      "repository": "vectorize-io/hindsight",
+      "commit": "2b59d116d3905182fe575d5ec9aaa2fbf216a520"
+    },
+    {
+      "id": "HS-05",
+      "group": "HINDSIGHT",
+      "title": "Hindsight decision-model documentation",
+      "url": "https://hindsight.vectorize.io/developer/decision-models",
+      "type": "official_documentation",
+      "version": "live page inspected on access date",
+      "access_date": "2026-11-30",
+      "read_scope": "Bounded classification role and fallback to generation.",
+      "claims": [],
+      "claim_locations": [
+        "HINDSIGHT.md#recent-optimization"
+      ],
+      "limitations": [
+        "Live documentation has no immutable version in this review and can change.",
+        "No decision model was installed or evaluated."
+      ],
+      "pin_kind": "access_date_only"
+    },
+    {
+      "id": "HS-06",
+      "group": "HINDSIGHT",
+      "title": "Hindsight consolidation triage source",
+      "url": "https://github.com/vectorize-io/hindsight/blob/2b59d116d3905182fe575d5ec9aaa2fbf216a520/hindsight-api-slim/hindsight_api/engine/consolidation/triage.py",
+      "type": "official_source_file",
+      "version": "2b59d116d3905182fe575d5ec9aaa2fbf216a520",
+      "access_date": "2026-11-30",
+      "read_scope": "Triage categories, consistency checks and fallback path.",
+      "claims": [],
+      "claim_locations": [
+        "HINDSIGHT.md#recent-optimization"
+      ],
+      "limitations": [
+        "Selected read-only source inspection; not executed."
+      ],
+      "pin_kind": "git_commit",
+      "repository": "vectorize-io/hindsight",
+      "commit": "2b59d116d3905182fe575d5ec9aaa2fbf216a520"
+    },
+    {
+      "id": "HS-07",
+      "group": "HINDSIGHT",
+      "title": "Hindsight retraction handling source",
+      "url": "https://github.com/vectorize-io/hindsight/blob/2b59d116d3905182fe575d5ec9aaa2fbf216a520/hindsight-api-slim/hindsight_api/engine/reflect/retractions.py",
+      "type": "official_source_file",
+      "version": "2b59d116d3905182fe575d5ec9aaa2fbf216a520",
+      "access_date": "2026-11-30",
+      "read_scope": "Live grounding-ID checks and stored fact-type allowlist.",
+      "claims": [],
+      "claim_locations": [
+        "HINDSIGHT.md#retraction-implementation"
+      ],
+      "limitations": [
+        "Selected source inspection does not imply a complete storage-schema audit.",
+        "Current implementation and paper taxonomy are separate snapshots."
+      ],
+      "pin_kind": "git_commit",
+      "repository": "vectorize-io/hindsight",
+      "commit": "2b59d116d3905182fe575d5ec9aaa2fbf216a520"
+    },
+    {
+      "id": "BB-BASELINE-01",
+      "group": "BIGBRAIN",
+      "title": "BigBrain inspected implementation baseline",
+      "url": "https://github.com/ewertonls/bigbrain/tree/4baf1c02472d497e6cd87ef82991387d99bb06f3",
+      "type": "official_repository",
+      "version": "4baf1c02472d497e6cd87ef82991387d99bb06f3",
+      "version_date": "2026-11-30T14:39:35Z",
+      "commit": "4baf1c02472d497e6cd87ef82991387d99bb06f3",
+      "tree_sha": "76c1aca230e158af6edfd28cd3a21a03ed5a242d",
+      "repository": "ewertonls/bigbrain",
+      "pin_kind": "git_commit",
+      "access_date": "2026-11-30",
+      "read_scope": "Repository tree and the 47 selected source/documentation/task files enumerated in architecture/SOURCE-BASELINE.json.",
+      "claims": [],
+      "claim_locations": [
+        "../architecture/CURRENT-BASELINE.md",
+        "../architecture/SOURCE-BASELINE.json"
+      ],
+      "limitations": [
+        "Read-only inspection; no build, tests, installation or host integration executed.",
+        "Not a complete repository audit or verification of historical test logs.",
+        "Uncommitted/local instructions and changes after the pinned snapshot must be checked in the actual implementation checkout."
+      ],
+      "file_manifest": "architecture/SOURCE-BASELINE.json",
+      "source_file_count": 47
+    },
+    {
+      "id": "AI-MEMORY-01",
+      "group": "AI-MEMORY",
+      "title": "ai-memory README at the inspected comparison snapshot",
+      "url": "https://github.com/akitaonrails/ai-memory/blob/10acfdf10f48b0e787ebb74f9fab0d04dc53624e/README.md",
+      "type": "official_source_file",
+      "version": "10acfdf10f48b0e787ebb74f9fab0d04dc53624e",
+      "commit": "10acfdf10f48b0e787ebb74f9fab0d04dc53624e",
+      "repository": "akitaonrails/ai-memory",
+      "pin_kind": "git_commit",
+      "access_date": "2026-11-30",
+      "read_scope": "README installation/deployment guidance and documented consolidation capabilities, used for the product-positioning comparison.",
+      "claims": [],
+      "claim_locations": [
+        "../product/VISION.md#differentiation-that-can-survive-a-competitor-update"
+      ],
+      "limitations": [
+        "README review only; no installation, full source audit or performance comparison.",
+        "Documented capabilities establish overlap, not equal quality or outcome effectiveness."
+      ]
+    }
+  ]
+}

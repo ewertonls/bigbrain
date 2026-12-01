@@ -1,0 +1,30 @@
+flowchart TB
+  U["User and standing policy"]
+  subgraph H["Host environment"]
+    A["Connected agent: reasoning and synthesis"]
+    T["Authorized tools and verification"]
+    A --> T
+    T -->|Observed evidence| A
+  end
+  subgraph B["One local BigBrain Go package"]
+    C["CLI: canonical JSON workflow"]
+    X["Explorer and optional MCP adapters"]
+    D["Daemon: validate, scope, receipts and budgets"]
+    G["LadybugDB: authoritative graph"]
+    E["Native Blink encoder"]
+    V["bbolt: derived scoped vector cache"]
+    C --> D
+    X --> D
+    D <--> G
+    D --> E
+    E <--> V
+  end
+  U --> A
+  U -.-> X
+  A <-->|Task, proposal, outcome and advice receipt| C
+  G -.- V
+  classDef navy fill:#183b56,color:#fff,stroke:#183b56
+  classDef teal fill:#e4f4f0,stroke:#7fb8ad,color:#162a43
+  class D navy
+  class C,G teal
+

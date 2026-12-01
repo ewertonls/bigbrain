@@ -1,0 +1,29 @@
+flowchart TB
+  subgraph A["Project A: private"]
+    F["Native package fails after installation"]
+    S["Corrected package passes its check"]
+    C["Candidate: validate native distribution"]
+    V["Reviewed project revision"]
+    C -->|Qualify| V
+    F --> S
+    F -->|Failure evidence| C
+    S -->|Supporting evidence| C
+  end
+  subgraph G["Global: approved projection"]
+    L["Qualified advice, conditions and public reference"]
+    N["Private source IDs and rationale remain in A"]
+    L -.- N
+  end
+  subgraph B["Project B: private"]
+    T["New task with a native dependency"]
+    Q{"Applicability matches?"}
+    U["Apply and record a verified local outcome"]
+    T --> Q --> U
+  end
+  V -->|Review exact public fields| L
+  L -->|Public advice only| Q
+  classDef teal fill:#e4f4f0,stroke:#7fb8ad,color:#162a43
+  classDef amber fill:#fff4df,stroke:#d6b573,color:#162a43
+  class L,U teal
+  class C,Q amber
+

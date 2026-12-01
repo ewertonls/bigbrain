@@ -1,0 +1,20 @@
+flowchart TB
+  O["Observe attributable attempts"]
+  P["Propose a lesson or exception"]
+  V{"Validate sources and review"}
+  G["Brief a later task after intent is known"]
+  A["Apply an exact qualified revision"]
+  E["Evaluate with outcome evidence"]
+  R["Revise the knowledge"]
+  N["Needs evidence or narrower scope"]
+  O --> P --> V
+  V -->|Qualified revision| G
+  G -->|Actual use| A
+  V -->|Not ready| N
+  A --> E --> R
+  R -->|Incremental proposal| P
+  classDef teal fill:#e4f4f0,stroke:#7fb8ad,color:#162a43
+  classDef amber fill:#fff4df,stroke:#d6b573,color:#162a43
+  class A,E teal
+  class V amber
+

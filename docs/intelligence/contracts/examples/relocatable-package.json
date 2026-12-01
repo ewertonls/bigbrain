@@ -1,0 +1,163 @@
+[
+  {
+    "contract_version": 1,
+    "kind": "experience",
+    "id": "exp-packaging-01",
+    "scope": "project:packaging-demo",
+    "task_id": "task-package-01",
+    "goal": "Create a relocatable package for a Go application with a native dependency.",
+    "context": {
+      "language": "go",
+      "target.os": "macos",
+      "target.arch": "arm64",
+      "build.linkage": "dynamic-native"
+    },
+    "producer": {
+      "agent": "fictional-codex-adapter",
+      "model": null,
+      "prompt_version": "proposal-template-v1",
+      "source": "Synthetic planning fixture; no command in this fixture was executed."
+    },
+    "started_at": "2026-11-01T10:00:00Z"
+  },
+  {
+    "contract_version": 1,
+    "kind": "evidence",
+    "id": "e-load-failure",
+    "scope": "project:packaging-demo",
+    "text": "Fictional check: copied executable failed to launch because its native library was absent.",
+    "source": "fixture://packaging-demo/clean-launch-before",
+    "origin": "tool_result",
+    "evidence_group_id": "episode-package-01",
+    "observed_at": "2026-11-01T10:10:00Z"
+  },
+  {
+    "contract_version": 1,
+    "kind": "evidence",
+    "id": "e-load-success",
+    "scope": "project:packaging-demo",
+    "text": "Fictional check: the complete package copied outside the checkout launched without development-only library paths, resolved its bundled native dependency, and passed the targeted smoke check.",
+    "source": "fixture://packaging-demo/clean-launch-after",
+    "origin": "tool_result",
+    "evidence_group_id": "episode-package-01",
+    "observed_at": "2026-11-01T10:30:00Z"
+  },
+  {
+    "contract_version": 1,
+    "kind": "attempt",
+    "id": "attempt-binary-only",
+    "scope": "project:packaging-demo",
+    "experience_id": "exp-packaging-01",
+    "approach": "Copy only the executable.",
+    "evidence_ids": [
+      "e-load-failure"
+    ],
+    "previous_attempt_id": null
+  },
+  {
+    "contract_version": 1,
+    "kind": "attempt",
+    "id": "attempt-package",
+    "scope": "project:packaging-demo",
+    "experience_id": "exp-packaging-01",
+    "approach": "Bundle the native library and verify relative resolution on the current target.",
+    "evidence_ids": [
+      "e-load-success"
+    ],
+    "previous_attempt_id": "attempt-binary-only"
+  },
+  {
+    "contract_version": 1,
+    "kind": "outcome",
+    "id": "assessment-before",
+    "scope": "project:packaging-demo",
+    "target_kind": "attempt",
+    "target_id": "attempt-binary-only",
+    "result": "failure",
+    "verification": {
+      "kind": "deterministic_check",
+      "assessor": "fictional-tool-runner",
+      "check_description": "Clean-directory launch failed.",
+      "evidence_ids": [
+        "e-load-failure"
+      ]
+    },
+    "observed_at": "2026-11-01T10:10:00Z",
+    "supersedes_assessment_id": null,
+    "utility": "unknown",
+    "execution_id": "execution-assessment-before",
+    "utility_assessor": null,
+    "utility_evidence_ids": [],
+    "utility_rationale": null
+  },
+  {
+    "contract_version": 1,
+    "kind": "outcome",
+    "id": "assessment-after",
+    "scope": "project:packaging-demo",
+    "target_kind": "attempt",
+    "target_id": "attempt-package",
+    "result": "success",
+    "verification": {
+      "kind": "deterministic_check",
+      "assessor": "fictional-tool-runner",
+      "check_description": "Clean-directory launch without development-only library paths, native dependency resolution, and the target smoke check passed.",
+      "evidence_ids": [
+        "e-load-success"
+      ]
+    },
+    "observed_at": "2026-11-01T10:30:00Z",
+    "supersedes_assessment_id": null,
+    "utility": "unknown",
+    "execution_id": "execution-assessment-after",
+    "utility_assessor": null,
+    "utility_evidence_ids": [],
+    "utility_rationale": null
+  },
+  {
+    "contract_version": 1,
+    "kind": "knowledge_proposal",
+    "id": "proposal-relocation-check",
+    "scope": "project:packaging-demo",
+    "knowledge_kind": "lesson",
+    "statement": "Verify relocation and native dependency loading before declaring a distributable package complete.",
+    "applies_when": {
+      "all": [
+        {
+          "field": "language",
+          "op": "eq",
+          "value": "go"
+        },
+        {
+          "field": "build.linkage",
+          "op": "eq",
+          "value": "dynamic-native"
+        }
+      ]
+    },
+    "excluded_when": [],
+    "verification_recipe": [
+      "Copy the complete package to a clean directory outside the source checkout.",
+      "Launch without development-only library paths and verify native dependency resolution.",
+      "Run the relevant functional smoke check on the target platform."
+    ],
+    "supporting_evidence_ids": [
+      "e-load-failure",
+      "e-load-success"
+    ],
+    "contrary_evidence_ids": [],
+    "rationale": "The build-machine check did not reveal the missing runtime dependency; a clean-directory launch did.",
+    "limitations": [
+      "One fictional episode supports a narrow verification lesson, not a universal loader command.",
+      "The target platform still determines the required packaging mechanics."
+    ],
+    "producer": {
+      "agent": "fictional-codex-adapter",
+      "model": null,
+      "prompt_version": "proposal-template-v1",
+      "source": "Synthetic planning fixture; no command in this fixture was executed."
+    },
+    "source_snapshot": "fixture-snapshot-01",
+    "base": null
+  }
+]
