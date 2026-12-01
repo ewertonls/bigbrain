@@ -242,3 +242,18 @@ The implementing agent should produce a compact evidence bundle with:
 Keep original unsuccessful attempts and failed evaluations. A rerun is another record, not a replacement for unfavorable evidence. Do not declare the intelligence layer complete solely because migrations pass or a demonstration looks convincing; the release decision needs both reliable contracts and observed benefit on an appropriately separated task set.
 
 The [comparative synthesis](../research/SYNTHESIS.md) explains how the studies selected their metrics and where their results diverged. The [source ledger](../research/SOURCES.json) preserves the original paper versions, inspected repositories and limits of the five research studies. The scenarios and thresholds above are BigBrain proposals.
+
+## Deterministic fixture gate (BB-0068)
+
+Build the CLI with `make build`. With the same CGO flags as the Makefile, compile `./tests/acceptance`, then run the following from the repository root with fresh report directory names.
+
+```sh
+CGO_CFLAGS="-I$PWD/lib-ladybug" CGO_LDFLAGS="-L$PWD/lib-ladybug" \
+  go build -tags system_ladybug -ldflags "-r '$PWD/lib-ladybug'" -o build/acceptance ./tests/acceptance
+build/acceptance --learning-fixtures build/bigbrain tests/learning-fixtures build/clean
+build/acceptance --learning-fixtures build/bigbrain tests/learning-fixtures build/rejected --inject-oracle
+```
+
+The second command using the harness exits 1 after recording contamination. Both runs keep their manifest. The tool-free adapter receives only the public task, linkage and retrieved training rows. Evaluator-only labels and signatures stay in the harness. Fixture tests cover cross-partition ancestry, cutoff, missing evidence, repeated support and incompatible linkage. The two protocols start with identical copies of a checkpointed database. The sequential dry run records the synthetic result only after persisting its score. These fixtures exercise the evaluation machinery. The held-out behavioral comparison in BB-0096 requires independent coding tasks and a separate protected oracle.
+
+[Observed clean run](evidence/BB-0068-clean.json) · [Rejected contamination control](evidence/BB-0068-rejected.json)

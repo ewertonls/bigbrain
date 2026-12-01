@@ -333,6 +333,12 @@ func main() {
 		compareRetrieval(root, os.Args[2], os.Args[3], os.Args[4:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--learning-fixtures" {
+		require(len(os.Args) == 5 || (len(os.Args) == 6 && os.Args[5] == "--inject-oracle"),
+			"usage: acceptance --learning-fixtures BIGBRAIN FIXTURE_DIR NEW_REPORT_DIR [--inject-oracle]")
+		runLearningFixtures(root, os.Args[2], os.Args[3], os.Args[4], len(os.Args) == 6)
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "--memory" {
 		runMemoryEvaluation(cli{bin: os.Args[2], db: filepath.Join(root, "memory")}, os.Args[3])
 		return

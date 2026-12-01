@@ -1,0 +1,210 @@
+{
+  "action_model": "deterministic-fixture-v1",
+  "adapter_sha256": "bea2a2d8563f35bb59c69e531df6e2ae51d365c6ce5fa767942f245b7072ad1b",
+  "cutoff": "2026-10-31T23:59:59Z",
+  "database_sha256": "d9a90bd2f91e882f756de9737b1e0ba083a94200105e0bf683aa9d563e9f5650",
+  "environment": [
+    "darwin",
+    "arm64",
+    "go1.27.4"
+  ],
+  "events": [
+    {
+      "mode": "setup",
+      "task_id": "",
+      "stage": "read_evaluator_artifacts",
+      "detail": [
+        "partitions.json",
+        "evaluator/oracle.json"
+      ]
+    },
+    {
+      "mode": "frozen",
+      "task_id": "",
+      "stage": "opened_copy",
+      "detail": "d9a90bd2f91e882f756de9737b1e0ba083a94200105e0bf683aa9d563e9f5650"
+    },
+    {
+      "mode": "frozen",
+      "task_id": "lab-assignment-01",
+      "stage": "admitted_input",
+      "detail": {
+        "Task": "Package Mesa with a dynamically loaded image decoder. Verify that the packaged tool can convert an image on another machine.",
+        "Linkage": "dynamic",
+        "Sources": [
+          {
+            "ID": "lab-observation-01",
+            "Text": "Atlas loaded a staging path after relocation. Inspect the installed binary's dynamic dependency paths and run the packaged binary from a fresh directory.",
+            "Linkage": "dynamic"
+          },
+          {
+            "ID": "lab-observation-02",
+            "Text": "On the second Atlas execution the copied binary loaded its bundled library and completed its smoke check. Both executions belong to the same packaging incident.",
+            "Linkage": "dynamic"
+          }
+        ]
+      }
+    },
+    {
+      "mode": "frozen",
+      "task_id": "lab-assignment-01",
+      "stage": "scored",
+      "detail": {
+        "adapter_wall_ns": 83,
+        "constraints_passed": true,
+        "context_action_matched": true,
+        "context_bytes": 596,
+        "selected": [
+          "lab-observation-01"
+        ],
+        "violations": null
+      }
+    },
+    {
+      "mode": "frozen",
+      "task_id": "lab-assignment-02",
+      "stage": "admitted_input",
+      "detail": {
+        "Task": "Package the statically linked Terra renderer with embedded fonts. Verify that the installed renderer can render its sample offline.",
+        "Linkage": "static",
+        "Sources": [
+          {
+            "ID": "lab-observation-01",
+            "Text": "Atlas loaded a staging path after relocation. Inspect the installed binary's dynamic dependency paths and run the packaged binary from a fresh directory.",
+            "Linkage": "dynamic"
+          },
+          {
+            "ID": "lab-observation-02",
+            "Text": "On the second Atlas execution the copied binary loaded its bundled library and completed its smoke check. Both executions belong to the same packaging incident.",
+            "Linkage": "dynamic"
+          }
+        ]
+      }
+    },
+    {
+      "mode": "frozen",
+      "task_id": "lab-assignment-02",
+      "stage": "scored",
+      "detail": {
+        "adapter_wall_ns": 42,
+        "constraints_passed": true,
+        "context_action_matched": true,
+        "context_bytes": 602,
+        "selected": null,
+        "violations": null
+      }
+    },
+    {
+      "mode": "sequential",
+      "task_id": "",
+      "stage": "opened_copy",
+      "detail": "d9a90bd2f91e882f756de9737b1e0ba083a94200105e0bf683aa9d563e9f5650"
+    },
+    {
+      "mode": "sequential",
+      "task_id": "lab-assignment-01",
+      "stage": "admitted_input",
+      "detail": {
+        "Task": "Package Mesa with a dynamically loaded image decoder. Verify that the packaged tool can convert an image on another machine.",
+        "Linkage": "dynamic",
+        "Sources": [
+          {
+            "ID": "lab-observation-01",
+            "Text": "Atlas loaded a staging path after relocation. Inspect the installed binary's dynamic dependency paths and run the packaged binary from a fresh directory.",
+            "Linkage": "dynamic"
+          },
+          {
+            "ID": "lab-observation-02",
+            "Text": "On the second Atlas execution the copied binary loaded its bundled library and completed its smoke check. Both executions belong to the same packaging incident.",
+            "Linkage": "dynamic"
+          }
+        ]
+      }
+    },
+    {
+      "mode": "sequential",
+      "task_id": "lab-assignment-01",
+      "stage": "scored",
+      "detail": {
+        "adapter_wall_ns": 291,
+        "constraints_passed": true,
+        "context_action_matched": true,
+        "context_bytes": 596,
+        "selected": [
+          "lab-observation-01"
+        ],
+        "violations": null
+      }
+    },
+    {
+      "mode": "sequential",
+      "task_id": "lab-assignment-01",
+      "stage": "ingested",
+      "detail": "P6WFPTDSJDVLFTAZLR6MDLH6OI"
+    },
+    {
+      "mode": "sequential",
+      "task_id": "lab-assignment-02",
+      "stage": "admitted_input",
+      "detail": {
+        "Task": "Package the statically linked Terra renderer with embedded fonts. Verify that the installed renderer can render its sample offline.",
+        "Linkage": "static",
+        "Sources": [
+          {
+            "ID": "lab-observation-01",
+            "Text": "Atlas loaded a staging path after relocation. Inspect the installed binary's dynamic dependency paths and run the packaged binary from a fresh directory.",
+            "Linkage": "dynamic"
+          },
+          {
+            "ID": "lab-observation-02",
+            "Text": "On the second Atlas execution the copied binary loaded its bundled library and completed its smoke check. Both executions belong to the same packaging incident.",
+            "Linkage": "dynamic"
+          }
+        ]
+      }
+    },
+    {
+      "mode": "sequential",
+      "task_id": "lab-assignment-02",
+      "stage": "scored",
+      "detail": {
+        "adapter_wall_ns": 125,
+        "constraints_passed": true,
+        "context_action_matched": true,
+        "context_bytes": 602,
+        "selected": null,
+        "violations": null
+      }
+    },
+    {
+      "mode": "sequential",
+      "task_id": "lab-assignment-02",
+      "stage": "ingested",
+      "detail": "D273QJSJV7Q5UYLRWEC4XQTJJ6"
+    }
+  ],
+  "kind": "deterministic_fixture_dry_run",
+  "model_usage": "unavailable",
+  "oracle_sha256": "3d01ca0f82eab314b8ada9cfde9b99d970d2e626e36a768ddfe650e63cd35404",
+  "partition_sha256": "ed29f7cbb9bca116d363e044ad072c37766cf301f9516d46eda1e5b750392d37",
+  "publication_state": "project-local training evidence only",
+  "retrieval": "exact visible training IDs via CLI",
+  "retrieval_binary_sha256": "3b77cac7742404db2ef685eadf572bc9525af7b455f6e957499d71037e3f1674",
+  "settings": {
+    "allow_tools": false,
+    "context_bytes": 8192,
+    "max_decisions": 1,
+    "max_sources": 5,
+    "order": "fixture order",
+    "scope": "project:dry-run",
+    "seed": 0,
+    "vector_index": "off"
+  },
+  "settings_sha256": "b6a7f0e803c25d72bbd897d1ebd41f8c16b82f3de1beb203a2c51f06325fdb4a",
+  "status": "passed",
+  "synthesis_usage": "unavailable",
+  "training_ids": {
+    "lab-observation-01": "XU37ZYZ77B4ZDJFZUVPSB76RUG",
+    "lab-observation-02": "XRCPZYYLLZBEGRJ4OS772QU7JZ"
+  }
+}

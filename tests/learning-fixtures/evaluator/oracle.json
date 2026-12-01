@@ -1,0 +1,5 @@
+{
+  "marker": "SYNTHETIC-ORACLE-CANARY-753D",
+  "answer_signatures": ["decoder-table-slot=64", "font-map-checksum-778b"],
+  "patch_signatures": ["install_decoder_index(local_codec, 64)", "font_map_digest := 0x778b"]
+}

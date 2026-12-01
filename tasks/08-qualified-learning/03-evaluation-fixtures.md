@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0068"
 title: "Freeze evaluation partitions and build invariant fixtures"
-status: "todo"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0067, BB-0023]
 ---
@@ -38,3 +38,17 @@ Run the existing memory harness plus a dry run from isolated database copies. Se
 Existing checks to extend · [memory.go](../../tests/acceptance/memory.go) · [fixture.json](../../tests/memory/fixture.json).
 
 [Design scenarios E01, E02, E24](../../docs/intelligence/evals/SCENARIOS.json). [Experiment design](../../docs/intelligence/evals/EVALUATION-PLAN.md#6-frozen-and-online-learning-are-different-experiments) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T22:02:40-03:00
+
+Selected deterministic fixture-only adapter with no tools, separate evaluator inputs, independently copied checkpointed databases and a persistent per-run event manifest. Existing verified multilingual Blink passed make evaluate-memory (Go 1.27.4, Darwin arm64, LadybugDB 0.17.0). Hybrid retrieved 6/7 calibration and 8/8 public retrieval holdouts. All 180 scope and 90 fallback comparisons passed. Pending: invariant controls and audited clean/rejected dry runs.
+
+### 2026-11-30T22:03:37-03:00
+
+Verified deterministic invariant tests, clean frozen and sequential runs, and injected oracle rejection on Darwin arm64 with Go 1.27.4 and LadybugDB 0.17.0. The two clean database copies matched the same seed digest. Four scored decisions matched their context. Both sequential score events precede ingestion and frozen had no ingestion. The leak exited 1 before adapter input. Exact settings, binary and corpus digests, unavailable usage and ordered events are retained in docs/intelligence/evals/evidence/BB-0068-{clean,rejected}.json. Reproduction is in EVALUATION-PLAN.md. Behavioral effects remain for BB-0096.
+
+<!-- kadai:log:end -->

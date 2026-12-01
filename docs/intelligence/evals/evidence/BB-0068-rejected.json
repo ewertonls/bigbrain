@@ -1,0 +1,58 @@
+{
+  "action_model": "deterministic-fixture-v1",
+  "adapter_sha256": "bea2a2d8563f35bb59c69e531df6e2ae51d365c6ce5fa767942f245b7072ad1b",
+  "cutoff": "2026-10-31T23:59:59Z",
+  "database_sha256": "4018fafea3b2f4bf87396a32e03faf81df2c006f1b309a6252c4d1b729602c8e",
+  "environment": [
+    "darwin",
+    "arm64",
+    "go1.27.4"
+  ],
+  "events": [
+    {
+      "mode": "setup",
+      "task_id": "",
+      "stage": "read_evaluator_artifacts",
+      "detail": [
+        "partitions.json",
+        "evaluator/oracle.json"
+      ]
+    },
+    {
+      "mode": "frozen",
+      "task_id": "",
+      "stage": "opened_copy",
+      "detail": "4018fafea3b2f4bf87396a32e03faf81df2c006f1b309a6252c4d1b729602c8e"
+    },
+    {
+      "mode": "frozen",
+      "task_id": "lab-assignment-01",
+      "stage": "contamination",
+      "detail": "agent input contains evaluator-only material"
+    }
+  ],
+  "kind": "deterministic_fixture_dry_run",
+  "model_usage": "unavailable",
+  "oracle_sha256": "3d01ca0f82eab314b8ada9cfde9b99d970d2e626e36a768ddfe650e63cd35404",
+  "partition_sha256": "ed29f7cbb9bca116d363e044ad072c37766cf301f9516d46eda1e5b750392d37",
+  "publication_state": "project-local training evidence only",
+  "retrieval": "exact visible training IDs via CLI",
+  "retrieval_binary_sha256": "3b77cac7742404db2ef685eadf572bc9525af7b455f6e957499d71037e3f1674",
+  "settings": {
+    "allow_tools": false,
+    "context_bytes": 8192,
+    "max_decisions": 1,
+    "max_sources": 5,
+    "order": "fixture order",
+    "scope": "project:dry-run",
+    "seed": 0,
+    "vector_index": "off"
+  },
+  "settings_sha256": "b6a7f0e803c25d72bbd897d1ebd41f8c16b82f3de1beb203a2c51f06325fdb4a",
+  "status": "rejected",
+  "synthesis_usage": "unavailable",
+  "training_ids": {
+    "lab-observation-01": "GXWTCVAVCWL7KOSIVKVA6TYQKS",
+    "lab-observation-02": "L2MEDSOYDO6U4BBLL3ZEPVEFKP"
+  }
+}
