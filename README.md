@@ -635,6 +635,8 @@ bigbrain --json --db "$db" experience read --project demo --id "$target" |
 
 For a check captured after application, the runner sets its evidence group to the attempt ID returned by BigBrain. This binds the new observation to the attempt. The target run verifies the launch. Utility stays `unknown` until an assessor supplies a rationale and evidence for how using that revision helped or hurt the attempt. To record exposure first, save a `seen` request, then pass its returned event ID as `previous_event_id` on the `applied` or `skipped` request. An episode read lists each event and marks the current one for each stable decision. Count current applied decisions per episode and exact revision. Use `application read --project demo --id package-2-decision-1` for a single decision or `--event ID` for an individual receipt, including when the episode history is truncated. A retry uses the original file, scope, database and key.
 
+To erase a reviewed family, save its ID, owner scope and a new key, for example `{"scope":"project:demo","id":"FAMILY_ID","key":"erase-reviewed-family"}`. Run `bigbrain knowledge delete --project demo --request erase.json`. A retry of its original qualification returns `RESOURCE_DELETED`. The original proposal, independent publications and exported files have their own removal paths. [Deletion and retention](docs/intelligence/implementation/MIGRATION-AND-COMPATIBILITY.md#deleting-a-reviewed-family-bb-0079)
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and

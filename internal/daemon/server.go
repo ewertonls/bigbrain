@@ -182,6 +182,7 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"learning-submit-v1", operation(s, s.database.SubmitLearning)},
 		learningRoute{"knowledge-qualify-v1", operation(s, s.database.QualifyKnowledge)},
 		learningRoute{"knowledge-read-v1", operation(s, s.database.ReadKnowledge)},
+		learningRoute{"knowledge-delete-v1", operation(s, s.database.DeleteKnowledge)},
 		learningRoute{"task-advice-v1", operation(s, s.database.TaskAdvice)},
 		learningRoute{"attempt-record-v1", operation(s, s.database.RecordAttempt)},
 		learningRoute{"application-record-v1", operation(s, s.database.RecordApplication)},

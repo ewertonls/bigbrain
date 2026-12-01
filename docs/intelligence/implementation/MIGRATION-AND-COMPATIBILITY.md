@@ -218,3 +218,9 @@ A v11 writer omits application events and their assessments from episode deletio
 ## Searchable knowledge revisions in schema v13 (BB-0078)
 
 Each revision stores the distinct search terms of its own statement. The upgrade derives them from existing stored revision payloads inside the schema transaction. The logical revision, review, source and historical receipt keep their identities. An incomplete historical payload supplies no inferred statement. Public revisions have terms derived only from public text. This representation works with the bundled LadybugDB library offline.
+
+## Deleting a reviewed family (BB-0079)
+
+The daemon negotiates `knowledge-delete-v1` for a saved request containing the owner scope, family ID and key. A single graph transaction removes its head, revisions, support edges and revision approvals. It clears candidate pointers to those approvals and tombstones each creation receipt using its original operation and scope. The deletion acknowledgment replays across restart. A project may delete its own family. A public family requires the global scope. Applications retain the historical identity and ordinal they used.
+
+Source deletion detaches citations from local records. A surviving proposal has its own text and can be removed with the ordinary scoped `delete` command. An independent publication requires a separate deletion in its owning scope. Exported Markdown, saved CLI requests, backups and check artifacts are files under their owner's control. Remove those copies separately when required.

@@ -27,7 +27,7 @@ Commands:
   experience       Start or inspect a project task experience.
   application      Record use of a reviewed revision and assess its utility.
   learning         Prepare evidence, submit candidates and record scoped reviews.
-  knowledge        Inspect a reviewed knowledge revision.
+  knowledge        Inspect a reviewed revision or delete its family.
   advise           Find reviewed guidance for a declared project task.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
@@ -610,15 +610,15 @@ func helpText(flags *flag.FlagSet) string {
 	case "learning":
 		out.WriteString("Usage: bigbrain learning prepare | submit | review [flags]\n")
 	case "knowledge":
-		out.WriteString("Usage: bigbrain knowledge read [flags]\n")
+		out.WriteString("Usage: bigbrain knowledge read | delete [flags]\n")
 	case "knowledge read":
 		out.WriteString("Usage: bigbrain knowledge read --id ID [--revision N] [flags]\n")
 	case "learning prepare":
 		out.WriteString("Usage: bigbrain learning prepare --experience ID [--knowledge ID --expected-revision N] [flags]\n")
 	case "evidence":
 		out.WriteString("Usage: bigbrain evidence record [flags]\n")
-	case "evidence record", "experience start", "experience attempt", "experience outcome", "application record", "application outcome", "learning submit", "learning review":
-		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and project on retry.\n", flags.Name())
+	case "evidence record", "experience start", "experience attempt", "experience outcome", "application record", "application outcome", "learning submit", "learning review", "knowledge delete":
+		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and scope on retry.\n", flags.Name())
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")
 	case "project init":

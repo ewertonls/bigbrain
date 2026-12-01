@@ -36,6 +36,8 @@ func learningOperation(group, action string) string {
 		return "knowledge-qualify-v1"
 	case "knowledge read":
 		return "knowledge-read-v1"
+	case "knowledge delete":
+		return "knowledge-delete-v1"
 	}
 	return ""
 }
@@ -62,6 +64,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	flags.BoolVar(&scope.current, "current-project", false, "use the project configured for this workspace")
 	if operation == "evidence-record-v1" {
 		flags.BoolVar(&scope.global, "global", false, "record global evidence explicitly")
+	}
+	if operation == "knowledge-delete-v1" {
+		flags.BoolVar(&scope.global, "global", false, "delete a global knowledge family")
 	}
 	if operation == "experience-read-v1" {
 		var req protocol.ExperienceReadRequest
@@ -151,6 +156,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "knowledge-delete-v1":
+		r := new(protocol.MemoryWriteRequest)
+		req, savedScope = r, &r.Scope
 	case "application-record-v1":
 		r := new(protocol.ApplicationRecordRequest)
 		req, savedScope = r, &r.Scope
@@ -182,7 +190,7 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 		return nil, invalid("Set target_kind to application and target_id to the stable application ID.")
 	}
 	if *savedScope != selected {
-		return nil, protocol.NewError("INVALID_SCOPE", "The saved scope differs from the selected scope. Select the original project or explicit global evidence scope.")
+		return nil, protocol.NewError("INVALID_SCOPE", "The saved scope differs from the selected scope. Select the scope of the saved request.")
 	}
 	if err := req.Validate(); err != nil {
 		return nil, err

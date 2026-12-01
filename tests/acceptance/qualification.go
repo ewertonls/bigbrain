@@ -23,7 +23,7 @@ func verifyAssistedQualification(c cli, faultBinary, candidate, snapshot, source
 	policy := filepath.Join(c.db, "review-policy.json")
 	const grant = `{"policy_version":"assisted-v1","grants":[{"scope":"project:A","reviewer":"release-review","reviewer_origin":"authorized_agent","knowledge_kinds":["lesson","warning"]}]}`
 	check(os.WriteFile(policy, []byte(grant), 0600))
-	family := write(c, args...).ID
+	family := verifyQualificationCrash(c, faultBinary, candidate, args)
 	shutdown(c)
 	read := []string{"knowledge", "read", "--project", "A", "--id", family}
 	knowledge := decode[protocol.KnowledgeReadResult](c.run(read...))
@@ -40,11 +40,15 @@ func verifyAssistedQualification(c cli, faultBinary, candidate, snapshot, source
 	check(os.WriteFile(policy, []byte(`{"policy_version":"revoked","grants":[]}`), 0600))
 	replay := write(c, args...)
 	require(replay.ID == family && replay.Replayed, "revoking a grant lost its prior committed receipt")
-	r.Key = "review-after-revocation"
-	saveLearningRequest(file, r)
-	expectError(c.run(args...), "REVIEW_REQUIRED")
+	rejected := r
+	rejected.Key = "review-after-revocation"
+	rejectedArgs := append([]string{}, args...)
+	rejectedArgs[len(rejectedArgs)-1] = saveLearningRequest(c.db+"-revoked-review.json", rejected)
+	expectError(c.run(rejectedArgs...), "REVIEW_REQUIRED")
+	publicHistory := seedIndependentPublication(c, source)
 	write(c, "invalidate", "--project", "A", "--key", "retract-package-proof", "--id", source, "--reason", "Runner report withdrawn", "--source", "Release reviewer")
 	stale := decode[protocol.KnowledgeReadResult](c.run(read...))
 	require(stale.SupportStatus == "stale" && stale.Revision.Revision == 1, "lost material support was still current")
 	assertNoDirectAdvice(readFixtureAdvice(c, "linux"), "EVIDENCE_STALE")
+	verifyLearningDeletion(c, faultBinary, family, candidate, source, args, publicHistory)
 }
