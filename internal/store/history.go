@@ -2,6 +2,7 @@ package store
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -38,6 +39,12 @@ func (s *Store) History(r protocol.HistoryRequest) (protocol.HistoryResult, erro
 			return history, errors.New("invalid lesson proposal metadata")
 		}
 		history.Proposal = &proposal
+		if proposal.Origin == "structured" {
+			history.Candidate, err = s.candidateHistory(r.Scope, r.ID)
+			if err != nil {
+				return history, err
+			}
+		}
 	case "reconciliation":
 		var review protocol.Reconciliation
 		if !readHistoryFields(row[9], &review.Outcome, &review.SupersedingSide, &review.AppliesWhen, &review.Rationale, &review.Author) {
@@ -72,6 +79,68 @@ func (s *Store) History(r protocol.HistoryRequest) (protocol.HistoryResult, erro
 		history.NextCursor = history.Related[r.Limit-1].Path.RelationshipID
 	}
 	return history, nil
+}
+
+func (s *Store) candidateHistory(scope, id string) (*protocol.CandidateHistory, error) {
+	params := map[string]any{"scope": scope, "id": id}
+	rows, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id,memory_type:'lesson_proposal',proposal_origin:'structured'})
+OPTIONAL MATCH (e:LearningExperience {scope:$scope}) WHERE e.id=p.candidate_experience_id
+RETURN p.candidate_payload,e.id,p.candidate_support_count,p.candidate_contrary_count,p.status;`, params)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
+		return nil, protocol.NewError("NOT_FOUND", "Candidate not found in the selected project.")
+	}
+	r := rows[0]
+	actual := &protocol.CandidateHistory{Lifecycle: "candidate"}
+	payload, okPayload := r[0].(string)
+	support, okSupport := r[2].(int64)
+	contrary, okContrary := r[3].(int64)
+	status, okStatus := r[4].(string)
+	if !okPayload || !okSupport || !okContrary || !okStatus || support < 1 || support > 100 || contrary < 0 || contrary > 100 {
+		return nil, errors.New("invalid stored candidate metadata")
+	}
+	if err := json.Unmarshal([]byte(payload), &actual.KnowledgeProposalRecord); err != nil {
+		return nil, err
+	}
+	if actual.ID != id || actual.Kind != "knowledge_proposal" || actual.Scope != scope || actual.ContractVersion != 1 {
+		return nil, errors.New("invalid stored candidate identity")
+	}
+	if episode, ok := r[1].(string); ok {
+		actual.ExperienceID = &episode
+	}
+	actual.Status, actual.RequiredSupportCount, actual.RequiredContraryCount = status, support, contrary
+	for _, side := range []struct {
+		kind     string
+		expected int64
+		ids      *[]string
+	}{{"derived_from", support, &actual.SupportingEvidenceIDs}, {"contrary_evidence", contrary, &actual.ContraryEvidenceIDs}} {
+		ids, overflow, err := s.proposalEvidenceIDs(scope, id, side.kind)
+		if err != nil {
+			return nil, err
+		}
+		if overflow || int64(len(ids)) > side.expected {
+			return nil, errors.New("stored candidate has unexpected citation edges")
+		}
+		*side.ids = ids
+	}
+	return actual, nil
+}
+
+func (s *Store) proposalEvidenceIDs(scope, id, kind string) ([]string, bool, error) {
+	sources, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id})-[edge:Evidence {scope:$scope,kind:$kind}]->(e:Memory {scope:$scope})
+RETURN DISTINCT e.id ORDER BY e.id LIMIT 101;`, map[string]any{"scope": scope, "id": id, "kind": kind})
+	if err != nil {
+		return nil, false, err
+	}
+	const maxProposalSources = 100
+	n := min(len(sources), maxProposalSources)
+	ids := make([]string, n)
+	for i, source := range sources[:n] {
+		ids[i] = source[0].(string)
+	}
+	return ids, len(sources) > n, nil
 }
 
 // A history metadata group is required only for the matching memory type or status.

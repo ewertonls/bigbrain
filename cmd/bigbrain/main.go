@@ -25,7 +25,7 @@ Commands:
   record           Store a memory with its source.
   evidence         Record a sourced observation from a saved request.
   experience       Start or inspect a project task experience.
-  learning         Prepare project evidence for lesson synthesis.
+  learning         Prepare evidence and submit a project lesson candidate.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
   consolidate      Propose a local lesson from project evidence.
@@ -595,12 +595,12 @@ func helpText(flags *flag.FlagSet) string {
 	case "experience":
 		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
 	case "learning":
-		out.WriteString("Usage: bigbrain learning prepare [flags]\n")
+		out.WriteString("Usage: bigbrain learning prepare | submit [flags]\n")
 	case "learning prepare":
 		out.WriteString("Usage: bigbrain learning prepare --experience ID [--knowledge ID --expected-revision N] [flags]\n")
 	case "evidence":
 		out.WriteString("Usage: bigbrain evidence record [flags]\n")
-	case "evidence record", "experience start", "experience attempt", "experience outcome":
+	case "evidence record", "experience start", "experience attempt", "experience outcome", "learning submit":
 		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and project on retry.\n", flags.Name())
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")

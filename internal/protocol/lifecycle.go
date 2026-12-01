@@ -27,13 +27,25 @@ type Invalidation struct {
 }
 
 type HistoryResult struct {
-	Memory         Memory          `json:"memory"`
-	Status         string          `json:"status"`
-	Proposal       *Proposal       `json:"proposal,omitempty"`
-	Reconciliation *Reconciliation `json:"reconciliation,omitempty"`
-	Invalidation   *Invalidation   `json:"invalidation,omitempty"`
-	Related        []RelatedMemory `json:"related"`
-	NextCursor     string          `json:"next_cursor,omitempty"`
+	Memory         Memory            `json:"memory"`
+	Status         string            `json:"status"`
+	Proposal       *Proposal         `json:"proposal,omitempty"`
+	Candidate      *CandidateHistory `json:"candidate,omitempty"`
+	Reconciliation *Reconciliation   `json:"reconciliation,omitempty"`
+	Invalidation   *Invalidation     `json:"invalidation,omitempty"`
+	Related        []RelatedMemory   `json:"related"`
+	NextCursor     string            `json:"next_cursor,omitempty"`
+}
+
+// The original citation counts survive source deletion. The evidence ID
+// lists contain only remaining scoped links to the underlying records.
+type CandidateHistory struct {
+	KnowledgeProposalRecord
+	ExperienceID          *string `json:"experience_id"`
+	Lifecycle             string  `json:"lifecycle"`
+	Status                string  `json:"status"`
+	RequiredSupportCount  int64   `json:"required_support_count"`
+	RequiredContraryCount int64   `json:"required_contrary_count"`
 }
 
 type RelatedMemory struct {

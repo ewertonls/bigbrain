@@ -28,7 +28,7 @@ func (m *relatedMaterial) add(raw json.RawMessage) bool {
 	return true
 }
 
-func (m *relatedMaterial) record(fields map[string]any) error {
+func (m *relatedMaterial) record(fields any) error {
 	raw, err := json.Marshal(fields)
 	if err != nil {
 		return err
@@ -85,14 +85,15 @@ func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *p
 	if len(evidenceIDs) > 0 {
 		params := map[string]any{"scope": scope, "ids": evidenceIDs}
 		proposals, more, err := s.relatedIDs(`MATCH (p:Memory {scope:$scope,memory_type:'lesson_proposal'})
--[edge:Evidence {scope:$scope,kind:'derived_from'}]->(e:Memory {scope:$scope})
-WHERE e.id IN CAST($ids AS STRING[]) RETURN DISTINCT p.id ORDER BY p.id`, params)
+-[edge:Evidence {scope:$scope}]->(e:Memory {scope:$scope})
+WHERE e.id IN CAST($ids AS STRING[]) AND (edge.kind='derived_from' OR (p.proposal_origin='structured' AND edge.kind='contrary_evidence'))
+RETURN DISTINCT p.id ORDER BY p.id`, params)
 		if err != nil {
 			return nil, false, err
 		}
 		overflow = more
 		for _, id := range proposals {
-			refs, partial, err := s.bundleLegacyProposal(scope, id, &material)
+			refs, partial, err := s.bundleProposal(scope, id, &material)
 			if err != nil {
 				return nil, false, err
 			}
@@ -185,7 +186,7 @@ func missingBundleBase() error {
 	return protocol.NewError("NOT_FOUND", "The requested knowledge revision is unavailable in this project.")
 }
 
-func (s *Store) bundleLegacyProposal(scope, id string, material *relatedMaterial) ([]string, bool, error) {
+func (s *Store) bundleProposal(scope, id string, material *relatedMaterial) ([]string, bool, error) {
 	params := map[string]any{"scope": scope, "id": id}
 	rows, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id,memory_type:'lesson_proposal'})
 RETURN p.text,p.source,p.status,p.proposal_origin,p.proposal_producer,p.proposal_applies_when,p.proposal_rationale;`, params)
@@ -196,17 +197,19 @@ RETURN p.text,p.source,p.status,p.proposal_origin,p.proposal_producer,p.proposal
 		return nil, false, errors.New("related proposal missing from snapshot")
 	}
 	r := rows[0]
-	sources, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id})-[edge:Evidence {kind:'derived_from',scope:$scope}]->(e:Memory {scope:$scope})
-RETURN DISTINCT e.id ORDER BY e.id LIMIT 101;`, params)
+	if r[3] == "structured" {
+		candidate, err := s.candidateHistory(scope, id)
+		if err != nil {
+			return nil, false, err
+		}
+		refs := slices.Concat(candidate.SupportingEvidenceIDs, candidate.ContraryEvidenceIDs)
+		return refs, false, material.record(candidate)
+	}
+	refs, partial, err := s.proposalEvidenceIDs(scope, id, "derived_from")
 	if err != nil {
 		return nil, false, err
 	}
-	const maxProposalSources = 100
-	refs := make([]string, 0, min(len(sources), maxProposalSources))
-	for _, source := range sources[:min(len(sources), maxProposalSources)] {
-		refs = append(refs, source[0].(string))
-	}
-	return refs, len(sources) > len(refs), material.record(map[string]any{"kind": "legacy_proposal", "id": id, "scope": scope, "text": r[0], "source": r[1], "status": r[2], "origin": r[3], "producer": r[4], "applies_when": r[5], "rationale": r[6], "evidence_ids": refs})
+	return refs, partial, material.record(map[string]any{"kind": "legacy_proposal", "id": id, "scope": scope, "text": r[0], "source": r[1], "status": r[2], "origin": r[3], "producer": r[4], "applies_when": r[5], "rationale": r[6], "evidence_ids": refs})
 }
 
 func (s *Store) bundleRevision(scope, id string, material *relatedMaterial) (string, []string, bool, error) {

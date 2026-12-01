@@ -195,4 +195,10 @@ A running daemon advertises registered versioned operations in sorted `capabilit
 
 For rollback, stop the daemon and restore the offline v8 backup with the matching binary. In the native two-binary check, the v8 executable refused a v9 database before a BigBrain mutation. Opening and closing the LadybugDB file changed its physical hash. Preserve the offline backup as the byte-for-byte reference.
 
+## Structured candidates in schema v10 (BB-0075)
+
+Schema v10 appends four nullable fields to `Memory` for a structured proposal's payload, source experience ID and two original citation counts. A candidate keeps its supporting and contrary sources in scoped edges. History reconstructs citations from the remaining edges after deletion. The original counts let a reviewer detect lost material. Old proposals retain their recorded extractive or external origin and existing write receipts.
+
+Use `learning submit` for new structured candidates. The command saves a project proposal for review. The legacy `publish` operation continues to accept proposals created through `consolidate`. Prepare a stopped, offline backup before opening the database with the newer binary. Restoring that backup with the matching binary gives the rollback point.
+
 [Migration fixtures](../../../internal/store/learning_migration_test.go) · [Capability matrix](../../../internal/daemon/capabilities_test.go)

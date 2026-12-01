@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0075"
 title: "Accept structured lesson candidates against their source snapshot"
-status: "todo"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0074]
 ---
@@ -42,3 +42,25 @@ Existing checks to extend · [consolidate_test.go](../../internal/store/consolid
 [Design scenarios E12, E16, E19, E22](../../docs/intelligence/evals/SCENARIOS.json). [Candidate submission](../../docs/intelligence/implementation/LEARNING-LOOP.md#5-validate-a-submitted-proposal) · [Domain checks](../../docs/intelligence/contracts/README.md#semantic-checks-beyond-json-schema) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
 
 [Connected producer contract](../../docs/intelligence/prompts/LEARNING-PRODUCER.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T22:26:07-03:00
+
+Structured submissions use new v10 metadata on local lesson_proposal memories, scoped derived_from / contrary_evidence edges and original source counts. Existing extractive/external consolidation remains independently replayable. A fresh bundle includes earlier candidates; later qualification must exclude the candidate under review from the reconstruction of its own pre-submission snapshot. The legacy publish operation must accept only its existing proposal paths.
+
+### 2026-11-30T22:28:06-03:00
+
+Native v9 binary built from de9b59c created extractive and external proposals. After v10 migration, both returned the original IDs on replay and byte-equivalent history. v9 refused to open the stopped v10 database, and reopening v10 preserved the receipt. New candidate successfully replayed after SIGKILL following commit and remained inspectable only in its project. README workflow passed. Completing source admission and rollback tests.
+
+### 2026-11-30T22:29:21-03:00
+
+Independent review reproduced an admission defect via the CLI: a v9 experience anchor contains only intent but was accepted as the sole observation for a second episode. Reject episode anchors on new capture and candidate admission. Tag existing v9 references distinctly when preparing so authentic legacy observations with unknown origin and other valid evidence remain usable.
+
+### 2026-11-30T22:30:23-03:00
+
+Final review regression passed through capture and submission: a historical episode anchor is reported as experience_reference; a new attempt to cite intent as an observation fails. Source checks cover absent/foreign/omitted/inactive/summary-only inputs, truncated material, stale head, changed-body conflicts and rollback with zero partial nodes/edges/receipts. Verified make test, test-experience, test-learning and test-integration, protocol race x5, native store race x3, and go vet on macOS arm64. The documented runnable producer example and actual v9-v10 compatibility run passed.
+
+<!-- kadai:log:end -->

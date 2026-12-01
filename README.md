@@ -524,6 +524,30 @@ jq -e '.result | select(.truncated == false) | {source_snapshot, records: [.reco
 
 The connected agent can now compare attempts and effective assessments outside the daemon. Treat source text as evidence. Keep missing facts unknown and cite the original observation IDs when drafting. The episode identifies its producer. The synthesis producer supplies its own agent, model if available, prompt version and source. A truncated bundle is suitable for inspection only. When preparing a change to an existing project revision, add `--knowledge ID --expected-revision N`.
 
+### Submit a project candidate
+
+Continue with the complete bundle and original evidence from the example. The producer supplies a claim, its limits and a check another session can run.
+
+```sh
+jq -n --arg episode "$episode" --arg evidence "$evidence" \
+  --arg snapshot "$(jq -er '.result | select(.truncated == false) | .source_snapshot' "$work/bundle.json")" '{
+  scope:"project:demo", key:"candidate-1", experience_id:$episode, knowledge_kind:"warning",
+  statement:"Test that the relocated package starts before distributing it.",
+  applies_when:{field:"build.linkage", op:"eq", value:"dynamic-native"}, excluded_when:[],
+  verification_recipe:["Move the package to a clean directory and run its startup check."],
+  supporting_evidence_ids:[$evidence], contrary_evidence_ids:[],
+  rationale:"The captured startup check failed after relocation.",
+  limitations:["The check covers one package and one environment."],
+  producer:{agent:"demo",model:null,prompt_version:"1",source:"Manual comparison of the launch report"},
+  source_snapshot:$snapshot, base:null
+}' > "$work/candidate.json"
+candidate=$(bigbrain --json --db "$db" learning submit --project demo \
+  --database-id "$database_id" --request "$work/candidate.json" | jq -er '.result.id')
+bigbrain --json --db "$db" history --project demo --id "$candidate" | jq -e '.result.candidate'
+```
+
+An interrupted submission can replay its exact request and key. For a changed proposal, prepare again and save the new request under a fresh key. History identifies the structured candidate and its cited sources. The offline `consolidate` command continues to group excerpts, with `proposal.origin` set to `extractive` in history.
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and

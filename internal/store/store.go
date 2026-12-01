@@ -120,6 +120,7 @@ MATCH (a:Memory {id: $from}), (b:Memory {id: $to})
 WHERE (a.scope = $scope OR a.scope = 'global') AND (b.scope = $scope OR b.scope = 'global')
   AND (a.scope = $scope OR b.scope = $scope) AND a.status = 'active' AND b.status = 'active'
   AND ($kind <> 'derived_from' OR a.memory_type <> 'lesson_proposal')
+  AND ($kind <> 'contrary_evidence' OR coalesce(a.proposal_origin,'') <> 'structured')
   AND ($kind <> 'published_from' OR a.memory_type <> 'lesson')
   AND (NOT ($kind IN ['supporting_claim', 'contrary_claim']) OR a.memory_type <> 'reconciliation')
 CREATE (a)-[:Evidence {id: $id, scope: $scope, kind: $kind, weight: $weight, source: $source,
@@ -195,7 +196,7 @@ CREATE (:Receipt {key: $key, operation: $operation, scope: $scope, fingerprint: 
 	switch operation {
 	case "publish":
 		delete(s.indexes, "global")
-	case "record", "invalidate", "delete", "consolidate", "reconcile", "evidence-record-v1", "experience-start-v1":
+	case "record", "invalidate", "delete", "consolidate", "reconcile", "evidence-record-v1", "experience-start-v1", "learning-submit-v1":
 		delete(s.indexes, scope)
 	}
 	if operation == "invalidate" || operation == "delete" {

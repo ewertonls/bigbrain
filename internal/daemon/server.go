@@ -179,6 +179,7 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"experience-start-v1", operation(s, s.database.StartExperience)},
 		learningRoute{"experience-read-v1", operation(s, s.database.ReadExperience)},
 		learningRoute{"learning-prepare-v1", operation(s, s.database.PrepareLearning)},
+		learningRoute{"learning-submit-v1", operation(s, s.database.SubmitLearning)},
 		learningRoute{"attempt-record-v1", operation(s, s.database.RecordAttempt)},
 		learningRoute{"outcome-assess-v1", operation(s, s.database.AssessOutcome)},
 	)

@@ -43,7 +43,9 @@ func (s *Store) checkOriginalEvidence(scope string, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := s.query(originalEvidence+" RETURN count(DISTINCT e.id);", map[string]any{"ids": ids, "scope": scope})
+	rows, err := s.query(originalEvidence+`
+AND NOT EXISTS { MATCH (episode:LearningExperience {scope:$scope}) WHERE episode.id=e.id }
+RETURN count(DISTINCT e.id);`, map[string]any{"ids": ids, "scope": scope})
 	if err != nil {
 		return err
 	}

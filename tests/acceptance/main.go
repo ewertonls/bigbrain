@@ -350,7 +350,7 @@ func main() {
 	}
 	if len(os.Args) == 4 && os.Args[1] == "--experience" {
 		verifyExperienceCapture(cli{bin: os.Args[2], db: filepath.Join(root, "capture")}, os.Args[3])
-		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": {"experience_capture_and_replay", "attempts_and_corrections", "scoped_synthesis_bundle"}}))
+		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": experienceChecks}))
 		return
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--integration" {
@@ -418,9 +418,9 @@ func main() {
 		Scores   evaluation `json:"retrieval"`
 		ReopenMS float64    `json:"restart_and_first_query_ms"`
 	}{
-		append([]string{"experience_capture_and_replay", "attempts_and_corrections", "scoped_synthesis_bundle", "cross_session_retrieval", "association_control", "scope_isolation", "git_worktrees", "read_only_query",
+		slices.Concat(experienceChecks, []string{"cross_session_retrieval", "association_control", "scope_isolation", "git_worktrees", "read_only_query",
 			"simultaneous_startup", "protocol_version", "database_preservation", "markdown_import",
-			"crash_before_commit", "crash_after_commit", "delete_before_commit", "delete_after_commit", "graceful_shutdown", "repeated_shutdown", learningCheck}, integrationChecks...),
+			"crash_before_commit", "crash_after_commit", "delete_before_commit", "delete_after_commit", "graceful_shutdown", "repeated_shutdown", learningCheck}, integrationChecks),
 		scores, reopenMS,
 	}))
 }

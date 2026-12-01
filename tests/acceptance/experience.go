@@ -8,6 +8,11 @@ import (
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
+var experienceChecks = []string{
+	"experience_capture_and_replay", "attempts_and_corrections",
+	"scoped_synthesis_bundle", "candidate_submission_and_replay",
+}
+
 func saveLearningRequest(path string, request any) string {
 	payload, err := json.Marshal(request)
 	check(err)
@@ -66,8 +71,11 @@ func verifyExperienceCapture(c cli, faultBinary string) {
 	request.EvidenceIDs = []string{foreign.ID}
 	args[5] = saveLearningRequest(c.db+"-foreign.json", request)
 	expectError(c.run(args...), "NOT_FOUND")
+	request.Key, request.EvidenceIDs = "intent-as-observation", []string{saved.ID}
+	args[5] = saveLearningRequest(c.db+"-intent-source.json", request)
+	expectError(c.run(args...), "NOT_FOUND")
 	queryIDs(queryText(c, "relocatable", "text", "5", "--project", "A"), saved.ID)
 	verifyExecutionAssessments(c, faultBinary, saved.ID, ev.ID)
-	verifyBundlePreparation(c, saved.ID, ev.ID, foreign.ID)
+	verifyBundlePreparation(c, faultBinary, saved.ID, ev.ID, foreign.ID)
 	shutdown(c)
 }

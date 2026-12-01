@@ -25,6 +25,8 @@ func learningOperation(group, action string) string {
 		return "experience-read-v1"
 	case "learning prepare":
 		return "learning-prepare-v1"
+	case "learning submit":
+		return "learning-submit-v1"
 	}
 	return ""
 }
@@ -111,6 +113,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "learning-submit-v1":
+		r := new(protocol.LearningSubmitRequest)
+		req, savedScope = r, &r.Scope
 	case "evidence-record-v1":
 		r := new(protocol.EvidenceRecordRequest)
 		req, savedScope = r, &r.Scope

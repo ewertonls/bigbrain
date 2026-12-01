@@ -7,7 +7,7 @@ import (
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
-func verifyBundlePreparation(c cli, episode, source, foreign string) {
+func verifyBundlePreparation(c cli, faultBinary, episode, source, foreign string) {
 	args := []string{"learning", "prepare", "--experience", episode, "--project", "A"}
 	first := c.run(args...)
 	bundle := decode[protocol.LearningPrepareResult](first)
@@ -31,4 +31,5 @@ func verifyBundlePreparation(c cli, episode, source, foreign string) {
 	write(c, "invalidate", "--project", "A", "--key", "withdraw-run", "--id", source, "--reason", "Bad fixture configuration", "--source", "Test reviewer")
 	withdrawn := decode[protocol.LearningPrepareResult](c.run(args...))
 	require(withdrawn.SourceSnapshot != bundle.SourceSnapshot, "source invalidation did not change material snapshot")
+	verifyCandidateSubmission(c, faultBinary, withdrawn)
 }

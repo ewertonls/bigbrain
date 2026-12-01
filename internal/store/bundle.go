@@ -107,7 +107,9 @@ func (s *Store) bundleEvidence(scope string, ids []string) ([]json.RawMessage, b
 MATCH (m:Memory {scope:$scope,id:id})
 WHERE NOT (m.memory_type IN ['lesson_proposal','lesson','reconciliation'])
 RETURN m.id,m.memory_type,m.status,m.text,m.source,m.recorded_at,m.evidence_origin,m.evidence_group_id,m.observed_at,
-m.check_receipt,m.invalid_reason,m.invalid_source,m.invalid_at ORDER BY m.id;`, map[string]any{"scope": scope, "ids": group})
+m.check_receipt,m.invalid_reason,m.invalid_source,m.invalid_at,
+EXISTS { MATCH (episode:LearningExperience {scope:$scope}) WHERE episode.id=m.id }
+ORDER BY m.id;`, map[string]any{"scope": scope, "ids": group})
 		if err != nil {
 			return nil, false, err
 		}
@@ -125,8 +127,14 @@ m.check_receipt,m.invalid_reason,m.invalid_source,m.invalid_at ORDER BY m.id;`, 
 				}
 				receipt = json.RawMessage(value)
 			}
+			// Earlier releases allowed an episode anchor among source IDs. Its
+			// text is the intended goal, so expose it separately from observations.
+			kind := "evidence"
+			if row[13] == true {
+				kind = "experience_reference"
+			}
 			data, err := json.Marshal(map[string]any{
-				"contract_version": 1, "kind": "evidence", "scope": scope, "id": row[0], "memory_type": row[1],
+				"contract_version": 1, "kind": kind, "scope": scope, "id": row[0], "memory_type": row[1],
 				"status": row[2], "text": row[3], "source": row[4], "recorded_at": row[5],
 				"origin": row[6], "evidence_group_id": row[7], "observed_at": row[8], "check_receipt": receipt,
 				"invalid_reason": row[10], "invalid_source": row[11], "invalid_at": row[12],

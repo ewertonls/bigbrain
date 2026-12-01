@@ -12,6 +12,7 @@ func (s *Store) Publish(r protocol.PublishRequest) (protocol.WriteResult, error)
 	}
 	return s.write("publish", r.Scope, r.Key, "", r, func(id string) error {
 		rows, err := s.query(`MATCH (proposal:Memory {id: $proposal, scope: $scope, memory_type: 'lesson_proposal', status: 'active'})
+WHERE coalesce(proposal.proposal_origin,'') <> 'structured'
 CREATE (lesson:Memory {id: $id, scope: 'global', memory_type: 'lesson', status: 'active',
                       text: $text, source: $source, recorded_at: $at})
 CREATE (lesson)-[:Evidence {id: CAST(gen_random_uuid() AS STRING), scope: $scope, kind: 'published_from',

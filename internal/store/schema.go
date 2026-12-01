@@ -76,6 +76,14 @@ var migrations = [][]string{
 		"CREATE NODE TABLE LearningRevision(id STRING, knowledge_id STRING, scope STRING, revision INT64, lifecycle STRING, required_support INT64, payload STRING, PRIMARY KEY(id));",
 		"CREATE REL TABLE LearningSupport(FROM LearningRevision TO Memory, scope STRING);",
 	},
+	{
+		// Only structured submissions populate these fields. Their scoped
+		// graph edges own the source IDs, so deletion can detach citations.
+		"ALTER TABLE Memory ADD candidate_payload STRING;",
+		"ALTER TABLE Memory ADD candidate_experience_id STRING;",
+		"ALTER TABLE Memory ADD candidate_support_count INT64;",
+		"ALTER TABLE Memory ADD candidate_contrary_count INT64;",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -126,6 +134,7 @@ func (s *Store) checkSchema() error {
 	for _, statement := range []string{
 		"MATCH (m:Memory) RETURN m.id, m.scope, m.text, m.source, m.recorded_at, m.memory_type, m.status, m.invalid_reason, m.invalid_source, m.invalid_at LIMIT 0;",
 		"MATCH (m:Memory) RETURN m.proposal_origin, m.proposal_producer, m.proposal_applies_when, m.proposal_rationale LIMIT 0;",
+		"MATCH (m:Memory) RETURN m.candidate_payload, m.candidate_experience_id, m.candidate_support_count, m.candidate_contrary_count LIMIT 0;",
 		"MATCH (m:Memory) RETURN m.review_outcome, m.review_superseding_side, m.review_applies_when, m.review_rationale, m.review_author LIMIT 0;",
 		"MATCH (a:EdgeAdjustment) RETURN a.id, a.scope, a.relationship_id, a.weight, a.confidence, a.activation_count, a.last_activated_at LIMIT 0;",
 		"MATCH (f:FeedbackEvent) RETURN f.id, f.scope, f.relationship_id, f.action, f.author, f.source, f.evidence_id, f.recorded_at, f.weight, f.confidence, f.activation_count, f.last_activated_at, f.cutoff LIMIT 0;",

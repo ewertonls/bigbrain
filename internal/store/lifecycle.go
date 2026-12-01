@@ -56,7 +56,7 @@ const incidentEvents = incidentEdges + "MATCH (f:FeedbackEvent) WHERE f.relation
 
 func (s *Store) tombstoneCreationReceipts(id string) error {
 	rows, err := s.query(`
-MATCH (r:Receipt) WHERE r.operation IN ['record', 'consolidate', 'publish', 'reconcile', 'evidence-record-v1', 'experience-start-v1'] AND r.result_id=$id
+MATCH (r:Receipt) WHERE r.operation IN ['record', 'consolidate', 'publish', 'reconcile', 'evidence-record-v1', 'experience-start-v1','learning-submit-v1'] AND r.result_id=$id
 RETURN r.key, r.operation, r.scope, r.fingerprint
 UNION
 `+incidentEdges+`MATCH (r:Receipt) WHERE r.operation='link' AND r.result_id=e.id
@@ -153,7 +153,11 @@ func (s *Store) deleteEpisode(params map[string]any) error {
 			return err
 		}
 	}
-	_, err := s.query("MATCH (e:LearningExperience {scope:$scope,id:$id}) DELETE e;", params)
+	_, err := s.query("MATCH (p:Memory {scope:$scope,candidate_experience_id:$id}) SET p.candidate_experience_id=NULL;", params)
+	if err != nil {
+		return err
+	}
+	_, err = s.query("MATCH (e:LearningExperience {scope:$scope,id:$id}) DELETE e;", params)
 	return err
 }
 
