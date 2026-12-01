@@ -1,0 +1,164 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
+)
+
+// Proposal and predecessor IDs are owned by the graph, independently of the
+// attributed decision. Erasing a proposal can redact both references.
+func (s *Store) qualificationReview(scope, id string) (*protocol.QualificationReview, int, error) {
+	rows, err := s.query(`MATCH (r:LearningReview {scope:$scope,id:$id}) RETURN r.payload,r.proposal_id,r.previous_id,r.decision;`,
+		map[string]any{"scope": scope, "id": id})
+	if err != nil || len(rows) == 0 {
+		return nil, 0, err
+	}
+	r := rows[0]
+	data, ok := r[0].(string)
+	if !ok {
+		return nil, 0, errors.New("invalid qualification review payload")
+	}
+	var review protocol.QualificationReview
+	if err := json.Unmarshal([]byte(data), &review); err != nil {
+		return nil, 0, err
+	}
+	if review.ID != id || review.Scope != scope || review.Decision != r[3] {
+		return nil, 0, errors.New("invalid qualification review identity")
+	}
+	review.ProposalID, _ = r[1].(string)
+	review.ExpectedReviewID = nil
+	if prev, ok := r[2].(string); ok {
+		review.ExpectedReviewID = &prev
+	}
+	return &review, len(data) + len(review.ProposalID) + len(id), nil
+}
+
+func (s *Store) readCandidateReviews(candidate *protocol.CandidateHistory, head string, allReviews bool) error {
+	// Walk backward from the authoritative head. Clock ties cannot reorder
+	// decisions, and a partial history always includes the effective state.
+	seen := map[string]bool{}
+	remaining := protocol.MaxLearningResponseBytes / 2
+	for head != "" {
+		if seen[head] {
+			return errors.New("cyclic candidate review history")
+		}
+		review, size, err := s.qualificationReview(candidate.Scope, head)
+		if err != nil {
+			return err
+		}
+		if review == nil || review.ProposalID != candidate.ID {
+			return errors.New("broken candidate review chain")
+		}
+		if len(seen) > 0 && (len(seen) >= 100 || size > remaining) {
+			candidate.ReviewsTruncated = true
+			break
+		}
+		if len(seen) == 0 {
+			switch review.Decision {
+			case "accept":
+				candidate.Lifecycle = "qualified"
+			case "reject":
+				candidate.Lifecycle = "rejected"
+			case "narrow":
+				candidate.Lifecycle = "needs_revision"
+			case "dispute":
+				candidate.Lifecycle = "disputed"
+			default:
+				return errors.New("unknown candidate review decision")
+			}
+		}
+		candidate.Reviews = append(candidate.Reviews, *review)
+		seen[head] = true
+		remaining -= size
+		if !allReviews || review.ExpectedReviewID == nil {
+			break
+		}
+		head = *review.ExpectedReviewID
+	}
+	slices.Reverse(candidate.Reviews)
+	return nil
+}
+
+func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.KnowledgeReadResult, error) {
+	var result protocol.KnowledgeReadResult
+	if err := r.Validate(); err != nil {
+		return result, err
+	}
+	params := scopeParameters(r.Scope, r.IncludeGlobal)
+	params["id"] = r.KnowledgeID
+	rows, err := s.query(`MATCH (h:LearningHead {knowledge_id:$id}) WHERE h.scope IN [$scope,$extraScope] RETURN h.scope,h.revision;`, params)
+	if err != nil {
+		return result, err
+	}
+	if len(rows) != 1 {
+		return result, missingBundleBase()
+	}
+	scope, ok := rows[0][0].(string)
+	ordinal, valid := rows[0][1].(int64)
+	if !ok || !valid {
+		return result, errors.New("invalid knowledge head")
+	}
+	if r.Revision != nil {
+		ordinal = *r.Revision
+	}
+	params = map[string]any{"scope": scope, "id": r.KnowledgeID, "revision": ordinal}
+	rows, err = s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$id,revision:$revision}) RETURN v.id,v.lifecycle,v.payload,v.required_support;`, params)
+	if err != nil {
+		return result, err
+	}
+	if len(rows) != 1 {
+		return result, missingBundleBase()
+	}
+	row := rows[0]
+	id, okID := row[0].(string)
+	lifecycle, okState := row[1].(string)
+	data, okData := row[2].(string)
+	if !okID || !okState || !okData {
+		return result, errors.New("invalid stored knowledge revision")
+	}
+	if err := json.Unmarshal([]byte(data), &result.Revision); err != nil {
+		return result, err
+	}
+	// Older physical revisions may have only a partial payload. Retain the
+	// actual graph identity and lifecycle, without adding a grant or evidence.
+	result.Revision.KnowledgeID, result.Revision.Revision = r.KnowledgeID, ordinal
+	result.Revision.Scope, result.Revision.Lifecycle = scope, lifecycle
+	result.SupportStatus = "unknown"
+	if scope == "global" {
+		if _, err := result.Revision.Review.Canonical(); err == nil {
+			result.Review, err = json.Marshal(result.Revision.Review)
+			return result, err
+		}
+		return result, nil
+	}
+	review, _, err := s.qualificationReview(scope, id)
+	if err != nil || review == nil {
+		return result, err
+	}
+	if review.Decision != "accept" {
+		return result, errors.New("invalid approval attached to knowledge revision")
+	}
+	result.Review, err = json.Marshal(review)
+	if err != nil {
+		return result, err
+	}
+	required, ok := row[3].(int64)
+	if !ok || required < 1 {
+		return result, nil
+	}
+	rows, err = s.query(`MATCH (v:LearningRevision {id:$id,scope:$scope})-[link:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope})
+OPTIONAL MATCH (ep:LearningExperience {scope:$scope}) WHERE ep.id=m.id
+RETURN count(DISTINCT m.id),count(DISTINCT CASE WHEN ep.id IS NULL AND m.status='active' AND NOT (m.memory_type IN ['lesson','lesson_proposal','reconciliation']) THEN m.id ELSE NULL END);`,
+		map[string]any{"scope": scope, "id": id})
+	if err != nil {
+		return result, err
+	}
+	result.SupportStatus = "stale"
+	if len(rows) == 1 && rows[0][0] == required && rows[0][1] == required {
+		result.SupportStatus = "current"
+	}
+	return result, nil
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"os"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -27,6 +28,10 @@ func learningOperation(group, action string) string {
 		return "learning-prepare-v1"
 	case "learning submit":
 		return "learning-submit-v1"
+	case "learning review":
+		return "knowledge-qualify-v1"
+	case "knowledge read":
+		return "knowledge-read-v1"
 	}
 	return ""
 }
@@ -62,6 +67,25 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 			return parseError(flags, err)
 		}
 		return callDaemon[protocol.ExperienceReadResult](context.Background(), path, operation, req)
+	}
+	if operation == "knowledge-read-v1" {
+		var req protocol.KnowledgeReadRequest
+		flags.StringVar(&req.KnowledgeID, "id", "", "knowledge family `ID` (required)")
+		flags.Func("revision", "specific revision ordinal (defaults to the current head)", func(value string) error {
+			n, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || n < 1 {
+				return invalid("Pass a positive revision number.")
+			}
+			req.Revision = &n
+			return nil
+		})
+		flags.BoolVar(&scope.global, "global", false, "read public knowledge only")
+		flags.BoolVar(&req.IncludeGlobal, "include-global", false, "also include public knowledge in the project read")
+		path, err := o.parseDataRequest(flags, args, &scope, &req.Scope, &req)
+		if err != nil {
+			return parseError(flags, err)
+		}
+		return callDaemon[protocol.KnowledgeReadResult](context.Background(), path, operation, req)
 	}
 	if operation == "learning-prepare-v1" {
 		var req protocol.LearningPrepareRequest
@@ -113,6 +137,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "knowledge-qualify-v1":
+		r := new(protocol.KnowledgeQualifyRequest)
+		req, savedScope = r, &r.Scope
 	case "learning-submit-v1":
 		r := new(protocol.LearningSubmitRequest)
 		req, savedScope = r, &r.Scope

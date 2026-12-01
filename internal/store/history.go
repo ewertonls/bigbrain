@@ -40,7 +40,7 @@ func (s *Store) History(r protocol.HistoryRequest) (protocol.HistoryResult, erro
 		}
 		history.Proposal = &proposal
 		if proposal.Origin == "structured" {
-			history.Candidate, err = s.candidateHistory(r.Scope, r.ID)
+			history.Candidate, err = s.candidateHistory(r.Scope, r.ID, true)
 			if err != nil {
 				return history, err
 			}
@@ -81,11 +81,11 @@ func (s *Store) History(r protocol.HistoryRequest) (protocol.HistoryResult, erro
 	return history, nil
 }
 
-func (s *Store) candidateHistory(scope, id string) (*protocol.CandidateHistory, error) {
+func (s *Store) candidateHistory(scope, id string, allReviews bool) (*protocol.CandidateHistory, error) {
 	params := map[string]any{"scope": scope, "id": id}
 	rows, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id,memory_type:'lesson_proposal',proposal_origin:'structured'})
 OPTIONAL MATCH (e:LearningExperience {scope:$scope}) WHERE e.id=p.candidate_experience_id
-RETURN p.candidate_payload,e.id,p.candidate_support_count,p.candidate_contrary_count,p.status;`, params)
+RETURN p.candidate_payload,e.id,p.candidate_support_count,p.candidate_contrary_count,p.status,p.candidate_review_id;`, params)
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +124,11 @@ RETURN p.candidate_payload,e.id,p.candidate_support_count,p.candidate_contrary_c
 			return nil, errors.New("stored candidate has unexpected citation edges")
 		}
 		*side.ids = ids
+	}
+	if head, ok := r[5].(string); ok {
+		if err := s.readCandidateReviews(actual, head, allReviews); err != nil {
+			return nil, err
+		}
 	}
 	return actual, nil
 }

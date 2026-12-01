@@ -548,6 +548,29 @@ bigbrain --json --db "$db" history --project demo --id "$candidate" | jq -e '.re
 
 An interrupted submission can replay its exact request and key. For a changed proposal, prepare again and save the new request under a fresh key. History identifies the structured candidate and its cited sources. The offline `consolidate` command continues to group excerpts, with `proposal.origin` set to `extractive` in history.
 
+### Review a candidate under a standing project grant
+
+The OS account that controls the database configures assisted review in `review-policy.json` beside `memory.lbug`. Use a regular file owned by the account running the daemon, writable only by that account. Each grant names a project, a reviewer, the origin of that review (`human` or `authorized_agent`) and the knowledge kinds it covers. Reviewer names provide attribution within the local OS-account trust boundary. The daemon reads the file for each new review. Capture and candidate submission work without a grant.
+
+Continue in the temporary example database with a grant for the demo reviewer.
+
+```sh
+cat > "$db/review-policy.json" <<'JSON'
+{"policy_version":"assisted-v1","grants":[{"scope":"project:demo","reviewer":"package-review","reviewer_origin":"human","knowledge_kinds":["warning"]}]}
+JSON
+chmod 600 "$db/review-policy.json"
+jq -n --arg proposal "$candidate" --arg snapshot "$(jq -er '.result.source_snapshot' "$work/bundle.json")" '{
+  scope:"project:demo",key:"review-1",proposal_id:$proposal,source_snapshot:$snapshot,
+  expected_review_id:null,decision:"accept",reviewer:"package-review",policy_version:"assisted-v1",
+  reviewed_at:"2026-11-01T10:20:00Z",rationale:"The observed launch failure supports this narrow check."
+}' > "$work/review.json"
+family=$(bigbrain --json --db "$db" learning review --project demo \
+  --database-id "$database_id" --request "$work/review.json" | jq -er '.result.id')
+bigbrain --json --db "$db" knowledge read --project demo --id "$family" --revision 1
+```
+
+The first acceptance creates revision 1 and records the grant used. Read the candidate's history to inspect a rejection, dispute or request for a narrower claim. Knowledge reads return the reviewed conditions, verification recipe and current support status. An exact replay keeps its original receipt after a policy change.
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and

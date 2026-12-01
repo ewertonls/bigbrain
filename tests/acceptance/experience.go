@@ -11,6 +11,7 @@ import (
 var experienceChecks = []string{
 	"experience_capture_and_replay", "attempts_and_corrections",
 	"scoped_synthesis_bundle", "candidate_submission_and_replay",
+	"assisted_qualification_and_support",
 }
 
 func saveLearningRequest(path string, request any) string {

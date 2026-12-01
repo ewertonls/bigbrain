@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -20,16 +21,17 @@ import (
 
 // Store owns one native connection. The daemon serializes access to it.
 type Store struct {
-	database       *lbug.Database
-	connection     *lbug.Connection
-	indexes        map[string]*scopeIndex
-	modelMu        sync.Mutex // Status can inspect model files independently of graph operations.
-	model          *encoder
-	activeModel    modelInspection
-	inspectedModel modelInspection
-	cachePath      string
-	cache          *bolt.DB
-	projectIndex   string
+	database         *lbug.Database
+	connection       *lbug.Connection
+	indexes          map[string]*scopeIndex
+	modelMu          sync.Mutex // Status can inspect model files independently of graph operations.
+	model            *encoder
+	activeModel      modelInspection
+	inspectedModel   modelInspection
+	cachePath        string
+	reviewPolicyPath string
+	cache            *bolt.DB
+	projectIndex     string
 
 	// The process-level acceptance tests use these transaction boundaries.
 	BeforeCommit func()
@@ -66,7 +68,8 @@ func openStore(path string, config lbug.SystemConfig) (*Store, error) {
 		database.Close()
 		return nil, protocol.NewError("DATABASE_UNAVAILABLE", "Could not connect to LadybugDB: "+err.Error())
 	}
-	store := &Store{database: database, connection: connection, indexes: make(map[string]*scopeIndex), cachePath: path + ".vectors"}
+	store := &Store{database: database, connection: connection, indexes: make(map[string]*scopeIndex), cachePath: path + ".vectors",
+		reviewPolicyPath: filepath.Join(filepath.Dir(path), "review-policy.json")}
 	if err := store.openSchema(); err != nil {
 		store.Close()
 		return nil, err

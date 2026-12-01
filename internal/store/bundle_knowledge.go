@@ -53,7 +53,7 @@ func (s *Store) relatedIDs(stmt string, params map[string]any) ([]string, bool, 
 	return out, len(rows) > maxRelatedRecords, nil
 }
 
-func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *protocol.KnowledgeBase) ([]json.RawMessage, bool, error) {
+func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *protocol.KnowledgeBase, excludeCandidateID string) ([]json.RawMessage, bool, error) {
 	var material relatedMaterial
 	var revisions []string
 	if base != nil {
@@ -83,11 +83,10 @@ func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *p
 	claims := slices.Clone(evidenceIDs)
 	var overflow bool
 	if len(evidenceIDs) > 0 {
-		params := map[string]any{"scope": scope, "ids": evidenceIDs}
 		proposals, more, err := s.relatedIDs(`MATCH (p:Memory {scope:$scope,memory_type:'lesson_proposal'})
 -[edge:Evidence {scope:$scope}]->(e:Memory {scope:$scope})
-WHERE e.id IN CAST($ids AS STRING[]) AND (edge.kind='derived_from' OR (p.proposal_origin='structured' AND edge.kind='contrary_evidence'))
-RETURN DISTINCT p.id ORDER BY p.id`, params)
+WHERE p.id<>$exclude AND e.id IN CAST($ids AS STRING[]) AND (edge.kind='derived_from' OR (p.proposal_origin='structured' AND edge.kind='contrary_evidence'))
+RETURN DISTINCT p.id ORDER BY p.id`, map[string]any{"scope": scope, "ids": evidenceIDs, "exclude": excludeCandidateID})
 		if err != nil {
 			return nil, false, err
 		}
@@ -108,7 +107,7 @@ RETURN DISTINCT p.id ORDER BY p.id`, params)
 		}
 		found, more, err := s.relatedIDs(`MATCH (v:LearningRevision {scope:$scope})-[link:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope}),
 (h:LearningHead {scope:$scope}) WHERE m.id IN CAST($ids AS STRING[]) AND h.knowledge_id=v.knowledge_id AND h.revision=v.revision
-RETURN DISTINCT v.id ORDER BY v.id`, params)
+RETURN DISTINCT v.id ORDER BY v.id`, map[string]any{"scope": scope, "ids": evidenceIDs})
 		if err != nil {
 			return nil, false, err
 		}
@@ -198,7 +197,7 @@ RETURN p.text,p.source,p.status,p.proposal_origin,p.proposal_producer,p.proposal
 	}
 	r := rows[0]
 	if r[3] == "structured" {
-		candidate, err := s.candidateHistory(scope, id)
+		candidate, err := s.candidateHistory(scope, id, false)
 		if err != nil {
 			return nil, false, err
 		}

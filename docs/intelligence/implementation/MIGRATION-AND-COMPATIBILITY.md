@@ -201,4 +201,10 @@ Schema v10 appends four nullable fields to `Memory` for a structured proposal's 
 
 Use `learning submit` for new structured candidates. The command saves a project proposal for review. The legacy `publish` operation continues to accept proposals created through `consolidate`. Prepare a stopped, offline backup before opening the database with the newer binary. Restoring that backup with the matching binary gives the rollback point.
 
+## Scoped reviews in schema v11 (BB-0076)
+
+Schema v11 adds `LearningReview` and a nullable review head on the project proposal. Existing candidates start without a review. Acceptance commits the review, first revision, head, support edges and receipt together. Review history records the standing grant in effect at the time. The database directory's `review-policy.json` controls future reviews.
+
+Deleting the candidate removes unaccepted reviews and tombstones their receipts. An accepted revision retains its reviewed content, grant and receipt, and its decision loses the deleted proposal ID. Invalidating or deleting a supporting observation changes the revision's live support status. Knowledge reads can still inspect the reviewed content.
+
 [Migration fixtures](../../../internal/store/learning_migration_test.go) · [Capability matrix](../../../internal/daemon/capabilities_test.go)

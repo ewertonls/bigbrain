@@ -1,0 +1,159 @@
+package store
+
+import (
+	"encoding/json"
+	"slices"
+	"time"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
+)
+
+func (s *Store) QualifyKnowledge(request protocol.KnowledgeQualifyRequest) (protocol.WriteResult, error) {
+	r, err := request.Canonical()
+	if err != nil {
+		return protocol.WriteResult{}, err
+	}
+	body, err := protocol.CanonicalLearningJSON(r)
+	if err != nil {
+		return protocol.WriteResult{}, err
+	}
+	return s.write("knowledge-qualify-v1", r.Scope, r.Key, "", body, func(id string) error {
+		candidate, err := s.candidateHistory(r.Scope, r.ProposalID, false)
+		if err != nil {
+			return err
+		}
+		grant, err := s.assistedGrant(r.Scope, r.Reviewer, r.PolicyVersion, candidate.KnowledgeKind)
+		if err != nil {
+			return err
+		}
+		var current any
+		if len(candidate.Reviews) != 0 {
+			current = candidate.Reviews[0].ID
+		}
+		if current != stringParameter(r.ExpectedReviewID) {
+			return protocol.NewError("STALE_REVISION", "Refresh the candidate's latest review before recording this decision.")
+		}
+		if candidate.Status != "active" || candidate.Lifecycle == "qualified" {
+			return protocol.NewError("REVIEW_REQUIRED", "Review an active candidate that has not already been qualified.")
+		}
+		if candidate.SourceSnapshot != r.SourceSnapshot {
+			return protocol.NewError("STALE_SNAPSHOT", "Use the candidate's recorded source snapshot.")
+		}
+		if r.Decision == "accept" {
+			if current != nil || candidate.Base != nil {
+				return protocol.NewError("REVIEW_REQUIRED", "First qualification requires an unreviewed candidate without a revision base.")
+			}
+			if err := s.checkQualification(candidate); err != nil {
+				return err
+			}
+			if err := s.createInitialRevision(id, candidate, r.ReviewAttribution); err != nil {
+				return err
+			}
+		}
+		// Proposal and predecessor IDs are reconstructed from the columns that
+		// participate in deletion. The payload retains the historical grant.
+		event := protocol.QualificationReview{ID: id, Scope: r.Scope, Decision: r.Decision, Rationale: r.Rationale,
+			ReviewAttribution: r.ReviewAttribution, SourceSnapshot: r.SourceSnapshot, AllowedScope: grant.Scope,
+			ReviewerOrigin: grant.ReviewerOrigin, AllowedKinds: grant.KnowledgeKinds}
+		payload, err := protocol.CanonicalLearningJSON(event)
+		if err != nil {
+			return err
+		}
+		_, err = s.query(`MATCH (p:Memory {scope:$scope,id:$proposal}) SET p.candidate_review_id=$id
+CREATE (:LearningReview {id:$id,scope:$scope,proposal_id:$proposal,previous_id:$previous,decision:$decision,payload:$payload,recorded_at:$at});`,
+			map[string]any{"id": id, "scope": r.Scope, "proposal": r.ProposalID, "decision": r.Decision,
+				"at": time.Now().UTC().Format(time.RFC3339Nano), "payload": string(payload), "previous": current})
+		return err
+	})
+}
+
+func (s *Store) checkQualification(c *protocol.CandidateHistory) error {
+	if c.ExperienceID == nil || int64(len(c.SupportingEvidenceIDs)) != c.RequiredSupportCount ||
+		int64(len(c.ContraryEvidenceIDs)) != c.RequiredContraryCount {
+		return protocol.NewError("STALE_SNAPSHOT", "The candidate has lost its source experience or one of its citations.")
+	}
+	// Reuse the submission contract to recheck the complete stored claim,
+	// including typed conditions and an actual verification recipe.
+	proposal := protocol.LearningSubmitRequest{Key: "_", ExperienceID: *c.ExperienceID, KnowledgeProposal: c.KnowledgeProposal}
+	if err := proposal.Validate(); err != nil {
+		return protocol.NewError("REVIEW_REQUIRED", "The candidate needs valid applicability, evidence and a verification recipe.")
+	}
+	// Direct disputes and supersession can name the candidate itself, which
+	// did not yet exist in the pre-submission bundle.
+	claims := slices.Concat(c.SupportingEvidenceIDs, c.ContraryEvidenceIDs, []string{c.ID})
+	positive := append(slices.Clone(c.SupportingEvidenceIDs), c.ID)
+	rows, err := s.query(`MATCH (review:Memory {scope:$scope,memory_type:'reconciliation',status:'active'})
+-[edge:Evidence {scope:$scope}]->(claim:Memory {scope:$scope,status:'active'})
+WHERE claim.id IN CAST($claims AS STRING[]) AND edge.kind IN ['supporting_claim','contrary_claim']
+AND (review.review_outcome='disputed' OR (claim.id IN CAST($positive AS STRING[]) AND review.review_outcome='supersedes'
+ AND ((review.review_superseding_side='supporting' AND edge.kind='contrary_claim')
+   OR (review.review_superseding_side='contrary' AND edge.kind='supporting_claim'))))
+RETURN review.id LIMIT 1;`, map[string]any{"scope": c.Scope, "claims": claims, "positive": positive})
+	if err != nil {
+		return err
+	}
+	if len(rows) != 0 {
+		return protocol.NewError("REVIEW_REQUIRED", "A recorded dispute or superseding claim requires resolution before qualification.")
+	}
+	bundle, err := s.prepareLearning(protocol.LearningPrepareRequest{Scope: c.Scope, ExperienceID: *c.ExperienceID, Base: c.Base}, c.ID)
+	if err != nil {
+		return err
+	}
+	if bundle.Truncated || bundle.SourceSnapshot != c.SourceSnapshot {
+		return protocol.NewError("STALE_SNAPSHOT", "The original material changed. Prepare current evidence for a new candidate.")
+	}
+	// A partial or legacy association cannot turn an intended task goal into
+	// an observation. Only emitted, current originals may support a revision.
+	current := map[string]bool{}
+	observations := false
+	for _, raw := range bundle.Records {
+		var item struct{ Kind, ID, Status, Origin string }
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return err
+		}
+		if item.Kind == "experience" && item.ID == *c.ExperienceID && item.Status != "active" {
+			return protocol.NewError("STALE_SNAPSHOT", "The source experience is no longer active.")
+		}
+		if item.Kind == "evidence" && item.Status == "active" {
+			current[item.ID] = true
+			if item.Origin != "agent_summary" && slices.Contains(c.SupportingEvidenceIDs, item.ID) {
+				observations = true
+			}
+		}
+	}
+	for _, id := range slices.Concat(c.SupportingEvidenceIDs, c.ContraryEvidenceIDs) {
+		if !current[id] {
+			return protocol.NewError("STALE_SNAPSHOT", "A cited original is no longer current in the source bundle.")
+		}
+	}
+	if !observations {
+		return protocol.NewError("REVIEW_REQUIRED", "At least one original supporting observation is required.")
+	}
+	return nil
+}
+
+func (s *Store) createInitialRevision(id string, c *protocol.CandidateHistory, review protocol.ReviewAttribution) error {
+	revision := protocol.KnowledgeRevision{ContractVersion: 1, Kind: "knowledge_revision", KnowledgeID: id, Revision: 1,
+		Scope: c.Scope, KnowledgeKind: c.KnowledgeKind, Lifecycle: "qualified", Statement: c.Statement, AppliesWhen: c.AppliesWhen,
+		ExcludedWhen: c.ExcludedWhen, VerificationRecipe: c.VerificationRecipe, ApprovedSource: c.Producer.Source, Review: review}
+	raw, err := protocol.CanonicalLearningJSON(revision)
+	if err != nil {
+		return err
+	}
+	_, err = s.query(`CREATE (:LearningHead {knowledge_id:$id,scope:$scope,revision:1}),
+(:LearningRevision {id:$id,knowledge_id:$id,scope:$scope,revision:1,lifecycle:'qualified',required_support:$count,payload:$payload});`,
+		map[string]any{"id": id, "scope": c.Scope, "count": c.RequiredSupportCount, "payload": string(raw)})
+	if err != nil {
+		return err
+	}
+	rows, err := s.query(originalEvidence+`
+WITH e MATCH (v:LearningRevision {id:$id,scope:$scope}) CREATE (v)-[:LearningSupport {scope:$scope}]->(e)
+RETURN count(*);`, map[string]any{"id": id, "scope": c.Scope, "ids": c.SupportingEvidenceIDs})
+	if err != nil {
+		return err
+	}
+	if len(rows) != 1 || rows[0][0] != c.RequiredSupportCount {
+		return protocol.NewError("STALE_SNAPSHOT", "The complete supporting evidence must be present to qualify this candidate.")
+	}
+	return nil
+}

@@ -25,7 +25,8 @@ Commands:
   record           Store a memory with its source.
   evidence         Record a sourced observation from a saved request.
   experience       Start or inspect a project task experience.
-  learning         Prepare evidence and submit a project lesson candidate.
+  learning         Prepare evidence, submit candidates and record scoped reviews.
+  knowledge        Inspect a reviewed knowledge revision.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
   consolidate      Propose a local lesson from project evidence.
@@ -204,7 +205,7 @@ func execute(args []string, options *options) (any, error) {
 	switch command {
 	case "help":
 		return helpText(flags), nil
-	case "evidence", "experience", "learning":
+	case "evidence", "experience", "learning", "knowledge":
 		return learningCommand(options, flags, args)
 	case "ui":
 		return uiCommand(options, args)
@@ -595,12 +596,16 @@ func helpText(flags *flag.FlagSet) string {
 	case "experience":
 		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
 	case "learning":
-		out.WriteString("Usage: bigbrain learning prepare | submit [flags]\n")
+		out.WriteString("Usage: bigbrain learning prepare | submit | review [flags]\n")
+	case "knowledge":
+		out.WriteString("Usage: bigbrain knowledge read [flags]\n")
+	case "knowledge read":
+		out.WriteString("Usage: bigbrain knowledge read --id ID [--revision N] [flags]\n")
 	case "learning prepare":
 		out.WriteString("Usage: bigbrain learning prepare --experience ID [--knowledge ID --expected-revision N] [flags]\n")
 	case "evidence":
 		out.WriteString("Usage: bigbrain evidence record [flags]\n")
-	case "evidence record", "experience start", "experience attempt", "experience outcome", "learning submit":
+	case "evidence record", "experience start", "experience attempt", "experience outcome", "learning submit", "learning review":
 		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and project on retry.\n", flags.Name())
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")

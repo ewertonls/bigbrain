@@ -102,6 +102,11 @@ func (s *Store) Delete(r protocol.MemoryWriteRequest) (protocol.WriteResult, err
 		if err := s.deleteMemory(r.Scope, id); err != nil {
 			return err
 		}
+		// Accepted decisions identify independently retained revisions. Erase
+		// their link to the proposal, and tombstone all other decisions with it.
+		if err := s.deleteCandidateReviews(r.Scope, id); err != nil {
+			return err
+		}
 		params := map[string]any{"id": id, "scope": r.Scope}
 		rows, err := s.query("MATCH (e:LearningExperience {id:$id,scope:$scope}) RETURN e.id;", params)
 		if err != nil {
@@ -184,4 +189,26 @@ func (s *Store) deleteMemory(scope, id string) error {
 		}
 	}
 	return nil
+}
+
+func (s *Store) deleteCandidateReviews(scope, id string) error {
+	params := map[string]any{"scope": scope, "id": id}
+	for {
+		rows, err := s.query(`MATCH (v:LearningReview {scope:$scope,proposal_id:$id}), (r:Receipt {scope:$scope,operation:'knowledge-qualify-v1'})
+WHERE v.decision <> 'accept' AND r.result_id=v.id RETURN r.key,r.operation,r.scope,r.fingerprint LIMIT 1024;`, params)
+		if err != nil {
+			return err
+		}
+		if err := s.tombstoneReceipts(rows); err != nil {
+			return err
+		}
+		if len(rows) < 1024 {
+			break
+		}
+	}
+	if _, err := s.query(`MATCH (v:LearningReview {scope:$scope,proposal_id:$id}) WHERE v.decision <> 'accept' DELETE v;`, params); err != nil {
+		return err
+	}
+	_, err := s.query(`MATCH (v:LearningReview {scope:$scope,proposal_id:$id,decision:'accept'}) SET v.proposal_id=NULL,v.previous_id=NULL;`, params)
+	return err
 }

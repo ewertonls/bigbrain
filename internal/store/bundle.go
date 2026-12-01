@@ -15,6 +15,10 @@ import (
 const maxBundleSources = 256
 
 func (s *Store) PrepareLearning(r protocol.LearningPrepareRequest) (protocol.LearningPrepareResult, error) {
+	return s.prepareLearning(r, "")
+}
+
+func (s *Store) prepareLearning(r protocol.LearningPrepareRequest, excludeCandidateID string) (protocol.LearningPrepareResult, error) {
 	var result protocol.LearningPrepareResult
 	if err := r.Validate(); err != nil {
 		return result, err
@@ -82,7 +86,7 @@ func (s *Store) PrepareLearning(r protocol.LearningPrepareRequest) (protocol.Lea
 		return result, err
 	}
 	records = append(records, evidence...)
-	related, incomplete, err := s.relatedBundleRecords(r.Scope, ids, r.Base)
+	related, incomplete, err := s.relatedBundleRecords(r.Scope, ids, r.Base, excludeCandidateID)
 	if err != nil {
 		return result, err
 	}

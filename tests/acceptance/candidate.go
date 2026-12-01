@@ -48,4 +48,5 @@ func verifyCandidateSubmission(c cli, faultBinary string, bundle protocol.Learni
 	proposal.Key = "changed-intent"
 	saveLearningRequest(request, proposal)
 	expectError(c.run(args...), "STALE_SNAPSHOT")
+	verifyAssistedQualification(c, candidate.ID, bundle.SourceSnapshot, evidence)
 }

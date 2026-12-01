@@ -41,11 +41,13 @@ type HistoryResult struct {
 // lists contain only remaining scoped links to the underlying records.
 type CandidateHistory struct {
 	KnowledgeProposalRecord
-	ExperienceID          *string `json:"experience_id"`
-	Lifecycle             string  `json:"lifecycle"`
-	Status                string  `json:"status"`
-	RequiredSupportCount  int64   `json:"required_support_count"`
-	RequiredContraryCount int64   `json:"required_contrary_count"`
+	ExperienceID          *string               `json:"experience_id"`
+	Lifecycle             string                `json:"lifecycle"`
+	Status                string                `json:"status"`
+	RequiredSupportCount  int64                 `json:"required_support_count"`
+	RequiredContraryCount int64                 `json:"required_contrary_count"`
+	Reviews               []QualificationReview `json:"reviews,omitempty"`
+	ReviewsTruncated      bool                  `json:"reviews_truncated,omitempty"`
 }
 
 type RelatedMemory struct {

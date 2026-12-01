@@ -84,6 +84,10 @@ var migrations = [][]string{
 		"ALTER TABLE Memory ADD candidate_support_count INT64;",
 		"ALTER TABLE Memory ADD candidate_contrary_count INT64;",
 	},
+	{
+		"ALTER TABLE Memory ADD candidate_review_id STRING;",
+		"CREATE NODE TABLE LearningReview(id STRING, scope STRING, proposal_id STRING, previous_id STRING, decision STRING, payload STRING, recorded_at STRING, PRIMARY KEY(id));",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -135,6 +139,8 @@ func (s *Store) checkSchema() error {
 		"MATCH (m:Memory) RETURN m.id, m.scope, m.text, m.source, m.recorded_at, m.memory_type, m.status, m.invalid_reason, m.invalid_source, m.invalid_at LIMIT 0;",
 		"MATCH (m:Memory) RETURN m.proposal_origin, m.proposal_producer, m.proposal_applies_when, m.proposal_rationale LIMIT 0;",
 		"MATCH (m:Memory) RETURN m.candidate_payload, m.candidate_experience_id, m.candidate_support_count, m.candidate_contrary_count LIMIT 0;",
+		"MATCH (m:Memory) RETURN m.candidate_review_id LIMIT 0;",
+		"MATCH (r:LearningReview) RETURN r.id,r.scope,r.proposal_id,r.previous_id,r.decision,r.payload,r.recorded_at LIMIT 0;",
 		"MATCH (m:Memory) RETURN m.review_outcome, m.review_superseding_side, m.review_applies_when, m.review_rationale, m.review_author LIMIT 0;",
 		"MATCH (a:EdgeAdjustment) RETURN a.id, a.scope, a.relationship_id, a.weight, a.confidence, a.activation_count, a.last_activated_at LIMIT 0;",
 		"MATCH (f:FeedbackEvent) RETURN f.id, f.scope, f.relationship_id, f.action, f.author, f.source, f.evidence_id, f.recorded_at, f.weight, f.confidence, f.activation_count, f.last_activated_at, f.cutoff LIMIT 0;",
