@@ -16,7 +16,8 @@ build: setup
 package-macos-arm64: setup
 	@test "$$(uname -sm)" = "Darwin arm64"
 	mkdir -p dist/macos-arm64/bin dist/macos-arm64/lib dist/macos-arm64/licenses
-	go build -tags system_ladybug -trimpath -ldflags '-r=@executable_path/../lib' -o dist/macos-arm64/bin/bigbrain ./cmd/bigbrain
+	# Match the minimum deployment version of the bundled LadybugDB library.
+	MACOSX_DEPLOYMENT_TARGET=13.3 go build -tags system_ladybug -trimpath -ldflags '-r=@executable_path/../lib' -o dist/macos-arm64/bin/bigbrain ./cmd/bigbrain
 	cp -L "$(ladybug_dir)/liblbug.0.dylib" dist/macos-arm64/lib/
 	cp spikes/ladybug/LICENSES/*.txt dist/macos-arm64/licenses/
 

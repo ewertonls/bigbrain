@@ -187,13 +187,20 @@ class Session:
 
 def compile_tool(directory, name):
     build = directory / "build"
+    mac = sys.platform == "darwin"
+    lib = "libnative_" + name + (".dylib" if mac else ".so")
+    if fixtures := os.environ.get("BIGBRAIN_ACCEPTANCE_FIXTURE_TOOLS"):
+        source = Path(fixtures) / name
+        build.mkdir()
+        for item in (name, lib):
+            shutil.copy2(source / "build" / item, build / item)
+        shutil.copyfile(source / "linkage.txt", directory / "linkage.txt")
+        return lib
     build.mkdir()
     (build / "library.c").write_text(f'const char *answer(void) {{ return "{name} ready"; }}\n')
     (build / "main.c").write_text(
         "#include <stdio.h>\nextern const char *answer(void);\nint main(void){puts(answer());return 0;}\n"
     )
-    mac = sys.platform == "darwin"
-    lib = "libnative_" + name + (".dylib" if mac else ".so")
     flags = (
         ["-dynamiclib", "-Wl,-install_name,@rpath/" + lib]
         if mac
@@ -219,6 +226,20 @@ def compile_tool(directory, name):
     assert lib in inspection
     (directory / "linkage.txt").write_text(inspection)
     return lib
+
+
+def compile_static_target(build):
+    subprocess.run(["cc", "-c", "library.c", "-o", "static.o"], cwd=build, check=True)
+    subprocess.run(["ar", "rcs", "libtarget.a", "static.o"], cwd=build, check=True)
+    subprocess.run(["cc", "main.c", "libtarget.a", "-o", "static-target"], cwd=build, check=True)
+    inspection = subprocess.check_output(
+        ["otool", "-L", "static-target"]
+        if sys.platform == "darwin"
+        else ["readelf", "-d", "static-target"],
+        cwd=build,
+        text=True,
+    )
+    (build / "static-linkage.txt").write_text(inspection)
 
 
 def install_tool(s, name, lib, bundle, suffix):
@@ -511,16 +532,13 @@ def inspect_loop(s, root):
     # Link the application's own dependency from an archive and inspect the
     # resulting executable. System libraries on macOS can still be dynamic.
     build = s.dir / "build"
-    subprocess.run(["cc", "-c", "library.c", "-o", "static.o"], cwd=build, check=True)
-    subprocess.run(["ar", "rcs", "libtarget.a", "static.o"], cwd=build, check=True)
-    subprocess.run(["cc", "main.c", "libtarget.a", "-o", "static-target"], cwd=build, check=True)
-    inspected = subprocess.check_output(
-        ["otool", "-L", "static-target"]
-        if sys.platform == "darwin"
-        else ["readelf", "-d", "static-target"],
-        cwd=build,
-        text=True,
-    )
+    if fixtures := os.environ.get("BIGBRAIN_ACCEPTANCE_FIXTURE_TOOLS"):
+        source = Path(fixtures) / "target" / "build"
+        for item in ("static-target", "static-linkage.txt"):
+            shutil.copy2(source / item, build / item)
+    else:
+        compile_static_target(build)
+    inspected = (build / "static-linkage.txt").read_text()
     assert brief["library"] not in inspected
     standalone = s.dir / "standalone-control"
     shutil.copy2(build / "static-target", standalone)

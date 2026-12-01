@@ -1,0 +1,299 @@
+{
+  "guest": {
+    "os": "macOS Tahoe 26.6.2 (25G83)",
+    "architecture": "arm64",
+    "cpu": 4,
+    "memory_mib": 8192,
+    "vm_runtime": "Tart 2.42.0",
+    "image": "ghcr.io/cirruslabs/macos-tahoe-vanilla@sha256:eeec54bfe1f076e27786c5d92b89187a05b1d109b5071eb2dcdf02d596e34640",
+    "network_provisioning": "host-only",
+    "network_during_checks": "Ethernet disabled, physical links inactive, no routable addresses or gateways",
+    "xcode_or_compiler_tools": false,
+    "go": false,
+    "docker": false,
+    "acceptance_kit": {
+      "git": "2.54.0 (Apple Git-157)",
+      "python": "3.12.13"
+    },
+    "offline_runner_exit_code": 0
+  },
+  "build": {
+    "os": "macOS 27.2.1 arm64",
+    "go": "1.27.4",
+    "ladybug": "0.17.0",
+    "current_source": "8903437 with the package deployment-target pin",
+    "older_source": "8380ea4",
+    "deployment_target": "13.3",
+    "rpath": "@executable_path/../lib",
+    "library": "@rpath/liblbug.0.dylib",
+    "archive_sha256": {
+      "bigbrain-current.tar.gz": "9a0476faac5a6e41f6e825c4884750fc06c831f8f7c942317280f4375a4cb8de",
+      "bigbrain-v8.tar.gz": "28e30af05023a5cbc6636cd719131fd3e03b61b8f66b98fc0b4fbcf1ba7c5feb"
+    },
+    "missing_library_control": "dyld failed to load @rpath/liblbug.0.dylib",
+    "relocated_library": "loaded from installed/lib/liblbug.0.dylib"
+  },
+  "upgrade": {
+    "v8_image_sha256": "9031f6cbb197324fd0f92d9a05f9f1c1faa2249bbce0946c3dad2730e8a42f1e",
+    "copy_restored_byte_identically": true,
+    "legacy_receipts": {
+      "success": "J4BSA5VG3MRNABITVPJIFD2ZVW",
+      "tombstoned": "RBSHWINSMBIP6NVW4NT3FLTMRV"
+    },
+    "handoff_ids": [
+      "7PDDAKS6SSOQWU7GSKYJEIZQFB",
+      "AIKMX35T3QOGBQLYSFMLFZOLBP"
+    ],
+    "handoff_link_id": "YEOKEN567EJ22MYSTW3HMTXTXI",
+    "recovered_handoff_bytes": 444,
+    "fallback": "model_unavailable",
+    "scoped_retrieval": "verified",
+    "new_capabilities": {
+      "read": [
+        "application-read-v1",
+        "evidence-read-v1",
+        "experience-inspect-v1",
+        "experience-list-v1",
+        "experience-read-v1",
+        "knowledge-notices-v1",
+        "knowledge-publication-preview-v1",
+        "knowledge-read-structured-v1",
+        "knowledge-read-v1",
+        "knowledge-restore-prepare-v1",
+        "learning-prepare-v1",
+        "preference-read-v1",
+        "procedure-publication-preview-v1",
+        "skill-draft-v1",
+        "task-advice-v1",
+        "task-preference-advice-v1",
+        "task-procedure-advice-v1",
+        "task-transfer-advice-v1"
+      ],
+      "write": [
+        "application-record-v1",
+        "application-transfer-record-v1",
+        "attempt-record-v1",
+        "evidence-record-v1",
+        "experience-start-v1",
+        "knowledge-delete-v1",
+        "knowledge-publish-v1",
+        "knowledge-qualify-v1",
+        "knowledge-reconcile-v1",
+        "knowledge-revise-v1",
+        "learning-submit-v1",
+        "outcome-assess-v1",
+        "preference-declare-v1",
+        "preference-delete-v1",
+        "procedure-publish-v1",
+        "procedure-submit-v1"
+      ]
+    },
+    "cross_version_clients": "legacy reads and replays verified both ways",
+    "downgrade_refusal": "DATABASE_INCOMPATIBLE",
+    "reopen_and_rollback_replay": "verified"
+  },
+  "learning": {
+    "passed_checks": [
+      "cross_project_learning",
+      "current_revision_advice",
+      "structured_publication",
+      "knowledge_reconciliation",
+      "material_evidence_staleness",
+      "target_transfer_results"
+    ]
+  },
+  "recovery": {
+    "passed_checks": [
+      "experience_capture_and_replay",
+      "attempts_and_corrections",
+      "scoped_synthesis_bundle",
+      "candidate_submission_and_replay",
+      "assisted_qualification_and_support",
+      "revision_application_and_utility",
+      "qualified_task_advice",
+      "qualification_crash_recovery",
+      "scoped_learning_deletion"
+    ]
+  },
+  "integration": {
+    "passed_checks": [
+      "explorer_conversation_panel",
+      "reviewed_plugin_handoff",
+      "agent_handoff",
+      "procedure_skill_export",
+      "mcp_cli_parity",
+      "scoped_graph_view",
+      "directory_project"
+    ]
+  },
+  "qualified_loop": {
+    "revision": 1,
+    "verified_uses": 1,
+    "utility": "unknown",
+    "training": [
+      "failure",
+      "success"
+    ],
+    "target": "target ready",
+    "controls": [
+      "pending",
+      "static",
+      "unknown",
+      "disputed",
+      "superseded"
+    ],
+    "replay": true
+  },
+  "preferences": {
+    "passed_checks": [
+      "explicit_preference_precedence",
+      "scoped_correction_and_replay",
+      "preference_advice_controls",
+      "preference_erasure"
+    ]
+  },
+  "hooks": {
+    "measurements": {
+      "hook_processes": 59,
+      "max_hook_ms": 1861
+    },
+    "controls": [
+      "Native hooks preserved pending, disputed, superseded, compatible and conditional guidance; duplicate and interrupted delivery added no assessment, application or support.",
+      "Session emitted at most 64 unique deliveries; replay stayed silent and explicit guidance remained available.",
+      "Legacy retry required the original database ID and recovered its acknowledgements across restart.",
+      "Replacement database received no previous handoff and exposed no task or verified result through an earlier opt-in."
+    ]
+  },
+  "eligibility": {
+    "family": "O7C2LQMQVRSLMF56VQX7X5TOUR",
+    "new_revision_receipt": "GARU23KVCG4MBCCVTPPIP2IA5N",
+    "dispute": "Q7LFUTVWL7IGLF5PFWOLCTI7XO",
+    "pending_only_selected_r1": true,
+    "historical_r1": "superseded",
+    "current_r2": {
+      "coverage_state": "MATCHED",
+      "omitted_items": 0,
+      "items": [
+        {
+          "knowledge_id": "O7C2LQMQVRSLMF56VQX7X5TOUR",
+          "revision": 2,
+          "scope": "project:control",
+          "knowledge_kind": "warning",
+          "statement": "Settings precedence distinguishes explicit clears, false values, and omissions.",
+          "approved_source": "offline test",
+          "applies_when": {
+            "all": [
+              {
+                "field": "library.name",
+                "op": "eq",
+                "value": "settings precedence"
+              },
+              {
+                "field": "deployment.mode",
+                "op": "eq",
+                "value": "primary"
+              }
+            ]
+          },
+          "excluded_when": [],
+          "verification_recipe": [
+            "Compare the final setting for each declared case."
+          ],
+          "disposition": "recommended",
+          "reasons": []
+        }
+      ],
+      "content": "recommended warning \"O7C2LQMQVRSLMF56VQX7X5TOUR\" rev 2 (project:control)\n\"Settings precedence distinguishes explicit clears, false values, and omissions.\"\nApplies when: {\"all\":[{\"field\":\"library.name\",\"op\":\"eq\",\"value\":\"settings precedence\"},{\"field\":\"deployment.mode\",\"op\":\"eq\",\"value\":\"primary\"}]}\nExcluded when: []\nVerify: [\"Compare the final setting for each declared case.\"]\nSource: \"offline test\"\nReasons: RETRIEVAL_FALLBACK",
+      "content_bytes": 430,
+      "context_fingerprint": "88b1db798ee1a9cc8004b59073425cbbc102b7b288ccdc501bc787d0dc49772f",
+      "reasons": [
+        "RETRIEVAL_FALLBACK"
+      ]
+    },
+    "incompatible": {
+      "coverage_state": "NO_APPLICABLE",
+      "omitted_items": 0,
+      "items": [
+        {
+          "knowledge_id": "O7C2LQMQVRSLMF56VQX7X5TOUR",
+          "revision": 2,
+          "scope": "project:control",
+          "knowledge_kind": "warning",
+          "disposition": "withheld",
+          "reasons": [
+            "CONTEXT_MISMATCH"
+          ],
+          "next_check": "Check the target against this revision’s conditions."
+        }
+      ],
+      "content": "withheld warning \"O7C2LQMQVRSLMF56VQX7X5TOUR\" rev 2 (project:control)\nReasons: CONTEXT_MISMATCH\nNext check: Check the target against this revision’s conditions.\nReasons: NO_APPLICABLE_KNOWLEDGE, RETRIEVAL_FALLBACK",
+      "content_bytes": 215,
+      "context_fingerprint": "0bf1a178061542926c0c7e30f3867f450e5b77867532a5c1301b16f59a7b269d",
+      "reasons": [
+        "NO_APPLICABLE_KNOWLEDGE",
+        "RETRIEVAL_FALLBACK"
+      ]
+    },
+    "missing": {
+      "coverage_state": "NO_APPLICABLE",
+      "omitted_items": 0,
+      "items": [
+        {
+          "knowledge_id": "O7C2LQMQVRSLMF56VQX7X5TOUR",
+          "revision": 2,
+          "scope": "project:control",
+          "knowledge_kind": "warning",
+          "disposition": "conditional",
+          "reasons": [
+            "CONTEXT_MISSING"
+          ],
+          "missing_fields": [
+            "deployment.mode"
+          ],
+          "next_check": "Verify the missing task facts and request advice again."
+        }
+      ],
+      "content": "conditional warning \"O7C2LQMQVRSLMF56VQX7X5TOUR\" rev 2 (project:control)\nReasons: CONTEXT_MISSING\nMissing context: deployment.mode\nNext check: Verify the missing task facts and request advice again.\nReasons: NO_APPLICABLE_KNOWLEDGE, RETRIEVAL_FALLBACK",
+      "content_bytes": 251,
+      "context_fingerprint": "891fe3e655fa4a365e614031d9928e8cb786292877bd8eb9bd54e40d19614330",
+      "reasons": [
+        "NO_APPLICABLE_KNOWLEDGE",
+        "RETRIEVAL_FALLBACK"
+      ]
+    },
+    "disputed": {
+      "coverage_state": "NO_APPLICABLE",
+      "omitted_items": 0,
+      "items": [
+        {
+          "knowledge_id": "O7C2LQMQVRSLMF56VQX7X5TOUR",
+          "revision": 2,
+          "scope": "project:control",
+          "knowledge_kind": "warning",
+          "disposition": "withheld",
+          "reasons": [
+            "CONFLICT_UNRESOLVED"
+          ],
+          "conflict_ids": [
+            "Q7LFUTVWL7IGLF5PFWOLCTI7XO"
+          ],
+          "conflicts": [
+            {
+              "review_id": "Q7LFUTVWL7IGLF5PFWOLCTI7XO",
+              "supporting_id": "Z5CBDFIAVEI3MVFVK7TLSCMDZO",
+              "contrary_id": "NQATKXAXZEAILTZYGET3P54QBH"
+            }
+          ],
+          "next_check": "Inspect the visible review and resolve the competing claims before using this revision."
+        }
+      ],
+      "content": "withheld warning \"O7C2LQMQVRSLMF56VQX7X5TOUR\" rev 2 (project:control)\nReasons: CONFLICT_UNRESOLVED\nReview \"Q7LFUTVWL7IGLF5PFWOLCTI7XO\": supporting \"Z5CBDFIAVEI3MVFVK7TLSCMDZO\", contrary \"NQATKXAXZEAILTZYGET3P54QBH\"\nNext check: Inspect the visible review and resolve the competing claims before using this revision.\nReasons: NO_APPLICABLE_KNOWLEDGE, RETRIEVAL_FALLBACK",
+      "content_bytes": 367,
+      "context_fingerprint": "a3db2e41974e33987f822f846e968740a252157c02785ce641999b10e3d9c022",
+      "reasons": [
+        "NO_APPLICABLE_KNOWLEDGE",
+        "RETRIEVAL_FALLBACK"
+      ]
+    }
+  }
+}
