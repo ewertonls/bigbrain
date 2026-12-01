@@ -18,6 +18,8 @@ func verifyAssistedQualification(c cli, faultBinary, candidate, snapshot, source
 	file := saveLearningRequest(c.db+"-review.json", r)
 	args := []string{"learning", "review", "--project", "A", "--database-id", status(c).DatabaseID, "--request", file}
 	expectError(c.run(args...), "REVIEW_REQUIRED")
+	draft := readFixtureAdvice(c, "linux")
+	require(len(draft.Items) == 0, "a draft reached the selection: %+v", draft)
 	policy := filepath.Join(c.db, "review-policy.json")
 	const grant = `{"policy_version":"assisted-v1","grants":[{"scope":"project:A","reviewer":"release-review","reviewer_origin":"authorized_agent","knowledge_kinds":["lesson","warning"]}]}`
 	check(os.WriteFile(policy, []byte(grant), 0600))
@@ -33,6 +35,7 @@ func verifyAssistedQualification(c cli, faultBinary, candidate, snapshot, source
 	exact := decode[protocol.KnowledgeReadResult](c.run(append(read, "--revision", "1")...))
 	require(bytes.Equal(exact.Review, knowledge.Review), "explicit revision returned a different review")
 	expectError(c.run("knowledge", "read", "--project", "B", "--include-global", "--id", family), "NOT_FOUND")
+	verifyAdviceSelection(c, family, candidate)
 	verifyApplications(c, faultBinary, family)
 	check(os.WriteFile(policy, []byte(`{"policy_version":"revoked","grants":[]}`), 0600))
 	replay := write(c, args...)
@@ -43,4 +46,5 @@ func verifyAssistedQualification(c cli, faultBinary, candidate, snapshot, source
 	write(c, "invalidate", "--project", "A", "--key", "retract-package-proof", "--id", source, "--reason", "Runner report withdrawn", "--source", "Release reviewer")
 	stale := decode[protocol.KnowledgeReadResult](c.run(read...))
 	require(stale.SupportStatus == "stale" && stale.Revision.Revision == 1, "lost material support was still current")
+	assertNoDirectAdvice(readFixtureAdvice(c, "linux"), "EVIDENCE_STALE")
 }

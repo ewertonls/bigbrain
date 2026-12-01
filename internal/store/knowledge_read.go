@@ -145,20 +145,24 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 	if err != nil {
 		return result, err
 	}
-	required, ok := row[3].(int64)
+	result.SupportStatus, err = s.revisionSupportStatus(scope, id, row[3])
+	return result, err
+}
+
+func (s *Store) revisionSupportStatus(scope, id string, count any) (string, error) {
+	required, ok := count.(int64)
 	if !ok || required < 1 {
-		return result, nil
+		return "unknown", nil
 	}
-	rows, err = s.query(`MATCH (v:LearningRevision {id:$id,scope:$scope})-[link:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope})
+	rows, err := s.query(`MATCH (v:LearningRevision {id:$id,scope:$scope})-[link:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope})
 OPTIONAL MATCH (ep:LearningExperience {scope:$scope}) WHERE ep.id=m.id
 RETURN count(DISTINCT m.id),count(DISTINCT CASE WHEN ep.id IS NULL AND m.status='active' AND NOT (m.memory_type IN ['lesson','lesson_proposal','reconciliation']) THEN m.id ELSE NULL END);`,
 		map[string]any{"scope": scope, "id": id})
 	if err != nil {
-		return result, err
+		return "unknown", err
 	}
-	result.SupportStatus = "stale"
 	if len(rows) == 1 && rows[0][0] == required && rows[0][1] == required {
-		result.SupportStatus = "current"
+		return "current", nil
 	}
-	return result, nil
+	return "stale", nil
 }

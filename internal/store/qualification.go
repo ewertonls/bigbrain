@@ -141,8 +141,9 @@ func (s *Store) createInitialRevision(id string, c *protocol.CandidateHistory, r
 		return err
 	}
 	_, err = s.query(`CREATE (:LearningHead {knowledge_id:$id,scope:$scope,revision:1}),
-(:LearningRevision {id:$id,knowledge_id:$id,scope:$scope,revision:1,lifecycle:'qualified',required_support:$count,payload:$payload});`,
-		map[string]any{"id": id, "scope": c.Scope, "count": c.RequiredSupportCount, "payload": string(raw)})
+(:LearningRevision {id:$id,knowledge_id:$id,scope:$scope,revision:1,lifecycle:'qualified',required_support:$count,payload:$payload,
+search_terms:coalesce(CAST($terms AS STRING[]),CAST([] AS STRING[]))});`,
+		map[string]any{"id": id, "scope": c.Scope, "count": c.RequiredSupportCount, "payload": string(raw), "terms": evidenceParameter(adviceTerms(c.Statement))})
 	if err != nil {
 		return err
 	}

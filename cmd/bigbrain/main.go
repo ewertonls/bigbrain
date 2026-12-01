@@ -28,6 +28,7 @@ Commands:
   application      Record use of a reviewed revision and assess its utility.
   learning         Prepare evidence, submit candidates and record scoped reviews.
   knowledge        Inspect a reviewed knowledge revision.
+  advise           Find reviewed guidance for a declared project task.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
   consolidate      Propose a local lesson from project evidence.
@@ -153,6 +154,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		_, err = fmt.Fprint(stdout, value)
 	case protocol.WriteResult:
 		_, err = fmt.Fprintln(stdout, value.ID)
+	case protocol.TaskAdviceResult:
+		_, err = fmt.Fprint(stdout, value.Content)
 	case importResult:
 		_, err = fmt.Fprintf(stdout, "Markdown files: %d\nMemories created: %d\nMemories already imported: %d\n", value.Files, value.Created, value.Replayed)
 	case protocol.StatusResult:
@@ -206,6 +209,8 @@ func execute(args []string, options *options) (any, error) {
 	switch command {
 	case "help":
 		return helpText(flags), nil
+	case "advise":
+		return adviseCommand(options, flags, args)
 	case "evidence", "experience", "learning", "knowledge", "application":
 		return learningCommand(options, flags, args)
 	case "ui":
@@ -596,6 +601,8 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString(overview)
 	case "experience":
 		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
+	case "advise":
+		out.WriteString("Usage: bigbrain advise --task FILE [--project ID | --current-project]\n")
 	case "application":
 		out.WriteString("Usage: bigbrain application record | read | outcome [flags]\n")
 	case "application read":

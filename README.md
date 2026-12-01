@@ -571,9 +571,27 @@ bigbrain --json --db "$db" knowledge read --project demo --id "$family" --revisi
 
 The first acceptance creates revision 1 and records the grant used. Read the candidate's history to inspect a rejection, dispute or request for a narrower claim. Knowledge reads return the reviewed conditions, verification recipe and current support status. An exact replay keeps its original receipt after a policy change.
 
+### Ask for guidance before choosing an approach
+
+Use the same temporary database and reviewed revision. Declare the next task, include the origin of each fact, and choose whether to include public knowledge. An empty context asks BigBrain to identify the missing prerequisites.
+
+```sh
+jq -n '{
+  scope:"project:demo",include_global:false,task_id:"package-2",goal:"Test the relocated package at startup",
+  context:{"build.linkage":"dynamic-native"},
+  context_origins:{"build.linkage":{origin:"tool_result",source:"Dependency inspection"}},
+  max_content_bytes:8192,max_items:5
+}' > "$work/task.json"
+bigbrain --db "$db" advise --project demo --task "$work/task.json"
+bigbrain --json --db "$db" advise --project demo --task "$work/task.json" > "$work/advice.json"
+jq -e '.result | {items:[.items[] | {knowledge_id,revision,disposition}],reasons,context_fingerprint}' "$work/advice.json"
+```
+
+A recommended item identifies the reviewed revision, the conditions that fit the task and a check to run. Missing facts can yield a conditional check. A dispute or missing source can withhold the guidance. A read leaves the application history untouched. Keep the returned context fingerprint with any subsequent decision to apply that revision.
+
 ### Record use of an exact revision
 
-Continue with the qualified `family` from the preceding example. A second packaging task exercises the reviewed check on a small native executable built with `cc`. Save a stable decision ID before sending the application. Each new transition gets a fresh write key and names its predecessor.
+Continue with the qualified `family` and `advice.json` from the preceding examples. A second packaging task exercises the reviewed check on a small native executable built with `cc`. Save a stable decision ID before sending the application. Each new transition gets a fresh write key and names its predecessor.
 
 ```sh
 jq '.key="target-start" | .task_id="package-2" | .host_session_id="session-2" |
@@ -585,10 +603,11 @@ jq --arg id "$target" '.key="target-attempt" | .experience_id=$id |
   "$work/try.json" > "$work/target-attempt.json"
 used_attempt=$(bigbrain --json --db "$db" experience attempt --project demo \
   --request "$work/target-attempt.json" | jq -er '.result.id')
-jq -n --arg target "$target" --arg attempt "$used_attempt" --arg family "$family" '{
+jq -n --arg target "$target" --arg attempt "$used_attempt" --arg family "$family" \
+  --arg fingerprint "$(jq -er '.result.context_fingerprint' "$work/advice.json")" '{
   scope:"project:demo",key:"apply-1",application_id:"package-2-decision-1",previous_event_id:null,
   experience_id:$target,attempt_id:$attempt,knowledge_id:$family,knowledge_revision:1,
-  state:"applied",context_fingerprint:"demo-package-2",deviation:null,
+  state:"applied",context_fingerprint:$fingerprint,deviation:null,
   transition_reason:"Ran the reviewed relocation check",recorded_at:"2026-11-02T10:01:00Z"
 }' > "$work/applied.json"
 bigbrain --json --db "$db" application record --project demo \

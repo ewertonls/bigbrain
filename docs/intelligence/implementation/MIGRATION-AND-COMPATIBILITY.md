@@ -214,3 +214,7 @@ Deleting the candidate removes unaccepted reviews and tombstones their receipts.
 The v9 catalog reserved application identities and events. Schema v12 enables their writers and adds a nullable original utility evidence count to each assessment. Earlier assessments keep their historical payloads and fingerprints. A project application can cite previously attached attempt evidence or a subsequent observation explicitly grouped under its attempt ID. Deletion detaches erased references. Readers compare the surviving proof with its original cardinality before reporting effective utility.
 
 A v11 writer omits application events and their assessments from episode deletion. Its schema check rejects the v12 catalog, protecting those records and their tombstones. Restore a stopped pre-upgrade backup to roll back.
+
+## Searchable knowledge revisions in schema v13 (BB-0078)
+
+Each revision stores the distinct search terms of its own statement. The upgrade derives them from existing stored revision payloads inside the schema transaction. The logical revision, review, source and historical receipt keep their identities. An incomplete historical payload supplies no inferred statement. Public revisions have terms derived only from public text. This representation works with the bundled LadybugDB library offline.

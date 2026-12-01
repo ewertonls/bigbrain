@@ -93,6 +93,9 @@ var migrations = [][]string{
 		// Keep the cardinality of the proof after erased source IDs are detached.
 		"ALTER TABLE LearningOutcome ADD original_utility_evidence_count INT64;",
 	},
+	{
+		"ALTER TABLE LearningRevision ADD search_terms STRING[];",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -120,10 +123,15 @@ func (s *Store) openSchema() error {
 	}
 	committed := false
 	defer s.rollbackUnlessCommitted(&committed)
-	for _, migration := range migrations[version:] {
+	for index, migration := range migrations[version:] {
 		for _, statement := range migration {
 			if _, err := s.query(statement, nil); err != nil {
 				return protocol.NewError("DATABASE_INCOMPATIBLE", "Could not apply the BigBrain schema migration: "+err.Error())
+			}
+		}
+		if version+index+1 == 13 {
+			if err := s.backfillAdviceTerms(); err != nil {
+				return protocol.NewError("DATABASE_INCOMPATIBLE", "Could not index the stored knowledge revisions: "+err.Error())
 			}
 		}
 	}
@@ -156,6 +164,7 @@ func (s *Store) checkSchema() error {
 		"MATCH (a:LearningAttempt) RETURN a.id, a.scope, a.experience_id, a.previous_attempt_id, a.evidence_ids, a.payload, a.recorded_at LIMIT 0;",
 		"MATCH (o:LearningOutcome) RETURN o.id, o.scope, o.target_kind, o.target_id, o.execution_id, o.supersedes_assessment_id, o.result, o.verification_kind, o.verification_evidence_ids, o.utility, o.utility_evidence_ids, o.payload, o.recorded_at LIMIT 0;",
 		"MATCH (o:LearningOutcome) RETURN o.original_utility_evidence_count LIMIT 0;",
+		"MATCH (v:LearningRevision) RETURN v.search_terms LIMIT 0;",
 		"MATCH (a:LearningApplication) RETURN a.id, a.scope, a.application_id, a.experience_id, a.attempt_id, a.knowledge_id, a.knowledge_revision, a.current_event_id LIMIT 0;",
 		"MATCH (e:LearningApplicationEvent) RETURN e.id, e.scope, e.application_id, e.previous_event_id, e.state, e.payload, e.recorded_at LIMIT 0;",
 		"MATCH (h:LearningHead) RETURN h.knowledge_id, h.scope, h.revision LIMIT 0;",

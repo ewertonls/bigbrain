@@ -102,3 +102,9 @@ The protocol validates the required condition and all exclusions together. Each 
 Version ordering uses `golang.org/x/mod/semver` v0.34.0 with a complete, unprefixed SemVer 2.0.0 wire value such as `2.10.0-rc.1+build.2`. Malformed predicate versions fail admission. Missing or unparseable observed versions produce an unknown result. The result identifies the facts needed to resolve an outstanding condition. A definite mismatch or exclusion resolves applicability even when another branch has missing facts.
 
 [Wire field registry](../contracts/learning-wire-v1.md) · [Evaluator](../../../internal/protocol/learning_condition.go)
+
+## Native selection (BB-0078)
+
+Use `bigbrain advise --project ID --task FILE` for a read-only task briefing. The task file explicitly chooses global inclusion. The reader evaluates scoped, current qualified heads in batches of 16 with a 128-head inspection limit. It considers statement terms, optional embedding similarity and a match in the first eight visible local supporting sources. It inspects up to 16 relevant visible reconciliation pairs per revision. A conflict or an incomplete conflict expansion withholds the affected item even when its counterpart falls outside the retrieval page.
+
+The response marks missing conditions, incompatible targets, stale evidence and unresolved conflicts. A search that reaches its inspection limit reports `CANDIDATE_BUDGET_EXHAUSTED`. A completed search with no recommendations reports `NO_APPLICABLE_KNOWLEDGE`. The context fingerprint binds the declared task, typed facts and origins to the selected visible revisions and their dispositions. The same selection retains its fingerprint when an embedding model becomes unavailable or an unused rendering budget changes.

@@ -25,7 +25,7 @@ var (
 
 func projectOnlyCommand(name string) bool {
 	switch name {
-	case "consolidate", "publish", "feedback", "forget", "reconcile":
+	case "consolidate", "publish", "feedback", "forget", "reconcile", "advise":
 		return true
 	}
 	return false

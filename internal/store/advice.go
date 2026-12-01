@@ -1,0 +1,224 @@
+package store
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
+)
+
+type adviceMatch struct {
+	item                 protocol.AdviceItem
+	cosine, graph, score float64
+}
+
+func (s *Store) TaskAdvice(r protocol.TaskAdviceRequest) (protocol.TaskAdviceResult, error) {
+	return s.taskAdvice(r, adviceInspectionLimit, adviceConflictLimit)
+}
+
+func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, conflictLimit int) (protocol.TaskAdviceResult, error) {
+	// Validate the request and minimum packet before accessing a database or
+	// loading an optional model.
+	if _, err := protocol.BuildTaskAdvice(r, nil, nil); err != nil {
+		return protocol.TaskAdviceResult{}, err
+	}
+	terms := adviceTerms(r.Goal)
+	termSet := map[string]bool{}
+	for _, w := range terms {
+		termSet[w] = true
+	}
+	model, cutoff, _ := s.vectorModel(r.Scope)
+	var goal []float32
+	if model != nil {
+		goal = model.encode(r.Goal)
+	}
+	var reasons []string
+	if len(goal) == 0 {
+		reasons = append(reasons, "RETRIEVAL_FALLBACK")
+	}
+	var matches []adviceMatch
+	var limited bool
+	var recommendations int
+	for inspected := 0; inspected < inspectionLimit; {
+		take := min(adviceBatchSize, inspectionLimit-inspected)
+		page, err := s.advicePage(r, terms, inspected, take+1)
+		if err != nil {
+			return protocol.TaskAdviceResult{}, err
+		}
+		for _, c := range page[:min(take, len(page))] {
+			knowledge, err := s.adviceKnowledge(c)
+			if err != nil {
+				return protocol.TaskAdviceResult{}, err
+			}
+			v := knowledge.Revision
+			m := adviceMatch{item: protocol.AdviceItem{KnowledgeID: c.family, Revision: c.ordinal, Scope: c.scope, KnowledgeKind: v.KnowledgeKind,
+				Statement: v.Statement, ApprovedSource: v.ApprovedSource, AppliesWhen: v.AppliesWhen, ExcludedWhen: v.ExcludedWhen, VerificationRecipe: v.VerificationRecipe}}
+			semantic := false
+			if len(goal) > 0 {
+				doc := model.encode(v.Statement)
+				if len(doc) == len(goal) {
+					var dot float64
+					for i, w := range goal {
+						dot += float64(w) * float64(doc[i])
+					}
+					if dot >= cutoff {
+						m.cosine = max(-1, min(1, dot))
+						semantic = true
+					}
+				}
+			}
+			lexical := c.overlap > 0 && knowledge.Review == nil
+			for _, w := range adviceTerms(v.Statement) {
+				if termSet[w] {
+					lexical = true
+					break
+				}
+			}
+			if !lexical && !semantic {
+				if c.scope == "global" || knowledge.SupportStatus != "current" || len(terms) == 0 {
+					continue
+				}
+				found, partial, err := s.adviceGraphMatch(c, termSet)
+				if err != nil {
+					return protocol.TaskAdviceResult{}, err
+				}
+				if !found {
+					limited = limited || partial
+					continue
+				}
+				m.graph = 0.15
+			}
+			partial, err := s.gateAdvice(r, knowledge, &m.item, conflictLimit)
+			if err != nil {
+				return protocol.TaskAdviceResult{}, err
+			}
+			limited = limited || partial
+			if m.item.Disposition == "recommended" {
+				recommendations++
+			}
+			matches = append(matches, m)
+		}
+		inspected += min(take, len(page))
+		if len(page) <= take {
+			break
+		}
+		if recommendations >= r.MaxItems {
+			// A large first item might not actually fit. Keep refilling for a
+			// complete recommendation instead of counting inaccessible bytes.
+			tmp, err := protocol.BuildTaskAdvice(r, rankAdvice(matches, r.Goal), reasons)
+			if err != nil {
+				return protocol.TaskAdviceResult{}, err
+			}
+			count := 0
+			for _, item := range tmp.Items {
+				if item.Disposition == "recommended" {
+					count++
+				}
+			}
+			if count >= r.MaxItems {
+				break
+			}
+		}
+		if inspected == inspectionLimit {
+			limited = true
+		}
+	}
+	if limited {
+		reasons = append(reasons, "CANDIDATE_BUDGET_EXHAUSTED")
+	} else if recommendations == 0 {
+		reasons = append(reasons, "NO_APPLICABLE_KNOWLEDGE")
+	}
+	return protocol.BuildTaskAdvice(r, rankAdvice(matches, r.Goal), reasons)
+}
+
+func (s *Store) gateAdvice(r protocol.TaskAdviceRequest, k protocol.KnowledgeReadResult, item *protocol.AdviceItem, limit int) (bool, error) {
+	v := k.Revision
+	item.Disposition = "withheld"
+	if k.Review == nil {
+		item.Reasons = []string{"LEGACY_UNQUALIFIED"}
+		return false, nil
+	}
+	if v.Scope != "global" && k.SupportStatus != "current" {
+		item.Reasons = []string{"EVIDENCE_STALE"}
+		return false, nil
+	}
+	condition, err := protocol.EvaluateConditions(v.AppliesWhen, v.ExcludedWhen, r.Context)
+	if err != nil {
+		item.Reasons = []string{"LEGACY_UNQUALIFIED"}
+		return false, nil
+	}
+	if condition.State == protocol.ConditionMismatch {
+		item.Reasons = []string{"CONTEXT_MISMATCH"}
+		return false, nil
+	}
+	ids, partial, err := s.adviceConflicts(v, r.Context, r.IncludeGlobal, limit)
+	if err != nil {
+		return false, err
+	}
+	if partial || len(ids) > 0 {
+		item.ConflictIDs = ids
+		item.Reasons = []string{"CONFLICT_UNRESOLVED"}
+		if partial {
+			item.Reasons = append(item.Reasons, "CANDIDATE_BUDGET_EXHAUSTED")
+		}
+		return partial, nil
+	}
+	if condition.State == protocol.ConditionUnknown {
+		item.Disposition = "conditional"
+		item.MissingFields = condition.Missing
+		item.Reasons = []string{"CONTEXT_MISSING"}
+		return false, nil
+	}
+	item.Disposition = "recommended"
+	item.Reasons = []string{}
+	return false, nil
+}
+
+func rankAdvice(matches []adviceMatch, goal string) []protocol.AdviceItem {
+	// A withheld prefix must affect neither a recommendation's BM25 document
+	// frequency nor its final slot. The existing hybrid score weights and
+	// stable identity ties apply only among items of the same disposition.
+	var out []protocol.AdviceItem
+	for _, disposition := range []string{"recommended", "conditional", "withheld"} {
+		var group []adviceMatch
+		var docs []protocol.Memory
+		for _, m := range matches {
+			if m.item.Disposition == disposition {
+				group = append(group, m)
+				docs = append(docs, protocol.Memory{ID: m.item.KnowledgeID, Text: m.item.Statement})
+			}
+		}
+		lexical := map[string]float64{}
+		for _, m := range (collection{buildIndex(docs)}).textMatches(goal) {
+			lexical[m.ID] = m.Reason.BM25 / (1 + m.Reason.BM25)
+		}
+		for i, m := range group {
+			group[i].score = lexical[m.item.KnowledgeID] + 0.65*m.cosine + m.graph
+		}
+		slices.SortFunc(group, func(a, b adviceMatch) int {
+			if s := cmp.Compare(b.score, a.score); s != 0 {
+				return s
+			}
+			if s := cmp.Compare(a.item.KnowledgeID, b.item.KnowledgeID); s != 0 {
+				return s
+			}
+			return cmp.Compare(a.item.Revision, b.item.Revision)
+		})
+		// Reserve the second applicable slot for the other guidance kind,
+		// when present, before repeating the same kind.
+		if disposition == "recommended" && len(group) > 1 {
+			for i := 1; i < len(group); i++ {
+				if group[i].item.KnowledgeKind != group[0].item.KnowledgeKind {
+					next := group[i]
+					copy(group[2:i+1], group[1:i])
+					group[1] = next
+					break
+				}
+			}
+		}
+		for _, m := range group {
+			out = append(out, m.item)
+		}
+	}
+	return out
+}

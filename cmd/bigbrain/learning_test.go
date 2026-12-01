@@ -24,6 +24,7 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "learning", "prepare"}, "learning prepare --experience ID"},
 		{[]string{"help", "application", "record"}, "application record --request FILE"},
 		{[]string{"help", "application", "outcome"}, "application outcome --request FILE"},
+		{[]string{"help", "advise"}, "advise --task FILE"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -53,6 +54,7 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 	b := fixture("b.json", evidence)
 	global := fixture("global.json", strings.Replace(evidence, "project:B", "global", 1))
 	broken := fixture("broken.json", evidence+"{}")
+	task := fixture("task.json", `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Verify package startup","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1}`)
 	pipe := filepath.Join(root, "fifo")
 	if err := syscall.Mkfifo(pipe, 0600); err != nil {
 		t.Fatal(err)
@@ -73,6 +75,8 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 		{"explicit empty pin", []string{"evidence", "record", "--project", "B", "--request", b, "--database-id="}, "INVALID_REQUEST"},
 		{"pinned database absent", []string{"evidence", "record", "--project", "B", "--request", b, "--database-id", "original"}, "DATABASE_MISMATCH"},
 		{"unknown action", []string{"experience", "complete"}, "INVALID_REQUEST"},
+		{"advice missing task", []string{"advise", "--project", "A"}, "INVALID_REQUEST"},
+		{"advice foreign task", []string{"advise", "--project", "A", "--task", task}, "INVALID_SCOPE"},
 		{"bundle missing episode", []string{"learning", "prepare"}, "INVALID_REQUEST"},
 		{"base missing revision", []string{"learning", "prepare", "--experience", "e", "--knowledge", "k"}, "INVALID_REQUEST"},
 		{"revision missing family", []string{"learning", "prepare", "--experience", "e", "--expected-revision", "1"}, "INVALID_REQUEST"},
