@@ -460,6 +460,34 @@ Both the proposal and its links stay private to the project. Deleting an
 original removes its link. Any excerpt already copied into the proposal
 remains part of the proposal's text.
 
+## Capture a task across sessions
+
+Save the request before the first delivery. The CLI checks its scope against the selected project. Keep the same request file, database and directory when retrying after an interrupted reply. The database ID identifies the directory. Replacing its database file can also replace the saved receipts. This example requires `jq` and writes to a new temporary database.
+
+```sh
+work=$(mktemp -d)
+db="$work/db"
+cat > "$work/check.json" <<'JSON'
+{"scope":"project:demo","key":"launch-1","text":"The relocated package failed to start.","source":"check://launch/1","origin":"tool_result","evidence_group_id":"package-1","observed_at":"2026-11-01T10:00:00Z","check_receipt":{"execution_id":"run-1","check_description":"Start the relocated package","artifact_ref":"check://launch/1/stderr"}}
+JSON
+evidence=$(bigbrain --json --db "$db" evidence record --project demo \
+  --request "$work/check.json" | jq -er '.result.id')
+database_id=$(bigbrain --json --db "$db" status | jq -er '.result.database_id')
+jq -n --arg evidence "$evidence" '{
+  scope:"project:demo", key:"start-1", task_id:"package-1", goal:"Ship a relocatable tool",
+  context:{"build.linkage":"dynamic-native"},
+  context_origins:{"build.linkage":{origin:"tool_result",source:"link inspection"}},
+  producer:{agent:"demo",model:null,prompt_version:"1",source:"release check"},
+  started_at:"2026-11-01T10:01:00Z", evidence_ids:[$evidence], host_session_id:null
+}' > "$work/start.json"
+episode=$(bigbrain --json --db "$db" experience start --project demo \
+  --request "$work/start.json" --database-id "$database_id" | jq -er '.result.id')
+bigbrain --db "$db" shutdown
+bigbrain --json --db "$db" experience read --project demo --id "$episode"
+```
+
+A later process can repeat the same `experience start` with the saved key. Its response includes the original ID and `replayed:true`. The experience distinguishes task identity from the optional host session. The episode starts with empty attempts, assessments and applications.
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and

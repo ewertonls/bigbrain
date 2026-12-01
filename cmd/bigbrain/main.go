@@ -23,6 +23,8 @@ const overview = `Usage: bigbrain [flags] COMMAND
 
 Commands:
   record           Store a memory with its source.
+  evidence         Record a sourced observation from a saved request.
+  experience       Start or inspect a project task experience.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
   consolidate      Propose a local lesson from project evidence.
@@ -188,7 +190,7 @@ func execute(args []string, options *options) (any, error) {
 		command, args = global.Arg(0), global.Args()[1:]
 		var topic []string
 		if len(args) > 0 && ((command == "project" && args[0] == "init") || (command == "plugin" && args[0] == "doctor") ||
-			(command == "model" && isModelAction(args[0]))) {
+			(command == "model" && isModelAction(args[0])) || learningOperation(command, args[0]) != "") {
 			topic, args = args[:1], args[1:]
 		}
 		if err := options.parseFlags(global, args); err != nil {
@@ -201,6 +203,8 @@ func execute(args []string, options *options) (any, error) {
 	switch command {
 	case "help":
 		return helpText(flags), nil
+	case "evidence", "experience":
+		return learningCommand(options, flags, args)
 	case "ui":
 		return uiCommand(options, args)
 	case "handoff":
@@ -587,6 +591,12 @@ func helpText(flags *flag.FlagSet) string {
 	switch flags.Name() {
 	case "bigbrain":
 		out.WriteString(overview)
+	case "experience":
+		out.WriteString("Usage: bigbrain experience start | read [flags]\n")
+	case "evidence":
+		out.WriteString("Usage: bigbrain evidence record [flags]\n")
+	case "evidence record", "experience start":
+		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and project on retry.\n", flags.Name())
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")
 	case "project init":
@@ -625,6 +635,8 @@ func helpText(flags *flag.FlagSet) string {
 		}
 	} else if flags.Name() == "review-weight" {
 		out.WriteString("\nChoose -global for this reviewed write.\n")
+	} else if strings.HasPrefix(flags.Name(), "experience ") {
+		out.WriteString("\nUse the configured project by default, or select --project ID.\n")
 	} else if flags.Lookup("project") != nil && !strings.HasPrefix(flags.Name(), "model ") {
 		out.WriteString("\nUse the configured project by default. Select a scope with -project ID, -current-project, or -global.\n")
 	}

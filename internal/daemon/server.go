@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -173,7 +174,11 @@ func (s *serverState) beginRequest() bool {
 }
 
 func (s *serverState) routes() http.Handler {
-	return s.routesWithLearning()
+	return s.routesWithLearning(
+		learningRoute{"evidence-record-v1", operation(s, s.database.RecordEvidence)},
+		learningRoute{"experience-start-v1", operation(s, s.database.StartExperience)},
+		learningRoute{"experience-read-v1", operation(s, s.database.ReadExperience)},
+	)
 }
 
 type learningRoute struct {
@@ -293,7 +298,8 @@ func requestOperation[Request interface{ Validate() error }, Result any](s *serv
 		}
 		defer s.inflight.Done()
 		var request Request
-		if strings.HasSuffix(r.URL.Path, "-v1") {
+		learning := strings.HasSuffix(r.URL.Path, "-v1")
+		if learning {
 			if err := protocol.DecodeLearningRequest(r.Body, &request); err != nil {
 				respond(w, nil, err)
 				return
@@ -311,6 +317,20 @@ func requestOperation[Request interface{ Validate() error }, Result any](s *serv
 			return
 		}
 		result, err := execute(w, r, request)
+		if learning && err == nil {
+			var body bytes.Buffer
+			if err := protocol.Encode(&body, result, nil); err != nil {
+				respond(w, nil, err)
+				return
+			}
+			if body.Len() > protocol.MaxLearningResponseBytes {
+				respond(w, nil, protocol.NewError("INVALID_RESPONSE", "Learning result exceeds the maximum envelope size."))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(body.Bytes())
+			return
+		}
 		respond(w, result, err)
 	}
 }

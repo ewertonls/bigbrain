@@ -56,7 +56,7 @@ const incidentEvents = incidentEdges + "MATCH (f:FeedbackEvent) WHERE f.relation
 
 func (s *Store) tombstoneCreationReceipts(id string) error {
 	rows, err := s.query(`
-MATCH (r:Receipt) WHERE r.operation IN ['record', 'consolidate', 'publish', 'reconcile'] AND r.result_id=$id
+MATCH (r:Receipt) WHERE r.operation IN ['record', 'consolidate', 'publish', 'reconcile', 'evidence-record-v1', 'experience-start-v1'] AND r.result_id=$id
 RETURN r.key, r.operation, r.scope, r.fingerprint
 UNION
 `+incidentEdges+`MATCH (r:Receipt) WHERE r.operation='link' AND r.result_id=e.id
@@ -95,25 +95,42 @@ func (s *Store) Delete(r protocol.MemoryWriteRequest) (protocol.WriteResult, err
 		return protocol.WriteResult{}, err
 	}
 	return s.write("delete", r.Scope, r.Key, r.ID, r, func(id string) error {
-		if _, err := s.ownedStatus(r.Scope, id); err != nil {
+		if err := s.deleteMemory(r.Scope, id); err != nil {
 			return err
 		}
-		// A global deletion also removes incident project-owned edges. Their
-		// receipts are updated here without returning their IDs or sources.
-		if err := s.tombstoneCreationReceipts(id); err != nil {
+		args := map[string]any{"id": id, "scope": r.Scope}
+		if _, err := s.query("MATCH (e:LearningExperience {id:$id,scope:$scope}) DELETE e;", args); err != nil {
 			return err
 		}
-		params := map[string]any{"id": id}
-		for _, statement := range []string{
-			incidentEvents + "WITH DISTINCT f DELETE f;",
-			incidentEdges + "MATCH (a:EdgeAdjustment) WHERE a.relationship_id=e.id WITH DISTINCT a DELETE a;",
-			"MATCH (f:FeedbackEvent {evidence_id:$id}) SET f.evidence_id=NULL;",
-			"MATCH (m:Memory {id:$id}) DETACH DELETE m;",
-		} {
-			if _, err := s.query(statement, params); err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err := s.query(`MATCH (e:LearningExperience {scope:$scope}) WHERE $id IN e.evidence_ids
+UNWIND e.evidence_ids AS ref
+WITH e, collect(CAST(CASE WHEN ref=$id THEN NULL ELSE ref END AS STRING)) AS kept
+SET e.evidence_ids = coalesce(list_sort(CAST(kept AS STRING[])), CAST([] AS STRING[]));`, args)
+		return err
 	})
+}
+
+// Remove a Memory and its incident Foundation-era history inside the
+// caller's transaction, retaining only the irreversible creation tombstones.
+func (s *Store) deleteMemory(scope, id string) error {
+	if _, err := s.ownedStatus(scope, id); err != nil {
+		return err
+	}
+	// A global deletion also removes incident project-owned edges. Their
+	// receipts are updated here without returning their IDs or sources.
+	if err := s.tombstoneCreationReceipts(id); err != nil {
+		return err
+	}
+	params := map[string]any{"id": id}
+	for _, statement := range []string{
+		incidentEvents + "WITH DISTINCT f DELETE f;",
+		incidentEdges + "MATCH (a:EdgeAdjustment) WHERE a.relationship_id=e.id WITH DISTINCT a DELETE a;",
+		"MATCH (f:FeedbackEvent {evidence_id:$id}) SET f.evidence_id=NULL;",
+		"MATCH (m:Memory {id:$id}) DETACH DELETE m;",
+	} {
+		if _, err := s.query(statement, params); err != nil {
+			return err
+		}
+	}
+	return nil
 }

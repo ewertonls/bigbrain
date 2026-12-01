@@ -181,7 +181,15 @@ func (c *Client) request(ctx context.Context, method, path string, body io.Reade
 	}
 	defer resp.Body.Close()
 	var envelope protocol.Response
-	if err := json.NewDecoder(io.LimitReader(resp.Body, protocol.MaxResponseBytes)).Decode(&envelope); err != nil {
+	if strings.HasSuffix(path, "-v1") {
+		data, err := io.ReadAll(io.LimitReader(resp.Body, protocol.MaxLearningResponseBytes+1))
+		if err != nil {
+			return err
+		}
+		if len(data) > protocol.MaxLearningResponseBytes || json.Unmarshal(data, &envelope) != nil {
+			return protocol.NewError("INVALID_RESPONSE", "Expected a learning response of at most 1 MiB. For an interrupted write, retry with the saved request and key.")
+		}
+	} else if err := json.NewDecoder(io.LimitReader(resp.Body, protocol.MaxResponseBytes)).Decode(&envelope); err != nil {
 		if method == http.MethodGet && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 			return protocol.NewError("VERSION_MISMATCH", "The daemon did not return a v1 status. Use CLI and daemon from the same BigBrain build.")
 		}

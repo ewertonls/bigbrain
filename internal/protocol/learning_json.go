@@ -12,6 +12,7 @@ import (
 )
 
 const MaxLearningBytes = 65536
+const MaxLearningResponseBytes = 1 << 20
 
 // DecodeLearningRequest checks the wire representation before any normalization.
 // Represent required nullable fields with pointers and retain their null in JSON.

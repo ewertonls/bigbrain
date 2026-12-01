@@ -1,0 +1,90 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
+)
+
+func TestLearningCommandHelp(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"help", "evidence", "record"}, "evidence record --request FILE"},
+		{[]string{"--json", "help", "experience", "start"}, "experience start --request FILE"},
+		{[]string{"experience", "--json", "read", "-h"}, "experience read [flags]"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if err := run(tc.args, &stdout, &stderr); err != nil || stderr.Len() != 0 || !strings.Contains(stdout.String(), tc.want) {
+				t.Fatalf("%v: %q, %q, %v", tc.args, &stdout, &stderr, err)
+			}
+		})
+	}
+}
+
+func TestLearningFileScopeAndJSONErrors(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("PATH", t.TempDir())
+	if _, err := initProject("A"); err != nil {
+		t.Fatal(err)
+	}
+	fixture := func(name, body string) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	const evidence = `{"scope":"project:B","key":"event","text":"Observation","source":"Check","origin":"tool_result","evidence_group_id":"incident","observed_at":"2026-11-01T10:10:00Z","check_receipt":null}`
+	b := fixture("b.json", evidence)
+	global := fixture("global.json", strings.Replace(evidence, "project:B", "global", 1))
+	broken := fixture("broken.json", evidence+"{}")
+	pipe := filepath.Join(root, "fifo")
+	if err := syscall.Mkfifo(pipe, 0600); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(root, "absent-db")
+	for _, tc := range []struct {
+		name string
+		args []string
+		code string
+	}{
+		{"implicit project", []string{"evidence", "record", "--request", b}, "INVALID_SCOPE"},
+		{"explicit wrong project", []string{"evidence", "record", "--project", "A", "--request", b}, "INVALID_SCOPE"},
+		{"global must be explicit", []string{"evidence", "record", "--request", global}, "INVALID_SCOPE"},
+		{"global cannot relabel private file", []string{"evidence", "record", "--global", "--request", b}, "INVALID_SCOPE"},
+		{"request missing", []string{"experience", "start", "--project", "A"}, "INVALID_REQUEST"},
+		{"trailing input", []string{"evidence", "record", "--project", "B", "--request", broken}, "INVALID_REQUEST"},
+		{"pipe is not a saved request", []string{"evidence", "record", "--project", "B", "--request", pipe}, "INVALID_REQUEST"},
+		{"explicit empty pin", []string{"evidence", "record", "--project", "B", "--request", b, "--database-id="}, "INVALID_REQUEST"},
+		{"pinned database absent", []string{"evidence", "record", "--project", "B", "--request", b, "--database-id", "original"}, "DATABASE_MISMATCH"},
+		{"unknown action", []string{"experience", "complete"}, "INVALID_REQUEST"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			args := append([]string{"--db", db}, tc.args...)
+			err := run(append(args, "--json"), &stdout, &stderr)
+			var response protocol.Response
+			if e := json.Unmarshal(stdout.Bytes(), &response); e != nil {
+				t.Fatal(e)
+			}
+			if err == nil || response.Version != 1 || response.Error == nil || response.Error.Code != tc.code || response.Result != nil || stderr.Len() != 0 {
+				t.Fatalf("error %v, stdout %q, stderr %q", err, &stdout, &stderr)
+			}
+			if _, err := os.Stat(db); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("validation touched database: %v", err)
+			}
+		})
+	}
+}

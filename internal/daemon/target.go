@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
 type target struct {
@@ -54,6 +56,25 @@ func databaseTarget(dir string, create bool) (target, error) {
 		return target{}, fmt.Errorf("socket directory %s must be owned by this user with no group or other access", socketDir)
 	}
 	return target{dir: canonical, id: id, socket: filepath.Join(socketDir, id+".sock")}, nil
+}
+
+// CheckDatabaseIdentity verifies a saved target before an auto-starting call.
+// Calling databaseTarget in connect-only mode leaves a missing directory untouched.
+func CheckDatabaseIdentity(path, expected string) error {
+	t, err := databaseTarget(path, false)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return protocol.NewError("DAEMON_UNAVAILABLE", err.Error())
+	}
+	if err == nil && t.id == expected {
+		info, statErr := os.Lstat(DatabaseFile(t.dir))
+		if statErr == nil && info.Mode().IsRegular() {
+			return nil
+		}
+		if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+			return protocol.NewError("DAEMON_UNAVAILABLE", statErr.Error())
+		}
+	}
+	return protocol.NewError("DATABASE_MISMATCH", "The selected database does not match the saved target. Retry against the original database.")
 }
 
 func private(info os.FileInfo) bool {

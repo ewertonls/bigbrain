@@ -278,7 +278,12 @@ func TestLearningScopeSpike(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAfter()
-	if _, err := db.Delete(protocol.MemoryWriteRequest{Scope: project, ID: ids["e-load-failure"], Key: "delete-source"}); err != nil {
+	// Exercise the v8 delete primitive in its original v8 catalog. The
+	// production delete also detaches references from v9 learning episodes.
+	remove := protocol.MemoryWriteRequest{Scope: project, ID: ids["e-load-failure"], Key: "delete-source"}
+	if _, err := db.write("delete", remove.Scope, remove.Key, remove.ID, remove, func(id string) error {
+		return db.deleteMemory(remove.Scope, id)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()

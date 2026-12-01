@@ -7,7 +7,7 @@ export CGO_CFLAGS := "-I$(ladybug_dir)"
 # The system_ladybug binding supplies -llbug.
 export CGO_LDFLAGS := "-L$(ladybug_dir)"
 
-.PHONY: setup build run test test-learning test-integration evaluate-memory clean
+.PHONY: setup build run test test-learning test-experience test-integration evaluate-memory clean
 
 build: setup
 	go build $(go_flags) -o build/bigbrain ./cmd/bigbrain
@@ -31,6 +31,10 @@ test: setup
 
 test-learning: build
 	go run $(go_flags) ./tests/acceptance --learning "$(CURDIR)/build/bigbrain"
+
+test-experience: build
+	go build -tags system_ladybug,foundation_acceptance -ldflags "-r '$(ladybug_dir)'" -o build/bigbrain-faults ./cmd/bigbrain
+	go run $(go_flags) ./tests/acceptance --experience "$(CURDIR)/build/bigbrain" "$(CURDIR)/build/bigbrain-faults"
 
 test-integration: build
 	go run $(go_flags) ./tests/acceptance --integration "$(CURDIR)/build/bigbrain"

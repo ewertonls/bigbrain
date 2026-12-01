@@ -1,0 +1,135 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"os"
+	"syscall"
+	"time"
+
+	"github.com/ewertonls/bigbrain/internal/daemon"
+	"github.com/ewertonls/bigbrain/internal/protocol"
+)
+
+func learningOperation(group, action string) string {
+	switch group + " " + action {
+	case "evidence record":
+		return "evidence-record-v1"
+	case "experience start":
+		return "experience-start-v1"
+	case "experience read":
+		return "experience-read-v1"
+	}
+	return ""
+}
+
+func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error) {
+	if err := o.parse(group, args); err != nil {
+		return parseError(group, err)
+	}
+	if group.NArg() == 0 {
+		return helpText(group), nil
+	}
+	action := group.Arg(0)
+	operation := learningOperation(group.Name(), action)
+	args = group.Args()[1:]
+	if operation == "" {
+		o.json = requestsJSON(group, args, o.json)
+		return nil, invalid("Run bigbrain help " + group.Name() + " for available commands.")
+	}
+
+	flags := newFlags(group.Name() + " " + action)
+	o.register(flags)
+	var scope scopeOptions
+	flags.StringVar(&scope.project, "project", "", "select project `ID`")
+	flags.BoolVar(&scope.current, "current-project", false, "use the project configured for this workspace")
+	if operation == "evidence-record-v1" {
+		flags.BoolVar(&scope.global, "global", false, "record global evidence explicitly")
+	}
+	if operation == "experience-read-v1" {
+		var req protocol.ExperienceReadRequest
+		flags.StringVar(&req.ID, "id", "", "experience `ID` (required)")
+		path, err := o.parseDataRequest(flags, args, &scope, &req.Scope, &req)
+		if err != nil {
+			return parseError(flags, err)
+		}
+		return callDaemon[protocol.ExperienceReadResult](context.Background(), path, operation, req)
+	}
+
+	file := flags.String("request", "", "saved JSON request `FILE` including scope and idempotency key")
+	var expectedDB string
+	flags.Func("database-id", "require the database `ID` from a prior status response", func(id string) error {
+		if id == "" {
+			return invalid("Pass the original nonempty database ID from bigbrain status.")
+		}
+		expectedDB = id
+		return nil
+	})
+	if err := o.parseFlags(flags, args); err != nil {
+		return parseError(flags, err)
+	}
+	if *file == "" {
+		return nil, invalid("Save the complete JSON request with its key and pass --request FILE.")
+	}
+	selected, err := scope.resolve(flags)
+	if err != nil {
+		return nil, err
+	}
+	var req interface{ Validate() error }
+	var savedScope *string
+	switch operation {
+	case "evidence-record-v1":
+		r := new(protocol.EvidenceRecordRequest)
+		req, savedScope = r, &r.Scope
+	case "experience-start-v1":
+		r := new(protocol.ExperienceStartRequest)
+		req, savedScope = r, &r.Scope
+	default:
+		return nil, invalid("Unknown learning write operation.")
+	}
+	if err := readLearningFile(*file, req); err != nil {
+		return nil, err
+	}
+	if *savedScope != selected {
+		return nil, protocol.NewError("INVALID_SCOPE", "The saved scope differs from the selected scope. Select the original project or explicit global evidence scope.")
+	}
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	path, err := databasePath(o.db)
+	if err != nil {
+		return nil, err
+	}
+	if expectedDB != "" {
+		// Reject a different directory before startup can migrate its database.
+		if err := daemon.CheckDatabaseIdentity(path, expectedDB); err != nil {
+			return nil, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	client, err := daemon.Connect(ctx, path, true)
+	if err != nil {
+		return nil, err
+	}
+	if expectedDB != "" && client.Status().DatabaseID != expectedDB {
+		return nil, protocol.NewError("DATABASE_MISMATCH", "The selected database has a different identity. Retry using the original --db and saved request.")
+	}
+	var result protocol.WriteResult
+	err = client.Call(ctx, operation, req, &result)
+	return result, err
+}
+
+func readLearningFile(path string, dst any) error {
+	// Opening a named pipe in blocking mode would wait before Stat can reject it.
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return invalid("Cannot open the saved request file. Check --request and file permissions.")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return invalid("Pass a regular file containing the saved JSON request.")
+	}
+	return protocol.DecodeLearningRequest(file, dst)
+}
