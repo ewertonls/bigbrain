@@ -116,3 +116,45 @@ func TestStructuredPublicationBindsApprovalAndPrivateDerivation(t *testing.T) {
 		t.Fatalf("lost acknowledgement: %+v, %v", got, err)
 	}
 }
+
+func TestPublicationTracksPrivateReviewOfPublicCounterpart(t *testing.T) {
+	q := newQualificationFixture(t, nil)
+	local := acceptConflictFixture(t, q, q.review)
+	const other = "public-counterpart"
+	putAdviceFixture(t, q.db, "global", other, "Inspect the installed application", q.proposal.AppliesWhen, "")
+	fields := protocol.PublicKnowledgeFields{KnowledgeKind: local.KnowledgeKind, Statement: local.Statement, AppliesWhen: local.AppliesWhen,
+		ExcludedWhen: local.ExcludedWhen, VerificationRecipe: local.VerificationRecipe, ApprovedSource: "Portable package trial", Review: local.Review}
+	request := protocol.KnowledgePublicationPreviewRequest{Scope: local.Scope, KnowledgeID: local.KnowledgeID, ExpectedRevision: 1, PublicFields: fields}
+	before, err := q.db.PreviewKnowledgePublication(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := revisionReview(local.Scope, "compare-public", local.KnowledgeID, other, "supersedes", "supporting")
+	r.IncludeGlobal = true
+	comparison, err := q.db.ReconcileKnowledge(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := q.db.PreviewKnowledgePublication(request)
+	if err != nil || before.SourceSnapshot == after.SourceSnapshot {
+		t.Fatalf("review of public counterpart did not change the preview: %+v, %v", after, err)
+	}
+	localBundle := relatedForTest(t, q.db, local.Scope, nil, &protocol.KnowledgeBase{KnowledgeID: local.KnowledgeID, ExpectedRevision: 1})
+	raw, err := json.Marshal(localBundle)
+	if err != nil || localBundle[comparison.ID]["supporting_revision_id"] != local.KnowledgeID || localBundle[comparison.ID]["contrary_revision_id"] != nil || bytes.Contains(raw, []byte(other)) {
+		t.Fatalf("private bundle revealed an unselected public endpoint: %s, %v", raw, err)
+	}
+	publish := protocol.KnowledgePublishRequest{Scope: local.Scope, Key: "save-public", KnowledgeID: local.KnowledgeID,
+		ExpectedRevision: 1, SourceSnapshot: before.SourceSnapshot, PublicFields: fields}
+	_, err = q.db.PublishKnowledge(publish)
+	requireCode(t, err, "STALE_SNAPSHOT")
+	r.Key, r.Outcome, r.SupersedingSide = "dispute-public", "disputed", ""
+	if _, err := q.db.ReconcileKnowledge(r); err != nil {
+		t.Fatal(err)
+	}
+	_, err = q.db.PreviewKnowledgePublication(request)
+	requireCode(t, err, "REVIEW_REQUIRED")
+	publish.SourceSnapshot = after.SourceSnapshot
+	_, err = q.db.PublishKnowledge(publish)
+	requireCode(t, err, "REVIEW_REQUIRED")
+}

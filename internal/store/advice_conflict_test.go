@@ -32,7 +32,7 @@ func reconcileConflictFixture(t *testing.T, db *Store, scope, tag, left, right, 
 
 func requireAdviceConflicts(t *testing.T, db *Store, rev protocol.KnowledgeRevision, includeGlobal bool, budget int, exhausted bool, ids ...string) {
 	t.Helper()
-	pairs, more, err := db.adviceConflicts(rev, protocol.TaskContext{"language": "go"}, includeGlobal, budget)
+	pairs, more, err := db.reviewConflicts(rev, protocol.TaskAdviceRequest{Scope: rev.Scope, Context: protocol.TaskContext{"language": "go"}, IncludeGlobal: includeGlobal}, budget, forTaskAdvice)
 	var got []string
 	for _, p := range pairs {
 		got = append(got, p.ReviewID)
@@ -100,7 +100,7 @@ func TestAdviceConflictExpandsAcrossQualifiedFamilies(t *testing.T) {
 	if _, err := q.db.Delete(protocol.MemoryWriteRequest{Scope: first.Scope, Key: "erase-draft", ID: q.review.ProposalID}); err != nil {
 		t.Fatal(err)
 	}
-	ids, more, err := q.db.adviceConflicts(first, nil, false, 8)
+	ids, more, err := q.db.reviewConflicts(first, protocol.TaskAdviceRequest{Scope: first.Scope}, 8, forTaskAdvice)
 	if err != nil || more || !slices.ContainsFunc(ids, func(p protocol.AdviceConflict) bool { return p.ReviewID == surviving }) {
 		t.Fatalf("retained support dispute: %v, %v", ids, err)
 	}
@@ -139,7 +139,7 @@ func TestAdviceWithholdsIncompleteImportedReviewAsAUnit(t *testing.T) {
 	id := reconcileConflictFixture(t, q.db, rev.Scope, "ambiguous", q.source, counter, "supersedes", "supporting", false)
 	spikeQuery(t, q.db, `MATCH (r:Memory {id:$review}),(e:Memory {id:$extra}) CREATE (r)-[:Evidence {kind:'contrary_claim',scope:$scope}]->(e);`, map[string]any{"review": id, "extra": extra, "scope": rev.Scope})
 	requireAdviceConflicts(t, q.db, rev, false, 1, true)
-	pairs, more, err := q.db.adviceConflicts(rev, nil, false, 2)
+	pairs, more, err := q.db.reviewConflicts(rev, protocol.TaskAdviceRequest{Scope: rev.Scope}, 2, forTaskAdvice)
 	if err != nil || more || len(pairs) != 2 || pairs[0].SupportingID != q.source || pairs[1].SupportingID != q.source || pairs[0].ContraryID == pairs[1].ContraryID {
 		t.Fatalf("incomplete ambiguous review: %+v %v %v", pairs, more, err)
 	}

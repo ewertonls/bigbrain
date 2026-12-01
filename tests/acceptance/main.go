@@ -347,7 +347,8 @@ func main() {
 		verifyLearning(cli{bin: os.Args[2], db: filepath.Join(root, "learning")})
 		verifyAdviceRevisionHistory(cli{bin: os.Args[2], db: filepath.Join(root, "advice-history")})
 		verifyStructuredPublication(cli{bin: os.Args[2], db: filepath.Join(root, "structured-publication")})
-		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": {learningCheck, "current_revision_advice", "structured_publication"}}))
+		verifyKnowledgeReconciliation(cli{bin: os.Args[2], db: filepath.Join(root, "knowledge-reconciliation")})
+		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": {learningCheck, "current_revision_advice", "structured_publication", "knowledge_reconciliation"}}))
 		return
 	}
 	if len(os.Args) == 4 && os.Args[1] == "--experience" {

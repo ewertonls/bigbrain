@@ -111,3 +111,64 @@ func TestReconcilePublishedLessonWithPrivateCounterexample(t *testing.T) {
 	_, err = db.Reconcile(request)
 	requireCode(t, err, "RESOURCE_DELETED")
 }
+
+func TestRevisionReviewHistoryDeletionAndWarmIndex(t *testing.T) {
+	q := newQualificationFixture(t, nil)
+	local := acceptConflictFixture(t, q, q.review)
+	putAdviceFixture(t, q.db, "global", "public", "Try the installed application", q.proposal.AppliesWhen, "")
+	req := protocol.KnowledgeReconcileRequest{Scope: q.review.Scope, Key: "local-comparison", IncludeGlobal: true,
+		Supporting: protocol.ReconciliationRevision{KnowledgeID: local.KnowledgeID, Revision: 1},
+		Contrary:   protocol.ReconciliationRevision{KnowledgeID: "public", Revision: 1},
+		Outcome:    "disputed", Text: "Chrysoprase check", Source: "Two installations", Rationale: "Observed incompatible outcomes", Author: "Maintainer"}
+	query := protocol.QueryRequest{Scope: req.Scope, Mode: "text", Text: "chrysoprase"}
+	count := func(want int) {
+		t.Helper()
+		if got := len(queryForTest(t, q.db, query).Matches); got != want {
+			t.Fatalf("indexed review count = %d, want %d", got, want)
+		}
+	}
+	count(0)
+	review, err := q.db.ReconcileKnowledge(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count(1)
+	history := func(includeGlobal, wantPair bool) {
+		t.Helper()
+		result, err := q.db.History(protocol.HistoryRequest{Scope: req.Scope, ID: review.ID, IncludeGlobal: includeGlobal})
+		if err != nil || result.Reconciliation == nil {
+			t.Fatalf("review history: %+v, %v", result, err)
+		}
+		r := result.Reconciliation
+		if wantPair {
+			if r.Supporting == nil || r.Contrary == nil || *r.Supporting != req.Supporting || *r.Contrary != req.Contrary {
+				t.Fatalf("incorrect endpoint revisions: %+v", r)
+			}
+		} else if r.Supporting != nil || r.Contrary != nil {
+			t.Fatalf("partially visible pair: %+v", r)
+		}
+	}
+	history(true, true)
+	history(false, false)
+	_, err = q.db.History(protocol.HistoryRequest{Scope: "project:B", ID: review.ID, IncludeGlobal: true})
+	requireCode(t, err, "NOT_FOUND")
+	if _, err := q.db.DeleteKnowledge(protocol.MemoryWriteRequest{Scope: "global", ID: "public", Key: "withdraw-public"}); err != nil {
+		t.Fatal(err)
+	}
+	history(true, false)
+	if got, err := q.db.ReconcileKnowledge(req); err != nil || !got.Replayed || got.ID != review.ID {
+		t.Fatalf("retained review receipt: %+v, %v", got, err)
+	}
+	if _, err := q.db.Delete(protocol.MemoryWriteRequest{Scope: req.Scope, ID: review.ID, Key: "erase-comparison"}); err != nil {
+		t.Fatal(err)
+	}
+	count(0)
+	q.db.Close()
+	q.db = openTestStoreWithMaxDBSize(t, q.path, raceSafeMaxDBSize)
+	_, err = q.db.ReconcileKnowledge(req)
+	requireCode(t, err, "RESOURCE_DELETED")
+	req.Text = "Changed review"
+	_, err = q.db.ReconcileKnowledge(req)
+	requireCode(t, err, "IDEMPOTENCY_CONFLICT")
+	requireSpikeRows(t, q.db, "MATCH ()-[e:LearningClaim]->() RETURN count(*);", nil, []any{int64(0)})
+}

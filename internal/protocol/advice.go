@@ -49,9 +49,11 @@ func (r TaskAdviceRequest) Validate() error {
 }
 
 type AdviceConflict struct {
-	ReviewID     string `json:"review_id"`
-	SupportingID string `json:"supporting_id"`
-	ContraryID   string `json:"contrary_id"`
+	ReviewID           string `json:"review_id"`
+	SupportingID       string `json:"supporting_id"`
+	ContraryID         string `json:"contrary_id"`
+	SupportingRevision int64  `json:"supporting_revision,omitempty"`
+	ContraryRevision   int64  `json:"contrary_revision,omitempty"`
 }
 
 type AdviceItem struct {
@@ -384,7 +386,14 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 	}
 	if len(item.Conflicts) > 0 {
 		for _, pair := range item.Conflicts {
-			fmt.Fprintf(&b, "\nReview %q: supporting %q, contrary %q", pair.ReviewID, pair.SupportingID, pair.ContraryID)
+			switch {
+			case pair.SupportingRevision == 0 && pair.ContraryRevision == 0:
+				fmt.Fprintf(&b, "\nReview %q: supporting %q, contrary %q", pair.ReviewID, pair.SupportingID, pair.ContraryID)
+			case pair.SupportingRevision > 0 && pair.ContraryRevision > 0:
+				fmt.Fprintf(&b, "\nReview %q: supporting %q rev %d, contrary %q rev %d", pair.ReviewID, pair.SupportingID, pair.SupportingRevision, pair.ContraryID, pair.ContraryRevision)
+			default:
+				return "", errors.New("a revision conflict requires two positive ordinals")
+			}
 		}
 	} else if len(item.ConflictIDs) > 0 {
 		fmt.Fprintf(&b, "\nConflicts: %s", strings.Join(item.ConflictIDs, ", "))

@@ -31,7 +31,7 @@ func (s *Store) publicationPreview(r protocol.KnowledgePublicationPreviewRequest
 	if origin.revision.KnowledgeKind != r.PublicFields.KnowledgeKind {
 		return result, "", protocol.NewError("REVIEW_REQUIRED", "The public projection must retain the reviewed knowledge kind.")
 	}
-	c, err := s.reviewedOriginCandidate(origin)
+	c, err := s.reviewedOriginCandidate(origin, true)
 	if err != nil {
 		return result, "", err
 	}

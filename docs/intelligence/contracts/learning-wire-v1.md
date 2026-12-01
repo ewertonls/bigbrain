@@ -8,7 +8,7 @@ Keep the v1 envelope and the existing database, PID, instance and version checks
 
 Check the name in the appropriate list on the verified instance before dispatch. A missing extension/list/name means unavailable. Return client error `UNSUPPORTED_CAPABILITY` with the operation and guidance such as “Upgrade BigBrain and restart the selected daemon. Retry with the saved request and key.” Preserve the existing `VERSION_MISMATCH`, `DATABASE_MISMATCH` and `INSTANCE_CHANGED` errors. A malformed payload on an advertised route remains a validation error. CLI and optional MCP use the same domain shapes and checks. MCP refreshes its tool list on restart. [Current client](../../../internal/daemon/client.go) · [Request decoder](../../../internal/daemon/server.go)
 
-Every request is one strict JSON object. Reads carry `scope`. Writes carry `scope` and caller-generated `key`. Use native project scope validation, explicit global inclusion only on supported reads, and the existing nonblank 256-byte key limit. For new operations, reject unknown or duplicate fields, invalid UTF-8, trailing values and bodies over **65,536 bytes**, counting the entire received body, including whitespace. Apply the same cap to the canonical request and each stored payload after JSON escaping. Reject an oversized write before mutation. Existing endpoints retain their 1 MiB request cap.
+Every request is one strict JSON object. Reads carry `scope`. Writes carry `scope` and caller-generated `key`. Use native project scope validation and the existing nonblank 256-byte key limit. Reads and reconciliation may include global references only where the operation explicitly supports them. For new operations, reject unknown or duplicate fields, invalid UTF-8, trailing values and bodies over **65,536 bytes**, counting the entire received body, including whitespace. Apply the same cap to the canonical request and each stored payload after JSON escaping. Reject an oversized write before mutation. Existing endpoints retain their 1 MiB request cap.
 
 ## Requests and receipts
 
@@ -24,12 +24,37 @@ The table gives the **additional top-level fields**. For a design kind in backti
 | `knowledge-qualify-v1` | `proposal_id, source_snapshot, expected_review_id, decision, reviewer, policy_version, reviewed_at, rationale`. Expected review is null for the first decision. Decisions are `accept, reject, narrow, dispute`. Narrow requests a revised candidate. Accept only once, for a still-pending candidate with a null base. Candidates with an existing base use the guarded revise operation. Resolve allowed scope/kinds from the configured review policy. | New review ID, also revision 1 and family ID on acceptance |
 | `application-record-v1` | `application` fields. The adapter generates and persists the stable `application_id` before first delivery. The writer allocates each event ID. | New transition event |
 | `knowledge-revise-v1` | `knowledge_id, expected_revision, proposal_id, source_snapshot, review, revert_revision`. Review uses the public fixture's three attribution fields. For a rollback, supply the earlier ordinal and null proposal ID. For a replacement, supply the proposal ID and null revert ordinal. Revalidate the material under current policy. | New revision ID under the existing family |
+| `knowledge-reconcile-v1` | `supporting, contrary, outcome, text, author, rationale, source`. Both endpoints are objects with `knowledge_id, revision`. Supply `superseding_side` for `supersedes`. Optional `include_global` permits references to visible public revisions. | New project-owned review memory |
 | `knowledge-publish-v1` | Origin scope with `knowledge_id, expected_revision, source_snapshot, public_fields`. The last member contains exactly the approved projection in the [decision](../architecture/LEARNING-STORAGE-AND-WIRE.md#admission-and-state-changes). Verify the origin head and the reviewed values. | New independent public revision/family ID |
 | `knowledge-delete-v1` | `id` identifies the owned family. Tombstone the creation receipts for the family and its revisions when deleting them. | Deleted family ID |
 
 All mutations use `{"version":1,"result":{"id":"…","replayed":false}}`. Exact retry returns the original ID and `replayed:true`, even if later writes advanced the head. An application event can be inspected by its event ID and its application by the caller's stable ID. The design examples use readable aliases. Clients persist real opaque IDs returned by the store (`rand.Text()` for new roots). Treat legacy and external IDs as opaque. `task_id`, `host_session_id`, evidence group and execution ID are scoped correlations with an identified origin.
 
 For a replacement, prepare the counterexample's experience with the current family and ordinal as its base. Submit the narrow change and pass that pending proposal's snapshot to `knowledge revise`. For a restore, use `knowledge-restore-prepare-v1` with the earlier ordinal and the **current** expected head. It binds the selected revision and its source material to a fresh snapshot, including observations the original proposal cited through its then-current base. Pass the returned snapshot and the same two ordinals to the writer. The writer checks the current review grant, the original observations, contrary evidence and applicability before advancing the head. The returned ID identifies the new revision. The family ID stays stable. A restored revision includes the selected ordinal in `revert_revision`; historical application records retain their original ordinal.
+
+### Reconcile two reviewed revisions
+
+Save the current ordinals of two distinct reviewed families with the conclusion and its attribution. Both heads must still match at the first write. With `include_global` omitted or false, both families must belong to the owning project. Both forms produce the same canonical request. With `include_global:true`, a private review can also cite a public revision. The review applies only to advice requested in its own project with the relevant endpoints visible.
+
+For example, save the following request in `reconciliation.json` and run `bigbrain knowledge reconcile --project A --request reconciliation.json`. Replace the example family IDs with the IDs returned by the store.
+
+```json
+{
+  "scope": "project:A",
+  "key": "release-context-review-1",
+  "supporting": {"knowledge_id": "linux-release", "revision": 2},
+  "contrary": {"knowledge_id": "macos-release", "revision": 1},
+  "outcome": "different_contexts",
+  "text": "Each packaging check applies to its reviewed target OS.",
+  "author": "Release maintainer",
+  "rationale": "The referenced revisions require different target OS values.",
+  "source": "Release validation report 12"
+}
+```
+
+`different_contexts` uses the reviewed applicability and exclusions of the two exact revisions. The requested facts must establish which side applies. When the facts cannot distinguish the sides or both sides match, the conflict stays unresolved. `disputed` withholds guidance for the pair. For `supersedes`, set `superseding_side` to `supporting` or `contrary`. The named side still needs current support and matching conditions. The review and original evidence remain available through their scoped history.
+
+### Read operations
 
 | Read capability | Additional fields | Result object |
 | --- | --- | --- |
@@ -39,7 +64,7 @@ For a replacement, prepare the counterexample's experience with the current fami
 | `knowledge-restore-prepare-v1` | `knowledge_id,expected_revision,revert_revision` in the owning project | A learning bundle from the selected historical revision’s original experience, with the current head as its base, its historical material and a source snapshot for the restore. |
 | `knowledge-publication-preview-v1` | `knowledge_id,expected_revision,public_fields` in the owning project | `{knowledge_id,expected_revision,source_snapshot,public_fields}`. The public fields are the complete proposed transfer. The snapshot binds the exact canonical projection to its private reviewed material and current head. |
 | `knowledge-read-v1` | `knowledge_id,revision,include_global`, with null revision for current head | `{revision,review,support_status}`. A revision contains its identity and ordinal. Support status is `current`, `stale` or `unknown`. Public responses use approved public evidence. |
-| `task-advice-v1` | `advice_request` fields plus `context_origins` | `{items,content,content_bytes,context_fingerprint,reasons,coverage_state,omitted_items}`. Items give `knowledge_id,revision,disposition,reasons`; dispositions are `recommended,conditional,withheld`. Reasons identify missing facts, stale support, visible conflicts, no match or inspection/budget exhaustion. Withheld conflicts carry each visible review and its supporting and contrary claim IDs as a unit. Conditional and withheld items include a next check when available. The presentation limit applies to the UTF-8 bytes of `content`. Packet inclusion never records an event. |
+| `task-advice-v1` | `advice_request` fields plus `context_origins` | `{items,content,content_bytes,context_fingerprint,reasons,coverage_state,omitted_items}`. Items give `knowledge_id,revision,disposition,reasons`; dispositions are `recommended,conditional,withheld`. Reasons identify missing facts, stale support, visible conflicts, no match or inspection/budget exhaustion. Each visible conflict carries `review_id, supporting_id, contrary_id` as a unit. A revision review adds `supporting_revision, contrary_revision` and its IDs identify families. Legacy claim reviews carry memory IDs and omit the ordinals. Conditional and withheld items include a next check when available. The presentation limit applies to the UTF-8 bytes of `content`. Packet inclusion never records an event. |
 
 Reads return bounded results. For the first loop cap the encoded success envelope at 1 MiB. For episode and bundle reads, omit whole trailing records and mark `truncated` when necessary. Advice budgets cover the actual UTF-8 bytes of `content` including headings, conditions and attribution, up to 8,192 bytes and five items. Omit inseparable hazards/conditions together with their action. If even the minimum briefing cannot fit, return `BUDGET_TOO_SMALL` (400) and give the minimum UTF-8 byte count in the error message. Keep explanations, counts and fingerprints scoped even when selection is empty.
 

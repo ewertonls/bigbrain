@@ -56,6 +56,11 @@ func DecodeLearningRequest(body io.Reader, dst any) error {
 	if err := typed.Decode(&shape); err != nil {
 		return err
 	}
+	// A revision reconciliation can explicitly decline global references.
+	// Its canonical receipt omits that optional flag when false.
+	if _, ok := dst.(*KnowledgeReconcileRequest); ok && input.(map[string]any)["include_global"] == false {
+		shape.(map[string]any)["include_global"] = false
+	}
 	if !reflect.DeepEqual(input, shape) {
 		return NewError("INVALID_REQUEST", "Use the exact fields and types required by the learning operation.")
 	}

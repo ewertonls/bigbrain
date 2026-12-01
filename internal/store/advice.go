@@ -151,7 +151,7 @@ func (s *Store) gateAdvice(r protocol.TaskAdviceRequest, k protocol.KnowledgeRea
 		item.Reasons = []string{"CONTEXT_MISMATCH"}
 		return false, nil
 	}
-	pairs, partial, err := s.adviceConflicts(v, r.Context, r.IncludeGlobal, limit)
+	pairs, partial, err := s.reviewConflicts(v, r, limit, forTaskAdvice)
 	if err != nil {
 		return false, err
 	}

@@ -4,40 +4,111 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
-// Reconciliations name Memory claims. An accepted local revision can be
-// reached through its proposal, its required sources, or the contrary
-// observations recorded with the proposal. These identities are independent
-// of the ranked page that led to this revision.
-func (s *Store) adviceConflicts(rev protocol.KnowledgeRevision, _ protocol.TaskContext, includeGlobal bool, limit int) ([]protocol.AdviceConflict, bool, error) {
+type revisionClaims struct {
+	id       string
+	positive map[string]bool
+	all      []string
+}
+
+type conflictPair struct {
+	protocol.AdviceConflict
+	outcome, winner       any
+	left, right           string
+	leftScope, rightScope string
+	exact                 bool
+}
+
+type conflictPurpose uint8
+
+const (
+	forTaskAdvice conflictPurpose = iota
+	forRevisionChange
+)
+
+func (s *Store) reviewConflicts(rev protocol.KnowledgeRevision, request protocol.TaskAdviceRequest, limit int, purpose conflictPurpose) ([]protocol.AdviceConflict, bool, error) {
+	claims, incomplete, err := s.revisionClaimIDs(rev)
+	if err != nil || incomplete {
+		return nil, incomplete, err
+	}
+	// Both sources share one inspection budget, including reviews that clear
+	// this candidate. One extra row detects a truncated group.
+	budget := min(max(limit, 0), 256)
+	pairs, err := s.legacyConflictPairs(request, rev.Scope, claims.all, budget+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(pairs) <= budget {
+		exact, err := s.exactConflictPairs(request, claims.id, budget-len(pairs)+1)
+		if err != nil {
+			return nil, false, err
+		}
+		pairs = append(pairs, exact...)
+	}
+	exhausted := len(pairs) > budget
+	counts := make(map[string]int, len(pairs))
+	for _, pair := range pairs {
+		counts[pair.ReviewID]++
+	}
+	var conflicts []protocol.AdviceConflict
+	for _, pair := range pairs[:min(len(pairs), budget)] {
+		// Never report an incomplete multi-claim review as a resolved pair.
+		if exhausted && pairs[budget].ReviewID == pair.ReviewID {
+			continue
+		}
+		if pair.exact && (pair.SupportingID == "" || pair.ContraryID == "" || pair.SupportingRevision < 1 || pair.ContraryRevision < 1 || pair.SupportingID == pair.ContraryID) {
+			incomplete = true
+			continue
+		}
+		if counts[pair.ReviewID] == 1 {
+			resolved, err := s.resolvesConflict(pair, rev, claims, request.Context, purpose)
+			if err != nil {
+				return nil, false, err
+			}
+			if resolved {
+				continue
+			}
+		}
+		conflicts = append(conflicts, pair.AdviceConflict)
+	}
+	slices.SortStableFunc(conflicts, func(a, b protocol.AdviceConflict) int { return strings.Compare(a.ReviewID, b.ReviewID) })
+	return conflicts, exhausted || incomplete, nil
+}
+
+// Legacy reconciliations name Memory claims. Reach them through the proposal
+// and its original observations independently of the candidate's rank.
+func (s *Store) revisionClaimIDs(rev protocol.KnowledgeRevision) (revisionClaims, bool, error) {
 	params := map[string]any{"scope": rev.Scope, "family": rev.KnowledgeID, "ordinal": rev.Revision}
 	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal})
 OPTIONAL MATCH (approval:LearningReview {scope:$scope,decision:'accept'}) WHERE approval.id=v.id
 RETURN v.id,approval.proposal_id;`, params)
 	if err != nil {
-		return nil, false, err
+		return revisionClaims{}, false, err
 	}
 	if len(rows) != 1 {
-		return nil, false, missingBundleBase()
+		// A damaged import can alias two physical rows to one ordinal. A
+		// single claim cannot be selected or explained from that identity.
+		return revisionClaims{}, true, nil
 	}
 	revisionID, ok := rows[0][0].(string)
 	if !ok {
-		return nil, false, errors.New("invalid advice revision identity")
+		return revisionClaims{}, false, errors.New("invalid advice revision identity")
 	}
 	positive := map[string]bool{rev.KnowledgeID: true, revisionID: true}
 	all := map[string]bool{}
 	sources, err := s.query(`MATCH (v:LearningRevision {id:$revision,scope:$scope})-[s:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope,status:'active'})
 RETURN DISTINCT m.id ORDER BY m.id LIMIT 101;`, map[string]any{"scope": rev.Scope, "revision": revisionID})
 	if err != nil {
-		return nil, false, err
+		return revisionClaims{}, false, err
 	}
 	// Each evidence group in an admitted proposal contains at most 100 IDs.
 	// A larger graph cannot be expanded safely from a partial group.
 	if len(sources) > 100 {
-		return nil, true, nil
+		return revisionClaims{}, true, nil
 	}
 	for _, source := range sources {
 		positive[source[0].(string)] = true
@@ -47,7 +118,7 @@ RETURN DISTINCT m.id ORDER BY m.id LIMIT 101;`, map[string]any{"scope": rev.Scop
 		contrary, err := s.query(`MATCH (p:Memory {id:$proposal,scope:$scope})-[:Evidence {scope:$scope,kind:'contrary_evidence'}]->(m:Memory {scope:$scope,status:'active'})
 RETURN DISTINCT m.id ORDER BY m.id LIMIT 101;`, map[string]any{"scope": rev.Scope, "proposal": proposal})
 		if err != nil || len(contrary) > 100 {
-			return nil, len(contrary) > 100, err
+			return revisionClaims{}, len(contrary) > 100, err
 		}
 		for _, source := range contrary {
 			all[source[0].(string)] = true
@@ -55,52 +126,110 @@ RETURN DISTINCT m.id ORDER BY m.id LIMIT 101;`, map[string]any{"scope": rev.Scop
 	}
 	maps.Copy(all, positive)
 
-	// Probe both visible sides of a live review, even when the other family
-	// was not selected by retrieval. An inaccessible side consumes no budget.
-	budget := min(max(limit, 0), 256)
-	args := scopeParameters(rev.Scope, includeGlobal)
-	args["claims"], args["n"] = slices.Sorted(maps.Keys(all)), int64(budget+1)
-	rows, err = s.query(`UNWIND CAST($claims AS STRING[]) AS claimID
-MATCH (claim:Memory {id:claimID,scope:$scope,status:'active'})<-[link:Evidence {scope:$scope}]-(r:Memory {scope:$scope,status:'active',memory_type:'reconciliation'})
+	return revisionClaims{id: revisionID, positive: positive, all: slices.Sorted(maps.Keys(all))}, false, nil
+}
+
+func (s *Store) legacyConflictPairs(request protocol.TaskAdviceRequest, claimScope string, ids []string, maxRows int) ([]conflictPair, error) {
+	args := scopeParameters(request.Scope, request.IncludeGlobal)
+	args["claimScope"] = claimScope
+	args["claims"], args["n"] = ids, int64(maxRows)
+	rows, err := s.query(`UNWIND CAST($claims AS STRING[]) AS claimID
+MATCH (claim:Memory {id:claimID,scope:$claimScope,status:'active'})<-[link:Evidence {scope:$scope}]-(r:Memory {scope:$scope,status:'active',memory_type:'reconciliation'})
 WHERE link.kind IN ['supporting_claim','contrary_claim']
 MATCH (r)-[:Evidence {scope:$scope,kind:'supporting_claim'}]->(a:Memory {status:'active'}),
       (r)-[:Evidence {scope:$scope,kind:'contrary_claim'}]->(b:Memory {status:'active'})
-WHERE a.scope IN [$scope,$extraScope] AND b.scope IN [$scope,$extraScope] AND (a.id=claim.id OR b.id=claim.id)
+WHERE a.scope IN [$scope,$extraScope] AND b.scope IN [$scope,$extraScope]
 RETURN DISTINCT r.id,r.review_outcome,r.review_superseding_side,a.id,b.id ORDER BY r.id,a.id,b.id LIMIT $n;`, args)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	exhausted := len(rows) > budget
-	var conflicts []protocol.AdviceConflict
-	// A partial multi-claim review cannot be presented as a complete pair.
-	var cutReview any
-	if exhausted && budget > 0 && rows[budget-1][0] == rows[budget][0] {
-		cutReview = rows[budget][0]
+	pairs := make([]conflictPair, 0, len(rows))
+	for _, row := range rows {
+		pairs = append(pairs, conflictPair{
+			AdviceConflict: protocol.AdviceConflict{ReviewID: row[0].(string), SupportingID: row[3].(string), ContraryID: row[4].(string)},
+			outcome:        row[1], winner: row[2], left: row[3].(string), right: row[4].(string),
+		})
 	}
-	for i, row := range rows[:min(len(rows), budget)] {
-		id, ok := row[0].(string)
-		if !ok {
-			return nil, false, errors.New("invalid advice reconciliation identity")
+
+	return pairs, nil
+}
+
+func (s *Store) exactConflictPairs(request protocol.TaskAdviceRequest, revisionID string, maxRows int) ([]conflictPair, error) {
+	args := scopeParameters(request.Scope, request.IncludeGlobal)
+	args["seed"], args["n"] = revisionID, int64(maxRows)
+	exact, err := s.query(`MATCH (seed:LearningRevision {id:$seed})<-[claim:LearningClaim {scope:$scope}]-(r:Memory {scope:$scope,memory_type:'reconciliation',status:'active'})
+WHERE claim.side IN ['supporting','contrary']
+MATCH (r)-[:LearningClaim {scope:$scope,side:'supporting'}]->(a:LearningRevision),
+(r)-[:LearningClaim {scope:$scope,side:'contrary'}]->(b:LearningRevision)
+WHERE a.scope IN [$scope,$extraScope] AND b.scope IN [$scope,$extraScope]
+RETURN DISTINCT r.id,r.review_outcome,r.review_superseding_side,a.id,b.id,a.knowledge_id,b.knowledge_id,a.revision,b.revision,a.scope,b.scope
+ORDER BY r.id,a.id,b.id LIMIT $n;`, args)
+	if err != nil {
+		return nil, err
+	}
+	pairs := make([]conflictPair, 0, len(exact))
+	for _, row := range exact {
+		pair := conflictPair{outcome: row[1], winner: row[2], exact: true,
+			left: row[3].(string), right: row[4].(string), leftScope: row[9].(string), rightScope: row[10].(string)}
+		pair.ReviewID = row[0].(string)
+		pair.SupportingID, _ = row[5].(string)
+		pair.ContraryID, _ = row[6].(string)
+		pair.SupportingRevision, _ = row[7].(int64)
+		pair.ContraryRevision, _ = row[8].(int64)
+		pairs = append(pairs, pair)
+	}
+	return pairs, nil
+}
+
+func (s *Store) resolvesConflict(p conflictPair, revision protocol.KnowledgeRevision, claims revisionClaims, context protocol.TaskContext, purpose conflictPurpose) (bool, error) {
+	if p.outcome == "supersedes" {
+		left, right := claims.positive[p.left], claims.positive[p.right]
+		if p.exact {
+			left, right = p.left == claims.id, p.right == claims.id
 		}
-		// Additional endpoint pairs and untyped context splits are ambiguous.
-		if id == cutReview {
-			continue
-		}
-		multiple := i > 0 && rows[i-1][0] == id || i+1 < len(rows) && rows[i+1][0] == id
-		unresolved := multiple || row[1] != "supersedes"
-		if !unresolved {
-			switch row[2] {
-			case "supporting":
-				unresolved = positive[row[4].(string)]
-			case "contrary":
-				unresolved = positive[row[3].(string)]
-			default:
-				unresolved = true
-			}
-		}
-		if unresolved {
-			conflicts = append(conflicts, protocol.AdviceConflict{ReviewID: id, SupportingID: row[3].(string), ContraryID: row[4].(string)})
+		switch p.winner {
+		case "supporting":
+			return left && !right, nil
+		case "contrary":
+			return right && !left, nil
 		}
 	}
-	return conflicts, exhausted, nil
+	if p.outcome != "different_contexts" || !p.exact {
+		return false, nil
+	}
+	if purpose == forTaskAdvice {
+		selected, err := protocol.EvaluateConditions(revision.AppliesWhen, revision.ExcludedWhen, context)
+		if err != nil || selected.State != protocol.ConditionMatch {
+			return false, nil
+		}
+	}
+	peer, scope := p.right, p.rightScope
+	if p.right == claims.id {
+		peer, scope = p.left, p.leftScope
+	}
+	// Evaluate the exact opposite revision even when it was outside retrieval.
+	// Its reviewed historical conditions can explain a split without moving
+	// this reconciliation onto a later ordinal of the same family.
+	rows, err := s.query(`MATCH (v:LearningRevision {id:$id,scope:$scope})
+RETURN v.knowledge_id,v.revision,v.payload,v.required_support,v.lifecycle;`, map[string]any{"id": peer, "scope": scope})
+	if err != nil || len(rows) != 1 {
+		return false, err
+	}
+	row := rows[0]
+	if row[4] != "qualified" && row[4] != "superseded" {
+		return false, nil
+	}
+	family, _ := row[0].(string)
+	ordinal, _ := row[1].(int64)
+	k, err := s.adviceKnowledge(adviceCandidate{id: peer, family: family, ordinal: ordinal, scope: scope, payload: row[2], required: row[3]})
+	if err != nil || k.Review == nil || k.SupportStatus != "current" {
+		return false, err
+	}
+	// Revising a claim is not a task seeking a recommendation. The reviewed
+	// pair remains visible for the next decision about either exact revision.
+	if purpose == forRevisionChange {
+		return true, nil
+	}
+	other, err := protocol.EvaluateConditions(k.Revision.AppliesWhen, k.Revision.ExcludedWhen, context)
+	return err == nil && other.State == protocol.ConditionMismatch, nil
 }

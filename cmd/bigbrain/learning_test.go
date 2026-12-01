@@ -24,9 +24,10 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "learning", "prepare"}, "learning prepare --experience ID"},
 		{[]string{"help", "application", "record"}, "application record --request FILE"},
 		{[]string{"help", "application", "outcome"}, "application outcome --request FILE"},
-		{[]string{"help", "knowledge"}, "knowledge read | prepare-restore | revise | preview-publication | publish | delete"},
+		{[]string{"help", "knowledge"}, "knowledge read | prepare-restore | revise | reconcile | preview-publication | publish | delete"},
 		{[]string{"help", "knowledge", "prepare-restore"}, "knowledge prepare-restore --id ID --expected-revision N --revert-revision M"},
 		{[]string{"help", "knowledge", "revise"}, "knowledge revise --request FILE"},
+		{[]string{"help", "knowledge", "reconcile"}, "knowledge reconcile --request FILE"},
 		{[]string{"help", "knowledge", "preview-publication"}, "knowledge preview-publication --request FILE"},
 		{[]string{"help", "knowledge", "publish"}, "knowledge publish --request FILE --approve"},
 		{[]string{"help", "advise"}, "advise --task FILE"},
@@ -62,6 +63,7 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 	revision := fixture("revision.json", `{"scope":"project:B","key":"edit-2","knowledge_id":"family","expected_revision":1,"proposal_id":"proposal","source_snapshot":"`+strings.Repeat("a", 64)+`","review":{"reviewer":"Ada","policy_version":"v1","reviewed_at":"2026-11-01T00:00:00Z"},"revert_revision":null}`)
 	const public = `"knowledge_id":"family","expected_revision":1,"public_fields":{"knowledge_kind":"warning","statement":"Check the installed package.","applies_when":{"field":"target.os","op":"eq","value":"linux"},"excluded_when":[],"verification_recipe":["Launch the package."],"approved_source":"Public release notes","review":{"reviewer":"Ada","policy_version":"v1","reviewed_at":"2026-11-01T00:00:00Z"}}`
 	preview := fixture("preview.json", `{"scope":"project:B",`+public+`}`)
+	conflict := fixture("conflict.json", `{"scope":"project:B","key":"review","supporting":{"knowledge_id":"left","revision":2},"contrary":{"knowledge_id":"right","revision":1},"outcome":"disputed","text":"Results differ.","author":"Ada","rationale":"Both reports cover the target.","source":"Review notes"}`)
 	publish := fixture("publish.json", `{"scope":"project:B","key":"release","source_snapshot":"`+strings.Repeat("a", 64)+`",`+public+`}`)
 	task := fixture("task.json", `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Verify package startup","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1}`)
 	pipe := filepath.Join(root, "fifo")
@@ -90,6 +92,8 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 		{"base missing revision", []string{"learning", "prepare", "--experience", "e", "--knowledge", "k"}, "INVALID_REQUEST"},
 		{"revision missing family", []string{"learning", "prepare", "--experience", "e", "--expected-revision", "1"}, "INVALID_REQUEST"},
 		{"revision foreign project", []string{"knowledge", "revise", "--current-project", "--request", revision}, "INVALID_SCOPE"},
+		{"conflict foreign project", []string{"knowledge", "reconcile", "--project", "A", "--request", conflict}, "INVALID_SCOPE"},
+		{"conflict pinned database absent", []string{"knowledge", "reconcile", "--project", "B", "--request", conflict, "--database-id", "original"}, "DATABASE_MISMATCH"},
 		{"restore missing target", []string{"knowledge", "prepare-restore", "--id", "family", "--expected-revision", "2"}, "INVALID_REQUEST"},
 		{"restore target is current", []string{"knowledge", "prepare-restore", "--id", "family", "--expected-revision", "1", "--revert-revision", "1"}, "INVALID_REQUEST"},
 		{"revision pinned database absent", []string{"knowledge", "revise", "--project", "B", "--request", revision, "--database-id", "original"}, "DATABASE_MISMATCH"},

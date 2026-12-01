@@ -50,6 +50,13 @@ func (s *Store) History(r protocol.HistoryRequest) (protocol.HistoryResult, erro
 		if !readHistoryFields(row[9], &review.Outcome, &review.SupersedingSide, &review.AppliesWhen, &review.Rationale, &review.Author) {
 			return history, errors.New("invalid reconciliation metadata")
 		}
+		// Exact pairs take their applicability from their endpoints. Every
+		// legacy review submitted through reconcile has nonempty prose.
+		if review.AppliesWhen == "" {
+			if err := s.readRevisionClaims(params, &review); err != nil {
+				return history, err
+			}
+		}
 		history.Reconciliation = &review
 	}
 	history.Status, _ = row[6].(string)
@@ -79,6 +86,32 @@ func (s *Store) History(r protocol.HistoryRequest) (protocol.HistoryResult, erro
 		history.NextCursor = history.Related[r.Limit-1].Path.RelationshipID
 	}
 	return history, nil
+}
+
+// Older reconciliation records describe Memory claims through Evidence.
+// Their receipts and history are readable even in the original v8 catalog.
+func (s *Store) readRevisionClaims(params map[string]any, review *protocol.Reconciliation) error {
+	created, err := s.query(`MATCH (r:Receipt {scope:$scope,operation:'knowledge-reconcile-v1',result_id:$id}) RETURN r.key LIMIT 1;`,
+		map[string]any{"scope": params["scope"], "id": params["id"]})
+	if err != nil || len(created) == 0 {
+		return err
+	}
+	rows, err := s.query(`MATCH (r:Memory {scope:$scope,id:$id})-[edge:LearningClaim {scope:$scope}]->(v:LearningRevision)
+WHERE v.scope IN [$scope,$extraScope] RETURN edge.side,v.knowledge_id,v.revision ORDER BY edge.side LIMIT 3;`, params)
+	if err != nil || len(rows) != 2 || rows[0][0] != "contrary" || rows[1][0] != "supporting" {
+		return err
+	}
+	var refs [2]protocol.ReconciliationRevision
+	for i, row := range rows {
+		id, idOK := row[1].(string)
+		ordinal, revOK := row[2].(int64)
+		if !idOK || !revOK || id == "" || ordinal <= 0 {
+			return errors.New("invalid reconciliation revision reference")
+		}
+		refs[i] = protocol.ReconciliationRevision{KnowledgeID: id, Revision: ordinal}
+	}
+	review.Contrary, review.Supporting = &refs[0], &refs[1]
+	return nil
 }
 
 func (s *Store) candidateHistory(scope, id string, allReviews bool) (*protocol.CandidateHistory, error) {

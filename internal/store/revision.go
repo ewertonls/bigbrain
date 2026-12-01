@@ -28,7 +28,7 @@ func (s *Store) ReviseKnowledge(request protocol.KnowledgeReviseRequest) (protoc
 		if err != nil {
 			return err
 		}
-		if err := s.checkRevisionConflicts(head.revision); err != nil {
+		if err := s.checkRevisionConflicts(head.revision, false); err != nil {
 			return err
 		}
 		candidate, err := s.revisionCandidate(r, base)
@@ -184,7 +184,7 @@ func (s *Store) revisionCandidate(r protocol.KnowledgeReviseRequest, base protoc
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.reviewedOriginCandidate(old)
+	c, err := s.reviewedOriginCandidate(old, false)
 	if err != nil {
 		return nil, err
 	}
@@ -194,11 +194,11 @@ func (s *Store) revisionCandidate(r protocol.KnowledgeReviseRequest, base protoc
 
 // Recover the exact proposal and supporting originals for an approved
 // revision, including one which was restored from an earlier ordinal.
-func (s *Store) reviewedOriginCandidate(origin reviewedChangeBase) (*protocol.CandidateHistory, error) {
+func (s *Store) reviewedOriginCandidate(origin reviewedChangeBase, includeGlobal bool) (*protocol.CandidateHistory, error) {
 	if origin.supportStatus != "current" || origin.proposal == "" {
 		return nil, protocol.NewError("STALE_SNAPSHOT", "The revision requires its original proposal and current support.")
 	}
-	if err := s.checkRevisionConflicts(origin.revision); err != nil {
+	if err := s.checkRevisionConflicts(origin.revision, includeGlobal); err != nil {
 		return nil, err
 	}
 	c, err := s.candidateHistory(origin.revision.Scope, origin.proposal, false)
@@ -223,8 +223,8 @@ RETURN DISTINCT e.id ORDER BY e.id LIMIT 101;`, map[string]any{"scope": origin.r
 	return c, nil
 }
 
-func (s *Store) checkRevisionConflicts(v protocol.KnowledgeRevision) error {
-	conflicts, limited, err := s.adviceConflicts(v, nil, false, adviceConflictLimit)
+func (s *Store) checkRevisionConflicts(v protocol.KnowledgeRevision, includeGlobal bool) error {
+	conflicts, limited, err := s.reviewConflicts(v, protocol.TaskAdviceRequest{Scope: v.Scope, IncludeGlobal: includeGlobal}, adviceConflictLimit, forRevisionChange)
 	if err != nil {
 		return err
 	}

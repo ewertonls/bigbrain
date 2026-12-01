@@ -85,6 +85,7 @@ func TestUnavailableCapabilityNeverPosts(t *testing.T) {
 			})
 			client := connectCapabilityPeer(t, db)
 			requireCode(t, client.Call(t.Context(), "knowledge-revise-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
+			requireCode(t, client.Call(t.Context(), "knowledge-reconcile-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-restore-prepare-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publication-preview-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publish-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
@@ -156,6 +157,9 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 	}
 	if !slices.Contains(caps.Write, "knowledge-revise-v1") || slices.Contains(caps.Read, "knowledge-revise-v1") {
 		t.Fatalf("expected guarded revisions in write capabilities: %+v", caps)
+	}
+	if !slices.Contains(caps.Write, "knowledge-reconcile-v1") || slices.Contains(caps.Read, "knowledge-reconcile-v1") {
+		t.Fatalf("expected revision reconciliation in write capabilities: %+v", caps)
 	}
 	if !slices.Contains(caps.Read, "knowledge-restore-prepare-v1") || slices.Contains(caps.Write, "knowledge-restore-prepare-v1") {
 		t.Fatalf("expected historical restore preparation in read capabilities: %+v", caps)

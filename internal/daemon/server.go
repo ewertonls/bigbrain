@@ -184,6 +184,7 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"knowledge-read-v1", operation(s, s.database.ReadKnowledge)},
 		learningRoute{"knowledge-restore-prepare-v1", operation(s, s.database.PrepareRestore)},
 		learningRoute{"knowledge-revise-v1", operation(s, s.database.ReviseKnowledge)},
+		learningRoute{"knowledge-reconcile-v1", operation(s, s.database.ReconcileKnowledge)},
 		learningRoute{"knowledge-publication-preview-v1", operation(s, s.database.PreviewKnowledgePublication)},
 		learningRoute{"knowledge-publish-v1", operation(s, s.database.PublishKnowledge)},
 		learningRoute{"knowledge-delete-v1", operation(s, s.database.DeleteKnowledge)},
@@ -208,7 +209,7 @@ func learningAccess(name string) string {
 		"knowledge-publication-preview-v1", "task-advice-v1":
 		return "read"
 	case "evidence-record-v1", "experience-start-v1", "attempt-record-v1", "outcome-assess-v1", "learning-submit-v1",
-		"knowledge-qualify-v1", "application-record-v1", "knowledge-revise-v1", "knowledge-publish-v1", "knowledge-delete-v1":
+		"knowledge-qualify-v1", "application-record-v1", "knowledge-revise-v1", "knowledge-reconcile-v1", "knowledge-publish-v1", "knowledge-delete-v1":
 		return "write"
 	}
 	return ""

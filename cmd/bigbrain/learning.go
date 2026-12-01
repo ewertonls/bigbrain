@@ -40,6 +40,8 @@ func learningOperation(group, action string) string {
 		return "knowledge-restore-prepare-v1"
 	case "knowledge revise":
 		return "knowledge-revise-v1"
+	case "knowledge reconcile":
+		return "knowledge-reconcile-v1"
 	case "knowledge preview-publication":
 		return "knowledge-publication-preview-v1"
 	case "knowledge publish":
@@ -182,6 +184,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "knowledge-reconcile-v1":
+		r := new(protocol.KnowledgeReconcileRequest)
+		req, savedScope = r, &r.Scope
 	case "knowledge-publication-preview-v1":
 		r := new(protocol.KnowledgePublicationPreviewRequest)
 		req, savedScope = r, &r.Scope

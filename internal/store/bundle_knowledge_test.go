@@ -164,3 +164,51 @@ func TestRelatedBundleBoundsProposals(t *testing.T) {
 		}
 	}
 }
+
+func TestRevisionReconciliationBindsBothEvidenceSets(t *testing.T) {
+	q := newQualificationFixture(t, nil)
+	first := acceptConflictFixture(t, q, q.review)
+	counter := candidateEvidenceForTest(t, q.db, "Other launch configuration", "tool_result")
+	counterexample := candidateEvidenceForTest(t, q.db, "Exception to the second result", "user_statement")
+	start := experienceFixture(counter, counterexample)
+	start.Key = "other-launch"
+	ep, err := q.db.StartExperience(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := candidateForTest(t, q.db, ep.ID, counter)
+	draft.Key, draft.ContraryEvidenceIDs = "other-candidate", []string{counterexample}
+	write, err := q.db.SubmitLearning(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondReview := q.review
+	secondReview.Key, secondReview.ProposalID, secondReview.SourceSnapshot = "other-approval", write.ID, draft.SourceSnapshot
+	second := acceptConflictFixture(t, q, secondReview)
+	base := &protocol.KnowledgeBase{KnowledgeID: first.KnowledgeID, ExpectedRevision: first.Revision}
+	read := func() map[string]map[string]any {
+		return relatedForTest(t, q.db, q.review.Scope, nil, base)
+	}
+	before := read()
+	req := protocol.KnowledgeReconcileRequest{Scope: q.review.Scope, Key: "compare-launch",
+		Supporting: protocol.ReconciliationRevision{KnowledgeID: first.KnowledgeID, Revision: first.Revision},
+		Contrary:   protocol.ReconciliationRevision{KnowledgeID: second.KnowledgeID, Revision: second.Revision},
+		Outcome:    "supersedes", SupersedingSide: "supporting", Text: "Use the confirmed configuration",
+		Rationale: "Compared two reports", Source: "Release review", Author: "Packager"}
+	r, err := q.db.ReconcileKnowledge(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := read()
+	if before[second.KnowledgeID] != nil || got[r.ID]["superseding_side"] != "supporting" ||
+		got[second.KnowledgeID]["kind"] != "knowledge_revision" || got[counter]["kind"] != "evidence" ||
+		got[counterexample]["kind"] != "evidence" || got[q.contrary]["kind"] != "evidence" {
+		t.Fatalf("snapshot missing the opposing material: %+v", got)
+	}
+	if _, err := q.db.Delete(protocol.MemoryWriteRequest{Scope: req.Scope, ID: r.ID, Key: "remove-comparison"}); err != nil {
+		t.Fatal(err)
+	}
+	if after := read(); !reflect.DeepEqual(before, after) {
+		t.Fatal("an erased reconciliation still influences the snapshot")
+	}
+}

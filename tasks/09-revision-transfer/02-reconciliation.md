@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0081"
 title: "Interpret recorded disputes, context splits and supersession for advice"
-status: "todo"
+status: "done"
 parent: BB-0062
 depends_on: [BB-0066, BB-0078]
 ---
@@ -41,3 +41,21 @@ Test different-context, disputed and both values of superseding_side with differ
 Existing checks to extend · [reconciliation_test.go](../../internal/protocol/reconciliation_test.go) · [reconciliation_test.go](../../internal/store/reconciliation_test.go).
 
 [Design scenarios E05, E10, E15](../../docs/intelligence/evals/SCENARIOS.json). [Conflict review](../../docs/intelligence/implementation/LEARNING-LOOP.md#9-reconciliation-behavior) · [Selection gates and refill](../../docs/intelligence/implementation/RETRIEVAL-AND-APPLICABILITY.md#processing-order) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T23:39:27-03:00
+
+Exact immutable revision pairs now use project-owned LearningClaim endpoints in schema v15. The native CLI trial passed different_contexts, disputed, both named winners, A-only review of a public endpoint with byte-identical B advice, replay after restart, and retained raw claim history. Focused migration/export, review deletion/index and two-sided evidence bundle tests passed. Remaining: finish independent review, old/new binary matrix, full repository gates and commit.
+
+### 2026-11-30T23:41:54-03:00
+
+Independent review reproduced two write-path regressions: task-free edits treated even disjoint splits as unresolved, and a stale private publication preview could still publish after a local dispute with a public counterpart. Added scoped snapshot coverage for the owned review without its public endpoint and regressions for edit/publication guards. Recheck before closure.
+
+### 2026-11-30T23:43:41-03:00
+
+Completed on macOS arm64, Go 1.27.4 and LadybugDB 0.17.0. make test test-learning test-experience test-integration passed; make test-learning also passed after final review. Scoped material now includes both local evidence sets and redacts a public endpoint from a private-only bundle while binding the local review. A stale preview is rejected and an active dispute prevents publication; an attributed split allows edits with both original revisions inspectable. Tests cover both named successors, overlap/missing facts, invalid ordinals, out-of-page counterparts, combined budget, warm index deletion, rollback, tombstones, restart and B packet equality. Focused store race tests ×3, go vet and contract examples passed. Native README and v14/v15 matrix: absent capability refused, original raw reconciliation history byte-identical and original receipt replayed, old binary refused upgraded file, new write replayed. Regression tests reproduce and close both independent review findings.
+
+<!-- kadai:log:end -->

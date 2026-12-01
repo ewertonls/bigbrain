@@ -658,6 +658,26 @@ Run `bigbrain --db "$db" knowledge revise --project demo --database-id "$databas
 
 To restore revision 1, run `bigbrain --json --db "$db" knowledge prepare-restore --project demo --id FAMILY --expected-revision 2 --revert-revision 1`. Inspect the source bundle, including observations cited through the earlier base, and check that `truncated` is false. Save a new review request with its fresh snapshot, a new key, the current reviewer attribution, `expected_revision: 2`, `proposal_id: null` and `revert_revision: 1`. Run `bigbrain --db "$db" knowledge revise --project demo --database-id "$database_id" --request restore.json` to create revision 3 after rechecking current evidence and policy. Inspect its provenance with `knowledge read --id FAMILY --revision 3`. The original launch result stays attached to the application of revision 1.
 
+### Reconcile two reviewed claims
+
+Read both current revisions and their evidence. Record a project decision with `bigbrain knowledge reconcile --project demo --request comparison.json`. For example, use this request when the two checks apply to distinct release configurations.
+
+```json
+{
+  "scope": "project:demo",
+  "key": "compare-launch-checks",
+  "supporting": {"knowledge_id": "DYNAMIC_FAMILY_ID", "revision": 1},
+  "contrary": {"knowledge_id": "STATIC_FAMILY_ID", "revision": 1},
+  "outcome": "different_contexts",
+  "text": "Select the launch check for the package's linkage.",
+  "author": "package-review",
+  "rationale": "The two relocation trials exercised different link modes.",
+  "source": "Relocation review, trials 1 and 2"
+}
+```
+
+For a context split, advice selects a side when the task satisfies that revision's conditions and rules out its counterpart. An overlap or missing fact withholds the pair. Use `disputed` for unresolved disagreement, or `supersedes` with `superseding_side` set to `supporting` or `contrary` to name the winner. All other recommendation checks still apply. Set `include_global: true` in the request to review a public revision within this project. Inspect the decision with `history --project demo --id REVIEW_ID`, adding `--include-global` for a public endpoint.
+
 ## Publish a lesson and apply it in another project
 
 ### Publish a reviewed revision

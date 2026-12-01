@@ -132,6 +132,15 @@ RETURN DISTINCT v.id ORDER BY v.id`, map[string]any{"scope": scope, "ids": evide
 		overflow = overflow || more
 		revisions = append(revisions, found...)
 	}
+	if len(revisions) > 0 {
+		endpoints, drafts, partial, err := s.bundleRevisionReconciliations(scope, revisions, &material)
+		if err != nil || material.truncated {
+			return material.records, true, err
+		}
+		revisions = append(revisions, endpoints...)
+		proposals = append(proposals, drafts...)
+		overflow = overflow || partial
+	}
 	slices.Sort(proposals)
 	for _, id := range slices.Compact(proposals) {
 		refs, partial, err := s.bundleProposal(scope, id, &material)
@@ -217,6 +226,52 @@ AND m.id IN CAST($ids AS STRING[]) RETURN DISTINCT r.id ORDER BY r.id`, map[stri
 
 func missingBundleBase() error {
 	return protocol.NewError("NOT_FOUND", "The requested knowledge revision is unavailable in this project.")
+}
+
+// Include the exact opposing revision and both sets of originals in the
+// project bundle. Expand one hop from the original material only.
+func (s *Store) bundleRevisionReconciliations(scope string, revisions []string, material *relatedMaterial) (endpoints, drafts []string, partial bool, err error) {
+	ids, partial, err := s.relatedIDs(`UNWIND CAST($ids AS STRING[]) AS seedID
+MATCH (v:LearningRevision {scope:$scope,id:seedID})<-[edge:LearningClaim {scope:$scope}]-(r:Memory {scope:$scope,memory_type:'reconciliation'})
+WHERE edge.side IN ['supporting','contrary'] RETURN DISTINCT r.id ORDER BY r.id`, map[string]any{"scope": scope, "ids": revisions})
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for _, id := range ids {
+		// A project-owned decision is material even when one endpoint lies
+		// outside the bundle. Read only the local edges and their originals.
+		rows, err := s.query(`MATCH (r:Memory {scope:$scope,id:$id})-[edge:LearningClaim {scope:$scope}]->(v:LearningRevision {scope:$scope})
+OPTIONAL MATCH (approval:LearningReview {scope:$scope,decision:'accept'}) WHERE approval.id=v.id
+RETURN r.text,r.source,r.status,r.review_outcome,r.review_superseding_side,r.review_rationale,r.review_author,edge.side,v.id,approval.proposal_id
+ORDER BY edge.side LIMIT 3;`, map[string]any{"scope": scope, "id": id})
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if len(rows) < 1 || len(rows) > 2 || len(rows) == 2 && rows[0][7] == rows[1][7] {
+			partial = true
+			continue
+		}
+		r := rows[0]
+		fields := map[string]any{"kind": "revision_reconciliation", "id": id, "scope": scope,
+			"text": r[0], "source": r[1], "status": r[2], "outcome": r[3], "superseding_side": r[4],
+			"rationale": r[5], "author": r[6], "supporting_revision_id": nil, "contrary_revision_id": nil}
+		for _, row := range rows {
+			side, _ := row[7].(string)
+			if side != "supporting" && side != "contrary" {
+				partial = true
+				continue
+			}
+			fields[side+"_revision_id"] = row[8]
+			endpoints = append(endpoints, row[8].(string))
+			if draft, ok := row[9].(string); ok {
+				drafts = append(drafts, draft)
+			}
+		}
+		if err := material.record(fields); err != nil || material.truncated {
+			return nil, nil, true, err
+		}
+	}
+	return endpoints, drafts, partial, nil
 }
 
 func (s *Store) bundleProposal(scope, id string, material *relatedMaterial) ([]string, bool, error) {
