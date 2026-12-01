@@ -343,6 +343,10 @@ func main() {
 		runMemoryEvaluation(cli{bin: os.Args[2], db: filepath.Join(root, "memory")}, os.Args[3])
 		return
 	}
+	if len(os.Args) == 8 && os.Args[1] == "--advice-resource-seed" {
+		seedAdviceResources(cli{bin: os.Args[2], dir: os.Args[3], db: os.Args[4]}, os.Args[5], os.Args[6], os.Args[7])
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--learning" {
 		verifyLearning(cli{bin: os.Args[2], db: filepath.Join(root, "learning")})
 		verifyAdviceRevisionHistory(cli{bin: os.Args[2], db: filepath.Join(root, "advice-history")})
