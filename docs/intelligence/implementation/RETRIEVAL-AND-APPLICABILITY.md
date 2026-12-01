@@ -94,3 +94,11 @@ Suggested stable reasons: `NO_APPLICABLE_KNOWLEDGE`, `CONTEXT_MISSING`, `EVIDENC
 Use `NO_APPLICABLE_KNOWLEDGE` for no eligible match within the selected, completed search, not as a claim that the whole database or world has no useful knowledge. If candidate inspection or visible conflict expansion reaches its cap, include `CANDIDATE_BUDGET_EXHAUSTED` and a bounded-search status instead. Report only visible counts and limits; hidden candidates must not change the returned diagnostic count.
 
 Names are proposals and should be reconciled with existing protocol conventions. Return only information allowed in the selected scope. A gap means the system cannot currently justify a recommendation; it does not mean the real world has no solution.
+
+## Native condition evaluation (BB-0070)
+
+The protocol validates the required condition and all exclusions together. Each root starts at depth one. The combined limit is 64 predicates, with eight levels, 16 children per group, 16 exclusion roots and 32 distinct values per membership predicate. A context can contain up to 32 facts from the wire contract. `native_library.available` is boolean. The other admitted keys take strings of at most 256 UTF-8 bytes.
+
+Version ordering uses `golang.org/x/mod/semver` v0.34.0 with a complete, unprefixed SemVer 2.0.0 wire value such as `2.10.0-rc.1+build.2`. Malformed predicate versions fail admission. Missing or unparseable observed versions produce an unknown result. The result identifies the facts needed to resolve an outstanding condition. A definite mismatch or exclusion resolves applicability even when another branch has missing facts.
+
+[Wire field registry](../contracts/learning-wire-v1.md) · [Evaluator](../../../internal/protocol/learning_condition.go)
