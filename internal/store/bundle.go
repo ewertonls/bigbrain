@@ -15,10 +15,15 @@ import (
 const maxBundleSources = 256
 
 func (s *Store) PrepareLearning(r protocol.LearningPrepareRequest) (protocol.LearningPrepareResult, error) {
-	return s.prepareLearning(r, "")
+	return s.prepareLearning(r, bundleSelection{})
 }
 
-func (s *Store) prepareLearning(r protocol.LearningPrepareRequest, excludeCandidateID string) (protocol.LearningPrepareResult, error) {
+type bundleSelection struct {
+	excludeCandidate string
+	restoreRevision  *int64
+}
+
+func (s *Store) prepareLearning(r protocol.LearningPrepareRequest, selection bundleSelection) (protocol.LearningPrepareResult, error) {
 	var result protocol.LearningPrepareResult
 	if err := r.Validate(); err != nil {
 		return result, err
@@ -87,7 +92,7 @@ func (s *Store) prepareLearning(r protocol.LearningPrepareRequest, excludeCandid
 		return result, err
 	}
 	records = append(records, evidence...)
-	related, incomplete, err := s.relatedBundleRecords(r.Scope, ids, r.Base, excludeCandidateID)
+	related, incomplete, err := s.relatedBundleRecords(r.Scope, ids, r.Base, selection)
 	if err != nil {
 		return result, err
 	}

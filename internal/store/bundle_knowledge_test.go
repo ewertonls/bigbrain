@@ -13,7 +13,7 @@ import (
 
 func relatedForTest(t *testing.T, db *Store, scope string, sources []string, base *protocol.KnowledgeBase) map[string]map[string]any {
 	t.Helper()
-	rows, partial, err := db.relatedBundleRecords(scope, sources, base, "")
+	rows, partial, err := db.relatedBundleRecords(scope, sources, base, bundleSelection{})
 	if err != nil || partial {
 		t.Fatalf("reading related knowledge returned partial=%v, err=%v", partial, err)
 	}
@@ -92,7 +92,7 @@ func TestRelatedBundleLegacyReview(t *testing.T) {
 	// authoritative pair. The partial snapshot cannot select a winning claim.
 	spikeQuery(t, db, `MATCH (r:Memory {id:$review}), (e:Memory {id:$id})
 CREATE (r)-[:Evidence {scope:$scope,kind:'contrary_claim'}]->(e);`, map[string]any{"review": review.ID, "scope": scope, "id": original})
-	rows, partial, err := db.relatedBundleRecords(scope, []string{original}, nil, "")
+	rows, partial, err := db.relatedBundleRecords(scope, []string{original}, nil, bundleSelection{})
 	if err != nil || !partial {
 		t.Fatalf("ambiguous review reported partial=%v, err=%v", partial, err)
 	}
@@ -128,14 +128,14 @@ CREATE (v)-[:LearningSupport {scope:'project:A'}]->(e);`, params)
 			t.Fatalf("did not return exactly the effective revision: %+v", discovered)
 		}
 	}
-	_, _, inaccessible := db.relatedBundleRecords("project:B", nil, base, "")
+	_, _, inaccessible := db.relatedBundleRecords("project:B", nil, base, bundleSelection{})
 	requireCode(t, inaccessible, "NOT_FOUND")
-	_, _, missing := db.relatedBundleRecords(scope, nil, &protocol.KnowledgeBase{KnowledgeID: "missing", ExpectedRevision: 2}, "")
+	_, _, missing := db.relatedBundleRecords(scope, nil, &protocol.KnowledgeBase{KnowledgeID: "missing", ExpectedRevision: 2}, bundleSelection{})
 	requireCode(t, missing, "NOT_FOUND")
 	if missing.Error() != inaccessible.Error() {
 		t.Fatal("base check exposes another project's family")
 	}
-	_, _, err := db.relatedBundleRecords(scope, nil, &protocol.KnowledgeBase{KnowledgeID: "family", ExpectedRevision: 1}, "")
+	_, _, err := db.relatedBundleRecords(scope, nil, &protocol.KnowledgeBase{KnowledgeID: "family", ExpectedRevision: 1}, bundleSelection{})
 	requireCode(t, err, "STALE_REVISION")
 	if _, err := db.Invalidate(protocol.InvalidateRequest{MemoryWriteRequest: protocol.MemoryWriteRequest{Scope: scope, Key: "retract", ID: source}, Reason: "Wrong artifact", Source: "Reviewer"}); err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestRelatedBundleBoundsProposals(t *testing.T) {
 		consolidateForTest(t, db, protocol.ConsolidateRequest{Scope: scope, Key: key, EvidenceIDs: []string{source}, ExternalProposal: &protocol.ExternalProposal{
 			Text: strings.Repeat("<", protocol.MaxMemoryTextBytes), AppliesWhen: "Install", Rationale: "Trial", Producer: "Editor"}})
 	}
-	rows, partial, err := db.relatedBundleRecords(scope, []string{source}, nil, "")
+	rows, partial, err := db.relatedBundleRecords(scope, []string{source}, nil, bundleSelection{})
 	if err != nil || !partial || len(rows) != 2 {
 		t.Fatalf("expected two complete proposals, got %d and partial=%v, error=%v", len(rows), partial, err)
 	}

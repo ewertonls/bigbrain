@@ -637,6 +637,27 @@ For a check captured after application, the runner sets its evidence group to th
 
 To erase a reviewed family, save its ID, owner scope and a new key, for example `{"scope":"project:demo","id":"FAMILY_ID","key":"erase-reviewed-family"}`. Run `bigbrain knowledge delete --project demo --request erase.json`. A retry of its original qualification returns `RESOURCE_DELETED`. The original proposal, independent publications and exported files have their own removal paths. [Deletion and retention](docs/intelligence/implementation/MIGRATION-AND-COMPATIBILITY.md#deleting-a-reviewed-family-bb-0079)
 
+### Revise a warning or restore earlier content
+
+When a counterexample changes where a warning applies, record the observation in its experience. Prepare that experience with `learning prepare --experience ID --knowledge FAMILY --expected-revision N`, then submit a candidate with that same base and snapshot. Use `excluded_when` to retire the warning for a tested configuration. Inspect the proposed conditions, verification steps and contrary observations before approving the edit. For example, to accept an edit of revision 1, save the following request with the family, proposal and snapshot returned by the CLI.
+
+```json
+{
+  "scope": "project:demo",
+  "key": "accept-narrower-warning",
+  "knowledge_id": "FAMILY",
+  "expected_revision": 1,
+  "proposal_id": "PROPOSAL",
+  "source_snapshot": "SHA256_FROM_PREPARE",
+  "review": {"reviewer":"package-review","policy_version":"assisted-v1","reviewed_at":"2026-11-02T10:20:00Z"},
+  "revert_revision": null
+}
+```
+
+Run `bigbrain --db "$db" knowledge revise --project demo --database-id "$database_id" --request edit.json`. An accepted edit advances the family to revision 2. If another edit already won, inspect the current head and prepare the change again. If only the acknowledgement was lost, replay the saved request with its original key.
+
+To restore revision 1, run `bigbrain --json --db "$db" knowledge prepare-restore --project demo --id FAMILY --expected-revision 2 --revert-revision 1`. Inspect the source bundle, including observations cited through the earlier base, and check that `truncated` is false. Save a new review request with its fresh snapshot, a new key, the current reviewer attribution, `expected_revision: 2`, `proposal_id: null` and `revert_revision: 1`. Run `bigbrain --db "$db" knowledge revise --project demo --database-id "$database_id" --request restore.json` to create revision 3 after rechecking current evidence and policy. Inspect its provenance with `knowledge read --id FAMILY --revision 3`. The original launch result stays attached to the application of revision 1.
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and

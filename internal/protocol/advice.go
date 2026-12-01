@@ -90,6 +90,9 @@ func validAdviceText(kind, statement, source string, recipe []string) bool {
 // ValidateAdviceContent checks only the stored fields needed to render a
 // complete action. Scope, live support, approval and conflicts are store gates.
 func (v KnowledgeRevision) ValidateAdviceContent() error {
+	if v.RevertRevision != nil && (v.Scope == "global" || v.Revision < 3 || *v.RevertRevision < 1 || *v.RevertRevision >= v.Revision-1) {
+		return errors.New("a local restore must identify an ordinal earlier than the replaced head")
+	}
 	if !validAdviceText(v.KnowledgeKind, v.Statement, v.ApprovedSource, v.VerificationRecipe) {
 		return errors.New("advice requires a reviewed kind, statement, source and verification recipe")
 	}

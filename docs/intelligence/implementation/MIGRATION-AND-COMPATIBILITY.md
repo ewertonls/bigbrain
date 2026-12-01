@@ -224,3 +224,9 @@ Each revision stores the distinct search terms of its own statement. The upgrade
 The daemon negotiates `knowledge-delete-v1` for a saved request containing the owner scope, family ID and key. A single graph transaction removes its head, revisions, support edges and revision approvals. It clears candidate pointers to those approvals and tombstones each creation receipt using its original operation and scope. The deletion acknowledgment replays across restart. A project may delete its own family. A public family requires the global scope. Applications retain the historical identity and ordinal they used.
 
 Source deletion detaches citations from local records. A surviving proposal has its own text and can be removed with the ordinary scoped `delete` command. An independent publication requires a separate deletion in its owning scope. Exported Markdown, saved CLI requests, backups and check artifacts are files under their owner's control. Remove those copies separately when required.
+
+## Guarded revisions on schema v13 (BB-0066)
+
+The revision writer uses the existing family head, per-ordinal payload, approval, support edges, search terms and receipt tables. Each restore adds its source ordinal to its own payload. Every application still identifies the ordinal its caller selected. Deleting a family tombstones its qualification and revision receipts together. Deleting a source proposal clears its approval link and prevents a later restore that depends on that proposal.
+
+The pre-revision v13 daemon can read the new current ordinal. Its older response shape omits the restore provenance. A client that needs to write a revision checks for `knowledge-revise-v1` before sending its saved request. The native compatibility check reopened a restored family with both binaries and replayed the original edit and restore IDs on the newer daemon.

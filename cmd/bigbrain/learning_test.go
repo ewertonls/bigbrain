@@ -24,6 +24,9 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "learning", "prepare"}, "learning prepare --experience ID"},
 		{[]string{"help", "application", "record"}, "application record --request FILE"},
 		{[]string{"help", "application", "outcome"}, "application outcome --request FILE"},
+		{[]string{"help", "knowledge"}, "knowledge read | prepare-restore | revise | delete"},
+		{[]string{"help", "knowledge", "prepare-restore"}, "knowledge prepare-restore --id ID --expected-revision N --revert-revision M"},
+		{[]string{"help", "knowledge", "revise"}, "knowledge revise --request FILE"},
 		{[]string{"help", "advise"}, "advise --task FILE"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
@@ -54,6 +57,7 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 	b := fixture("b.json", evidence)
 	global := fixture("global.json", strings.Replace(evidence, "project:B", "global", 1))
 	broken := fixture("broken.json", evidence+"{}")
+	revision := fixture("revision.json", `{"scope":"project:B","key":"edit-2","knowledge_id":"family","expected_revision":1,"proposal_id":"proposal","source_snapshot":"`+strings.Repeat("a", 64)+`","review":{"reviewer":"Ada","policy_version":"v1","reviewed_at":"2026-11-01T00:00:00Z"},"revert_revision":null}`)
 	task := fixture("task.json", `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Verify package startup","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1}`)
 	pipe := filepath.Join(root, "fifo")
 	if err := syscall.Mkfifo(pipe, 0600); err != nil {
@@ -80,6 +84,10 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 		{"bundle missing episode", []string{"learning", "prepare"}, "INVALID_REQUEST"},
 		{"base missing revision", []string{"learning", "prepare", "--experience", "e", "--knowledge", "k"}, "INVALID_REQUEST"},
 		{"revision missing family", []string{"learning", "prepare", "--experience", "e", "--expected-revision", "1"}, "INVALID_REQUEST"},
+		{"revision foreign project", []string{"knowledge", "revise", "--current-project", "--request", revision}, "INVALID_SCOPE"},
+		{"restore missing target", []string{"knowledge", "prepare-restore", "--id", "family", "--expected-revision", "2"}, "INVALID_REQUEST"},
+		{"restore target is current", []string{"knowledge", "prepare-restore", "--id", "family", "--expected-revision", "1", "--revert-revision", "1"}, "INVALID_REQUEST"},
+		{"revision pinned database absent", []string{"knowledge", "revise", "--project", "B", "--request", revision, "--database-id", "original"}, "DATABASE_MISMATCH"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

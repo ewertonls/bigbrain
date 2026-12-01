@@ -44,6 +44,12 @@ for (const { id, record } of cases) rejectAt(record, ...constraints[id]);
 const experience = origin.find(r => r.kind === "experience");
 rejectAt({ ...experience, started_at: "yesterday" }, "/started_at", "format");
 
+const revision = target.find(r => r.kind === "knowledge_revision");
+const restored = { ...revision, scope: "project:trial", revision: 3, revert_revision: 1 };
+accept(restored);
+rejectAt({ ...restored, revert_revision: 0 }, "/revert_revision", "minimum");
+rejectAt({ ...restored, scope: "global" }, "/scope", "pattern");
+
 // The store spike resolves these fixture aliases to real memory IDs and
 // exercises the scope check. Both records are structurally valid in isolation.
 const proposal = origin.find(r => r.kind === "knowledge_proposal");

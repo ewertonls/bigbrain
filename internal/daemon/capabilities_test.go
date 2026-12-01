@@ -84,6 +84,8 @@ func TestUnavailableCapabilityNeverPosts(t *testing.T) {
 				})
 			})
 			client := connectCapabilityPeer(t, db)
+			requireCode(t, client.Call(t.Context(), "knowledge-revise-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
+			requireCode(t, client.Call(t.Context(), "knowledge-restore-prepare-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			err := client.Call(t.Context(), "experience-start-v1", nil, nil)
 			requireCode(t, err, "UNSUPPORTED_CAPABILITY")
 			if !strings.Contains(err.Error(), "experience-start-v1") || !strings.Contains(err.Error(), "restart") || posts.Load() != 0 {
@@ -149,6 +151,12 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 	caps := client.Status().Capabilities
 	if caps == nil || caps.Read == nil || caps.Write == nil {
 		t.Fatalf("new status must return both arrays: %+v", caps)
+	}
+	if !slices.Contains(caps.Write, "knowledge-revise-v1") || slices.Contains(caps.Read, "knowledge-revise-v1") {
+		t.Fatalf("expected guarded revisions in write capabilities: %+v", caps)
+	}
+	if !slices.Contains(caps.Read, "knowledge-restore-prepare-v1") || slices.Contains(caps.Write, "knowledge-restore-prepare-v1") {
+		t.Fatalf("expected historical restore preparation in read capabilities: %+v", caps)
 	}
 	var model struct {
 		State string `json:"state"`

@@ -90,6 +90,7 @@ type KnowledgeRevision struct {
 	VerificationRecipe []string          `json:"verification_recipe"`
 	ApprovedSource     string            `json:"approved_source"`
 	Review             ReviewAttribution `json:"review"`
+	RevertRevision     *int64            `json:"revert_revision,omitempty"`
 }
 
 type KnowledgeReadRequest struct {

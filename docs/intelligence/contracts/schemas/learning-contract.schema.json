@@ -938,6 +938,11 @@
           "minLength": 1,
           "maxLength": 8000
         },
+        "revert_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Earlier ordinal whose content was restored in this local revision."
+        },
         "review": {
           "type": "object",
           "properties": {
@@ -979,6 +984,13 @@
         "approved_source",
         "review"
       ],
+      "if": { "required": ["revert_revision"] },
+      "then": {
+        "properties": {
+          "scope": { "pattern": "^project:" },
+          "revision": { "minimum": 3 }
+        }
+      },
       "additionalProperties": false,
       "$comment": "Illustrative common envelope for the initial lesson/warning loop. Procedure-specific structure and preference origin/precedence metadata must be finalized in INT-023 and INT-024; this envelope alone is not the complete contract for those capabilities."
     },

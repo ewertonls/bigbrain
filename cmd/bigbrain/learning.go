@@ -36,6 +36,10 @@ func learningOperation(group, action string) string {
 		return "knowledge-qualify-v1"
 	case "knowledge read":
 		return "knowledge-read-v1"
+	case "knowledge prepare-restore":
+		return "knowledge-restore-prepare-v1"
+	case "knowledge revise":
+		return "knowledge-revise-v1"
 	case "knowledge delete":
 		return "knowledge-delete-v1"
 	}
@@ -106,6 +110,17 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 		}
 		return callDaemon[protocol.KnowledgeReadResult](context.Background(), path, operation, req)
 	}
+	if operation == "knowledge-restore-prepare-v1" {
+		var req protocol.KnowledgeRestorePrepareRequest
+		flags.StringVar(&req.KnowledgeID, "id", "", "knowledge family `ID` (required)")
+		flags.Int64Var(&req.ExpectedRevision, "expected-revision", 0, "current revision of that knowledge family")
+		flags.Int64Var(&req.RevertRevision, "revert-revision", 0, "earlier revision to restore")
+		path, err := o.parseDataRequest(flags, args, &scope, &req.Scope, &req)
+		if err != nil {
+			return parseError(flags, err)
+		}
+		return callDaemon[protocol.LearningPrepareResult](context.Background(), path, operation, req)
+	}
 	if operation == "learning-prepare-v1" {
 		var req protocol.LearningPrepareRequest
 		var base protocol.KnowledgeBase
@@ -156,6 +171,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "knowledge-revise-v1":
+		r := new(protocol.KnowledgeReviseRequest)
+		req, savedScope = r, &r.Scope
 	case "knowledge-delete-v1":
 		r := new(protocol.MemoryWriteRequest)
 		req, savedScope = r, &r.Scope

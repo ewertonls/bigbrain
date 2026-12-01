@@ -53,9 +53,9 @@ func (s *Store) relatedIDs(stmt string, params map[string]any) ([]string, bool, 
 	return out, len(rows) > maxRelatedRecords, nil
 }
 
-func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *protocol.KnowledgeBase, excludeCandidateID string) ([]json.RawMessage, bool, error) {
+func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *protocol.KnowledgeBase, selection bundleSelection) ([]json.RawMessage, bool, error) {
 	var material relatedMaterial
-	var revisions []string
+	var revisions, proposals []string
 	if base != nil {
 		rows, err := s.query(`MATCH (h:LearningHead {scope:$scope,knowledge_id:$family}) RETURN h.revision;`,
 			map[string]any{"scope": scope, "family": base.KnowledgeID})
@@ -68,43 +68,56 @@ func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *p
 		if rows[0][0] != base.ExpectedRevision {
 			return nil, false, protocol.NewError("STALE_REVISION", "Prepare again with the current knowledge revision.")
 		}
-		rows, err = s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal}) RETURN v.id;`,
-			map[string]any{"scope": scope, "family": base.KnowledgeID, "ordinal": base.ExpectedRevision})
-		if err != nil {
-			return nil, false, err
+		ordinals := []int64{base.ExpectedRevision}
+		if selection.restoreRevision != nil {
+			ordinals = append(ordinals, *selection.restoreRevision)
 		}
-		if len(rows) != 1 {
-			return nil, false, missingBundleBase()
+		for _, ordinal := range ordinals {
+			rows, err = s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal})
+RETURN v.id;`, map[string]any{"scope": scope, "family": base.KnowledgeID, "ordinal": ordinal})
+			if err != nil {
+				return nil, false, err
+			}
+			if len(rows) != 1 {
+				return nil, false, missingBundleBase()
+			}
+			id := rows[0][0].(string)
+			revisions = append(revisions, id)
+			if selection.restoreRevision == nil {
+				continue
+			}
+			review, _, err := s.qualificationReview(scope, id)
+			if err != nil {
+				return nil, false, err
+			}
+			if review == nil || review.Decision != "accept" {
+				return nil, false, protocol.NewError("REVIEW_REQUIRED", "The restore requires both recorded revision approvals.")
+			}
+			if review.ProposalID != "" {
+				proposals = append(proposals, review.ProposalID)
+			}
+			// Bind the selected ordinal and its actual approval even when two
+			// historical revisions contain identical text and share a proposal.
+			if err := material.record(map[string]any{"kind": "restore_review", "id": id, "scope": scope,
+				"knowledge_id": base.KnowledgeID, "revision": ordinal, "restore_target": ordinal == *selection.restoreRevision, "review": review}); err != nil {
+				return nil, false, err
+			}
 		}
-		revisions = append(revisions, rows[0][0].(string))
 	}
 
 	additional := map[string]bool{}
 	claims := slices.Clone(evidenceIDs)
 	var overflow bool
 	if len(evidenceIDs) > 0 {
-		proposals, more, err := s.relatedIDs(`MATCH (p:Memory {scope:$scope,memory_type:'lesson_proposal'})
+		foundProposals, more, err := s.relatedIDs(`MATCH (p:Memory {scope:$scope,memory_type:'lesson_proposal'})
 -[edge:Evidence {scope:$scope}]->(e:Memory {scope:$scope})
 WHERE p.id<>$exclude AND e.id IN CAST($ids AS STRING[]) AND (edge.kind='derived_from' OR (p.proposal_origin='structured' AND edge.kind='contrary_evidence'))
-RETURN DISTINCT p.id ORDER BY p.id`, map[string]any{"scope": scope, "ids": evidenceIDs, "exclude": excludeCandidateID})
+RETURN DISTINCT p.id ORDER BY p.id`, map[string]any{"scope": scope, "ids": evidenceIDs, "exclude": selection.excludeCandidate})
 		if err != nil {
 			return nil, false, err
 		}
 		overflow = more
-		for _, id := range proposals {
-			refs, partial, err := s.bundleProposal(scope, id, &material)
-			if err != nil {
-				return nil, false, err
-			}
-			if material.truncated {
-				return material.records, true, nil
-			}
-			overflow = overflow || partial
-			claims = append(claims, id)
-			for _, ref := range refs {
-				additional[ref] = true
-			}
-		}
+		proposals = append(proposals, foundProposals...)
 		found, more, err := s.relatedIDs(`MATCH (v:LearningRevision {scope:$scope})-[link:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope}),
 (h:LearningHead {scope:$scope}) WHERE m.id IN CAST($ids AS STRING[]) AND h.knowledge_id=v.knowledge_id AND h.revision=v.revision
 RETURN DISTINCT v.id ORDER BY v.id`, map[string]any{"scope": scope, "ids": evidenceIDs})
@@ -114,6 +127,22 @@ RETURN DISTINCT v.id ORDER BY v.id`, map[string]any{"scope": scope, "ids": evide
 		overflow = overflow || more
 		revisions = append(revisions, found...)
 	}
+	slices.Sort(proposals)
+	for _, id := range slices.Compact(proposals) {
+		refs, partial, err := s.bundleProposal(scope, id, &material)
+		if err != nil {
+			return nil, false, err
+		}
+		if material.truncated {
+			return material.records, true, nil
+		}
+		overflow = overflow || partial
+		claims = append(claims, id)
+		for _, ref := range refs {
+			additional[ref] = true
+		}
+	}
+
 	slices.Sort(revisions)
 	for _, id := range slices.Compact(revisions) {
 		family, refs, more, err := s.bundleRevision(scope, id, &material)

@@ -43,31 +43,47 @@ func (s *Store) QualifyKnowledge(request protocol.KnowledgeQualifyRequest) (prot
 			if current != nil || candidate.Base != nil {
 				return protocol.NewError("REVIEW_REQUIRED", "First qualification requires an unreviewed candidate without a revision base.")
 			}
-			if err := s.checkQualification(candidate); err != nil {
+			if err := s.checkQualification(candidate, bundleSelection{excludeCandidate: candidate.ID}); err != nil {
 				return err
 			}
-			if err := s.createInitialRevision(id, candidate, r.ReviewAttribution); err != nil {
+			if _, err := s.query("CREATE (:LearningHead {knowledge_id:$id,scope:$scope,revision:1});", map[string]any{"id": id, "scope": r.Scope}); err != nil {
+				return err
+			}
+			revision := candidateRevision(candidate, id, 1, r.ReviewAttribution)
+			if err := s.createKnowledgeRevision(id, revision, candidate.SupportingEvidenceIDs); err != nil {
 				return err
 			}
 		}
-		// Proposal and predecessor IDs are reconstructed from the columns that
-		// participate in deletion. The payload retains the historical grant.
-		event := protocol.QualificationReview{ID: id, Scope: r.Scope, Decision: r.Decision, Rationale: r.Rationale,
-			ReviewAttribution: r.ReviewAttribution, SourceSnapshot: r.SourceSnapshot, AllowedScope: grant.Scope,
-			ReviewerOrigin: grant.ReviewerOrigin, AllowedKinds: grant.KnowledgeKinds}
-		payload, err := protocol.CanonicalLearningJSON(event)
-		if err != nil {
-			return err
-		}
-		_, err = s.query(`MATCH (p:Memory {scope:$scope,id:$proposal}) SET p.candidate_review_id=$id
-CREATE (:LearningReview {id:$id,scope:$scope,proposal_id:$proposal,previous_id:$previous,decision:$decision,payload:$payload,recorded_at:$at});`,
-			map[string]any{"id": id, "scope": r.Scope, "proposal": r.ProposalID, "decision": r.Decision,
-				"at": time.Now().UTC().Format(time.RFC3339Nano), "payload": string(payload), "previous": current})
-		return err
+		event := qualificationEvent(id, grant, r.ReviewAttribution, r.Decision, r.Rationale, r.SourceSnapshot)
+		return s.saveQualificationReview(event, candidate.ID, current, true)
 	})
 }
 
-func (s *Store) checkQualification(c *protocol.CandidateHistory) error {
+func qualificationEvent(id string, grant reviewGrant, review protocol.ReviewAttribution, decision, rationale, snapshot string) protocol.QualificationReview {
+	return protocol.QualificationReview{ID: id, Scope: grant.Scope, Decision: decision, Rationale: rationale,
+		ReviewAttribution: review, SourceSnapshot: snapshot, AllowedScope: grant.Scope,
+		ReviewerOrigin: grant.ReviewerOrigin, AllowedKinds: grant.KnowledgeKinds}
+}
+
+func (s *Store) saveQualificationReview(event protocol.QualificationReview, proposal string, previous any, advanceCandidate bool) error {
+	// Graph-owned proposal and predecessor references can be redacted on
+	// deletion. Preserve the grant and decision in the immutable payload.
+	payload, err := protocol.CanonicalLearningJSON(event)
+	if err != nil {
+		return err
+	}
+	_, err = s.query(`CREATE (:LearningReview {id:$id,scope:$scope,proposal_id:$proposal,previous_id:$previous,decision:$decision,payload:$payload,recorded_at:$at});`,
+		map[string]any{"id": event.ID, "scope": event.Scope, "proposal": proposal, "decision": event.Decision,
+			"at": time.Now().UTC().Format(time.RFC3339Nano), "payload": string(payload), "previous": previous})
+	if err != nil || !advanceCandidate {
+		return err
+	}
+	_, err = s.query("MATCH (p:Memory {scope:$scope,id:$proposal}) SET p.candidate_review_id=$id;",
+		map[string]any{"scope": event.Scope, "proposal": proposal, "id": event.ID})
+	return err
+}
+
+func (s *Store) checkQualification(c *protocol.CandidateHistory, selection bundleSelection) error {
 	if c.ExperienceID == nil || int64(len(c.SupportingEvidenceIDs)) != c.RequiredSupportCount ||
 		int64(len(c.ContraryEvidenceIDs)) != c.RequiredContraryCount {
 		return protocol.NewError("STALE_SNAPSHOT", "The candidate has lost its source experience or one of its citations.")
@@ -95,7 +111,7 @@ RETURN review.id LIMIT 1;`, map[string]any{"scope": c.Scope, "claims": claims, "
 	if len(rows) != 0 {
 		return protocol.NewError("REVIEW_REQUIRED", "A recorded dispute or superseding claim requires resolution before qualification.")
 	}
-	bundle, err := s.prepareLearning(protocol.LearningPrepareRequest{Scope: c.Scope, ExperienceID: *c.ExperienceID, Base: c.Base}, c.ID)
+	bundle, err := s.prepareLearning(protocol.LearningPrepareRequest{Scope: c.Scope, ExperienceID: *c.ExperienceID, Base: c.Base}, selection)
 	if err != nil {
 		return err
 	}
@@ -132,28 +148,32 @@ RETURN review.id LIMIT 1;`, map[string]any{"scope": c.Scope, "claims": claims, "
 	return nil
 }
 
-func (s *Store) createInitialRevision(id string, c *protocol.CandidateHistory, review protocol.ReviewAttribution) error {
-	revision := protocol.KnowledgeRevision{ContractVersion: 1, Kind: "knowledge_revision", KnowledgeID: id, Revision: 1,
+func candidateRevision(c *protocol.CandidateHistory, family string, ordinal int64, review protocol.ReviewAttribution) protocol.KnowledgeRevision {
+	return protocol.KnowledgeRevision{ContractVersion: 1, Kind: "knowledge_revision", KnowledgeID: family, Revision: ordinal,
 		Scope: c.Scope, KnowledgeKind: c.KnowledgeKind, Lifecycle: "qualified", Statement: c.Statement, AppliesWhen: c.AppliesWhen,
 		ExcludedWhen: c.ExcludedWhen, VerificationRecipe: c.VerificationRecipe, ApprovedSource: c.Producer.Source, Review: review}
+}
+
+func (s *Store) createKnowledgeRevision(id string, revision protocol.KnowledgeRevision, sources []string) error {
 	raw, err := protocol.CanonicalLearningJSON(revision)
 	if err != nil {
 		return err
 	}
-	_, err = s.query(`CREATE (:LearningHead {knowledge_id:$id,scope:$scope,revision:1}),
-(:LearningRevision {id:$id,knowledge_id:$id,scope:$scope,revision:1,lifecycle:'qualified',required_support:$count,payload:$payload,
+	count := int64(len(sources))
+	_, err = s.query(`CREATE (:LearningRevision {id:$id,knowledge_id:$family,scope:$scope,revision:$ordinal,lifecycle:'qualified',required_support:$count,payload:$payload,
 search_terms:coalesce(CAST($terms AS STRING[]),CAST([] AS STRING[]))});`,
-		map[string]any{"id": id, "scope": c.Scope, "count": c.RequiredSupportCount, "payload": string(raw), "terms": evidenceParameter(adviceTerms(c.Statement))})
+		map[string]any{"id": id, "family": revision.KnowledgeID, "scope": revision.Scope, "ordinal": revision.Revision,
+			"count": count, "payload": string(raw), "terms": evidenceParameter(adviceTerms(revision.Statement))})
 	if err != nil {
 		return err
 	}
 	rows, err := s.query(originalEvidence+`
 WITH e MATCH (v:LearningRevision {id:$id,scope:$scope}) CREATE (v)-[:LearningSupport {scope:$scope}]->(e)
-RETURN count(*);`, map[string]any{"id": id, "scope": c.Scope, "ids": c.SupportingEvidenceIDs})
+RETURN count(*);`, map[string]any{"id": id, "scope": revision.Scope, "ids": sources})
 	if err != nil {
 		return err
 	}
-	if len(rows) != 1 || rows[0][0] != c.RequiredSupportCount {
+	if len(rows) != 1 || rows[0][0] != count {
 		return protocol.NewError("STALE_SNAPSHOT", "The complete supporting evidence must be present to qualify this candidate.")
 	}
 	return nil
