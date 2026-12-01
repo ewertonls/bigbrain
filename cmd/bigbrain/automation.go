@@ -75,5 +75,5 @@ func (v *viewer) sessionAutomation(b binding) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"policy": policy, "last": s.Last, "hooks": hooks}, nil
+	return map[string]any{"policy": policy, "last": s.Last, "last_activity_id": s.ActivityID, "hooks": hooks}, nil
 }

@@ -91,6 +91,17 @@ func TestExperienceCaptureReplayAndDeletion(t *testing.T) {
 	}
 	requireSpikeRows(t, db, "MATCH (m:Memory {id:$id}) RETURN m.evidence_origin,m.evidence_group_id,m.observed_at,m.check_receipt;", map[string]any{"id": legacy.ID}, []any{nil, nil, nil, nil})
 
+	citation := protocol.ExperienceReadRequest{Scope: scope, ID: ev.ID}
+	proof, err := db.ReadEvidence(citation)
+	if err != nil || proof.ID != ev.ID || proof.Origin != evidence.Origin || !reflect.DeepEqual(proof.CheckReceipt, evidence.CheckReceipt) {
+		t.Fatalf("original evidence: %+v, %v", proof, err)
+	}
+	_, err = db.ReadEvidence(protocol.ExperienceReadRequest{Scope: "project:B", ID: ev.ID})
+	requireCode(t, err, "NOT_FOUND")
+	old, err := db.ReadEvidence(protocol.ExperienceReadRequest{Scope: scope, ID: legacy.ID})
+	if err != nil || old.CheckReceipt != nil || old.Origin != "" {
+		t.Fatalf("legacy evidence: %+v, %v", old, err)
+	}
 	// Invalidating a source preserves historical references but prevents new
 	// attachments. Deletion detaches the ID without changing the original key.
 	if _, err := db.Invalidate(protocol.InvalidateRequest{MemoryWriteRequest: protocol.MemoryWriteRequest{Scope: scope, ID: ev.ID, Key: "invalidate"}, Reason: "Corrected", Source: "Review"}); err != nil {
@@ -98,6 +109,10 @@ func TestExperienceCaptureReplayAndDeletion(t *testing.T) {
 	}
 	if !reflect.DeepEqual(read(), got) {
 		t.Fatal("invalidation rewrote history")
+	}
+	proof, err = db.ReadEvidence(citation)
+	if err != nil || proof.Status != "invalidated" || proof.Invalidation == nil || proof.Invalidation.Reason != "Corrected" {
+		t.Fatalf("invalidated evidence: %+v, %v", proof, err)
 	}
 	retry := newRequest
 	retry.Key = "new-episode"
@@ -107,6 +122,8 @@ func TestExperienceCaptureReplayAndDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := read()
+	_, err = db.ReadEvidence(citation)
+	requireCode(t, err, "NOT_FOUND")
 	if !slices.Equal(after.EvidenceIDs, []string{legacy.ID}) || bytes.Contains(after.Experience, []byte(ev.ID)) {
 		t.Fatalf("deleted reference remains: %s/%v", after.Experience, after.EvidenceIDs)
 	}

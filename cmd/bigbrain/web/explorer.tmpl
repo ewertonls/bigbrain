@@ -3,7 +3,7 @@
 <header class="top"><div class="brand">{{template "brand"}}BigBrain</div><span id="connection" role="status">Connecting…</span><button class="icon-button" data-page="settings" aria-label="Settings" title="Settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></button></header>
 <div class="scope"><details id="scope-menu"><summary><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><strong id="scope-name">Workspace</strong><small id="scope-kind">Scope</small><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
 <div class="scope-options"><label>Scope <select id="scope"><option value="project">Project</option><option value="global">Global only</option></select></label><label><input type="checkbox" id="global"> Include global</label></div></details></div>
-<nav aria-label="Workspace"><button data-page="overview" aria-pressed="true">Overview</button><button data-page="memories">Memories</button><button data-page="graph">Graph</button><button data-page="activity">Activity</button></nav>
+<nav aria-label="Workspace"><button data-page="overview" aria-pressed="true">Overview</button><button data-page="memories">Memories</button><button data-page="learning">Learning</button><button data-page="graph">Graph</button><button data-page="activity">Activity</button></nav>
 <main><div id="notice" role="status">Loading project memory…</div><div id="page"></div></main></div>
 {{end}}
 {{define "review"}}

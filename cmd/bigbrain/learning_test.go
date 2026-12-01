@@ -21,6 +21,8 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "evidence", "record"}, "evidence record --request FILE"},
 		{[]string{"--json", "help", "experience", "start"}, "experience start --request FILE"},
 		{[]string{"experience", "--json", "read", "-h"}, "experience read [flags]"},
+		{[]string{"help", "experience", "list"}, "experience list [--cursor CURSOR] [--limit N]"},
+		{[]string{"help", "experience", "inspect"}, "experience inspect --id ID"},
 		{[]string{"help", "learning", "prepare"}, "learning prepare --experience ID"},
 		{[]string{"help", "application", "record"}, "application record --request FILE"},
 		{[]string{"help", "application", "outcome"}, "application outcome --request FILE"},

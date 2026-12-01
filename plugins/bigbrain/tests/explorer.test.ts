@@ -383,3 +383,71 @@ test(
     expect(requests).toContain('model_edit:global:undefined')
   },
 )
+
+test('inspects scoped experience, application, evidence and exact advice in the terminal pane', { timeoutMs: 30000 }, async ($, on) => {
+  const scope = 'project:demo'
+  const calls: string[] = []
+  const episode = { id: 'e1', goal: 'Verify the installed package', task_id: 'release', started_at: '2026-01-01T00:00:00Z',
+    context: { 'build.linkage': 'dynamic' }, producer: { agent: 'builder' } }
+  const event = { id: 'ev1', state: 'applied', application_id: 'app1', knowledge_id: 'k1', knowledge_revision: 2,
+    context_fingerprint: 'fp', transition_reason: 'Checked the installed library', recorded_at: episode.started_at }
+  on('session.id', () => ({ value: 'chat' }))
+  on('session.cwd', () => ({ value: '/project' }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.spawn', async function* () {
+    yield { stream: 'stdout', text: 'http://127.0.0.1:9991/#token\n' }
+    return { value: { code: 0, signal: null } }
+  })
+  on('http.fetch', (_, e) => {
+    const op = new URL(e.url).pathname.slice(5)
+    calls.push(op)
+    const data = JSON.parse((e.init.body as string) || '{}')
+    let result: unknown
+    let error
+    switch (op) {
+      case 'status': result = { binding: { scope, session_id: 'chat' }, daemon: { state: 'running' } }; break
+      case 'drafts': result = []; break
+      case 'browse': result = { memories: [] }; break
+      case 'experiences':
+        expect(data).toEqual({ scope, limit: 10 })
+        result = { experiences: [episode] }; break
+      case 'experience':
+        expect(data).toEqual({ scope, id: 'e1' })
+        result = { experience: episode, attempts: [], assessments: [], applications: [event],
+          candidates: [{ id: 'c1', status: 'candidate', statement: 'Unreviewed claim' }], evidence_ids: ['removed'] }; break
+      case 'briefing':
+        expect(data).toEqual({ scope, experience_id: 'e1', include_global: true, max_items: 5, max_content_bytes: 8192 })
+        result = { content: 'Check linkage', content_bytes: 13, omitted_items: 1, coverage_state: 'INCOMPLETE',
+          context_fingerprint: 'fp', reasons: ['RETRIEVAL_FALLBACK'],
+          items: [{ knowledge_id: 'k1', revision: 2, disposition: 'conditional', reasons: ['CONTEXT_MISSING'], next_check: 'Supply OS' }] }; break
+      case 'application':
+        expect(data).toEqual({ scope, application_id: 'app1', event_id: '' })
+        result = { events: [event] }; break
+      case 'revision':
+        expect(data).toEqual({ scope, knowledge_id: 'k1', revision: 2, include_global: false, knowledge_scope: scope })
+        result = { revision: { knowledge_id: 'k1', revision: 2, lifecycle: 'superseded', approved_source: 'Release review' },
+          support_status: 'unknown' }; break
+      case 'evidence': error = { message: 'Evidence no longer exists in this project.' }; break
+      default: throw Error(op)
+    }
+    return { value: { ok: !error, status: error ? 400 : 200, headers: {}, text: JSON.stringify({ result, error }) } }
+  })
+  await $.command.run({ command: 'bigbrain-explorer', args: '' })
+  const ui = await $.ui.mount(pane)
+  await ui.press({ key: 'learning' })
+  await ui.press({ key: 'experience-e1' })
+  expect(await ui.find({ type: 'Text', text: 'candidate · Unreviewed claim' })).toBeDefined()
+  await ui.press({ key: 'briefing' })
+  expect(await ui.find({ type: 'Text', text: /13 \/ 8192 UTF-8 bytes · 1 omitted/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'conditional · CONTEXT_MISSING' })).toBeDefined()
+  await ui.press({ key: 'application-ev1' })
+  expect(await ui.find({ type: 'Text', text: 'Checked the installed library' })).toBeDefined()
+  await ui.press({ key: 'revision-ev1' })
+  expect(await ui.find({ type: 'Text', text: 'Release review' })).toBeDefined()
+  await ui.press({ key: 'evidence-removed' })
+  expect(await ui.find({ type: 'Text', text: /no longer exists/ })).toBeDefined()
+  await ui.select({ key: 'scope', value: 'global' })
+  expect(await ui.find({ key: 'learning' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'Release review' })).toBeUndefined()
+  expect(calls.filter(op => op === 'briefing').length).toBe(1)
+})

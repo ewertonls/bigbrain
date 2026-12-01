@@ -106,12 +106,20 @@ func (s *Store) ReadExperience(r protocol.ExperienceReadRequest) (protocol.Exper
 }
 
 func (s *Store) readExperience(r protocol.ExperienceReadRequest, forBundle bool) (protocol.ExperienceReadResult, error) {
+	result, err := s.experienceBase(r)
+	if err == nil {
+		err = s.loadEpisodeHistory(r, &result, forBundle, protocol.MaxLearningResponseBytes)
+	}
+	return result, err
+}
+
+func (s *Store) experienceBase(r protocol.ExperienceReadRequest) (protocol.ExperienceReadResult, error) {
 	var result protocol.ExperienceReadResult
 	if err := r.Validate(); err != nil {
 		return result, err
 	}
 	rows, err := s.query(`MATCH (e:LearningExperience {id:$id,scope:$scope}),
-(m:Memory {id:$id,scope:$scope}) RETURN e.payload,e.evidence_ids;`, map[string]any{"id": r.ID, "scope": r.Scope})
+(m:Memory {id:$id,scope:$scope}) RETURN CASE WHEN size(e.payload)<=65536 THEN e.payload ELSE NULL END,e.evidence_ids,e.task_id;`, map[string]any{"id": r.ID, "scope": r.Scope})
 	if err != nil {
 		return result, err
 	}
@@ -123,8 +131,9 @@ func (s *Store) readExperience(r protocol.ExperienceReadRequest, forBundle bool)
 		return result, errors.New("invalid stored experience")
 	}
 	var record protocol.ExperienceRecord
-	if err := json.Unmarshal([]byte(payload), &record); err != nil {
-		return result, err
+	if len(payload) > protocol.MaxLearningBytes || json.Unmarshal([]byte(payload), &record) != nil || record.ContractVersion != 1 ||
+		record.Kind != "experience" || record.ID != r.ID || record.Scope != r.Scope || record.TaskID != rows[0][2] {
+		return result, errors.New("invalid stored experience ownership")
 	}
 	record.EvidenceIDs, err = storedEvidenceIDs(rows[0][1])
 	if err != nil {
@@ -136,6 +145,5 @@ func (s *Store) readExperience(r protocol.ExperienceReadRequest, forBundle bool)
 	}
 	result.EvidenceIDs = record.EvidenceIDs
 	result.Attempts, result.Assessments, result.Applications = []json.RawMessage{}, []json.RawMessage{}, []json.RawMessage{}
-	err = s.loadEpisodeHistory(r, &result, forBundle)
-	return result, err
+	return result, nil
 }

@@ -92,6 +92,9 @@ func TestUnavailableCapabilityNeverPosts(t *testing.T) {
 			requireCode(t, client.Call(t.Context(), "knowledge-restore-prepare-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publication-preview-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publish-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
+			for _, op := range []string{"experience-list-v1", "experience-inspect-v1", "evidence-read-v1"} {
+				requireCode(t, client.Call(t.Context(), op, nil, nil), "UNSUPPORTED_CAPABILITY")
+			}
 			for _, op := range []string{"preference-declare-v1", "preference-read-v1", "preference-delete-v1", "task-preference-advice-v1", "procedure-submit-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1"} {
 				requireCode(t, client.Call(t.Context(), op, nil, nil), "UNSUPPORTED_CAPABILITY")
 			}
@@ -167,7 +170,7 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 	if !slices.Contains(caps.Read, "task-transfer-advice-v1") || !slices.Contains(caps.Write, "application-transfer-record-v1") {
 		t.Fatalf("missing negotiated transfer operations: %+v", caps)
 	}
-	for _, op := range []string{"task-preference-advice-v1", "preference-read-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1"} {
+	for _, op := range []string{"task-preference-advice-v1", "preference-read-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1", "experience-list-v1", "experience-inspect-v1", "evidence-read-v1"} {
 		if !slices.Contains(caps.Read, op) || slices.Contains(caps.Write, op) {
 			t.Fatalf("expected %s as a read capability: %+v", op, caps)
 		}

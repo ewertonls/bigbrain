@@ -64,6 +64,7 @@ async function mountWorkspace(api, local) {
     };
   }
   function move(name) {
+    if (status?.binding.models_only && name !== "settings") return;
     view = name;
     return render();
   }
@@ -169,6 +170,10 @@ async function mountWorkspace(api, local) {
       }
       daemonStatus(status.daemon.state);
       const s = scope(), hasSession = !!status.binding.session_id;
+      const learningTab = document.querySelector('[data-page="learning"]');
+      learningTab.disabled = status.binding.models_only || !s.scope.startsWith("project:");
+      if (view === "learning" && learningTab.disabled) view = "overview";
+      markTab();
       el("scope-name").textContent = s.scope === "global"
         ? "Global"
         : s.scope.replace(/^project:/, "");
@@ -245,6 +250,11 @@ async function mountWorkspace(api, local) {
             local ? result : result.drafts,
           );
         }
+      } else if (view === "learning") {
+        await mountLearning(page, api, s, current, (session) => {
+          activitySession = session;
+          return move("activity");
+        });
       } else if (view === "memories") {
         page.append(
           heading(
@@ -314,7 +324,7 @@ async function mountWorkspace(api, local) {
         } else page.append(empty());
       } else if (view === "activity") {
         page.append(heading("Brain activity", s.scope));
-        const history = section("History"), latest = section("Recent activity");
+        const history = section("History", action("Browse project experiences", () => move("learning"), "text-button")), latest = section("Recent activity");
         if (s.scope !== "global") page.append(history);
         page.append(latest);
         await Promise.all([
@@ -449,9 +459,27 @@ async function mountWorkspace(api, local) {
         const recall = event.kind === "context_emitted";
         item.append(icon(recall ? "search" : "repeat"),
           element("strong", displayType(event.kind.replaceAll("_", " "))),
-          element("p", recall ? event.count + " included · " + event.bytes + " bytes · " + event.source
+          element("p", recall ? (event.count || 0) + " included · " + (event.bytes || 0) + " bytes · " + event.source
             : "Reviewed revision " + event.revision),
           element("small", [timeLabel(event.at), event.session_id].filter(Boolean).join(" · ")));
+        if (recall && event.session_id && event.session_id === status.binding.session_id && scope().include_global) {
+          const detail = element("div");
+          const show = action("Inspect emitted recall receipt", async () => {
+            show.disabled = true;
+            try {
+              const data = await api("automation", {});
+              if (!current()) return;
+              detail.replaceChildren(data.last && event.id === data.last_activity_id
+                ? emittedReceipt(data.last)
+                : element("p", "Only the activity summary is retained for this emission."));
+            } catch (error) {
+              if (current()) detail.textContent = error.message;
+            } finally {
+              show.disabled = false;
+            }
+          }, "text-button");
+          item.append(show, detail);
+        }
         rows.append(item);
       }
       if (batch.next_cursor) {

@@ -29,6 +29,18 @@ func adviseCommand(o *options, flags *flag.FlagSet, args []string) (any, error) 
 	if selected != request.Scope {
 		return nil, protocol.NewError("INVALID_SCOPE", "Select the project named in the task file.")
 	}
+	operation, body := taskAdviceOperation(request)
+	if err := body.Validate(); err != nil {
+		return nil, err
+	}
+	db, err := databasePath(o.db)
+	if err != nil {
+		return nil, err
+	}
+	return callDaemon[protocol.TaskAdviceResult](context.Background(), db, operation, body)
+}
+
+func taskAdviceOperation(request protocol.ProcedureAdviceRequest) (string, interface{ Validate() error }) {
 	var body interface{ Validate() error } = request.TaskAdviceRequest
 	operation := "task-advice-v1"
 	switch {
@@ -40,12 +52,5 @@ func adviseCommand(o *options, flags *flag.FlagSet, args []string) (any, error) 
 	case request.IncludeGlobal:
 		operation = "task-transfer-advice-v1"
 	}
-	if err := body.Validate(); err != nil {
-		return nil, err
-	}
-	db, err := databasePath(o.db)
-	if err != nil {
-		return nil, err
-	}
-	return callDaemon[protocol.TaskAdviceResult](context.Background(), db, operation, body)
+	return operation, body
 }

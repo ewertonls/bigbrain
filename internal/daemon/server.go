@@ -176,8 +176,11 @@ func (s *serverState) beginRequest() bool {
 func (s *serverState) routes() http.Handler {
 	return s.routesWithLearning(
 		learningRoute{"evidence-record-v1", operation(s, s.database.RecordEvidence)},
+		learningRoute{"evidence-read-v1", operation(s, s.database.ReadEvidence)},
 		learningRoute{"experience-start-v1", operation(s, s.database.StartExperience)},
 		learningRoute{"experience-read-v1", operation(s, s.database.ReadExperience)},
+		learningRoute{"experience-list-v1", operation(s, s.database.ListExperiences)},
+		learningRoute{"experience-inspect-v1", operation(s, s.database.InspectExperience)},
 		learningRoute{"learning-prepare-v1", operation(s, s.database.PrepareLearning)},
 		learningRoute{"learning-submit-v1", operation(s, s.database.SubmitLearning)},
 		learningRoute{"procedure-submit-v1", operation(s, s.database.SubmitProcedure)},
@@ -232,7 +235,7 @@ type learningRoute struct {
 // capability available on this build.
 func learningAccess(name string) string {
 	switch name {
-	case "experience-read-v1", "application-read-v1", "learning-prepare-v1", "knowledge-read-v1", "knowledge-read-structured-v1", "knowledge-restore-prepare-v1",
+	case "experience-read-v1", "experience-list-v1", "experience-inspect-v1", "evidence-read-v1", "application-read-v1", "learning-prepare-v1", "knowledge-read-v1", "knowledge-read-structured-v1", "knowledge-restore-prepare-v1",
 		"knowledge-publication-preview-v1", "knowledge-notices-v1", "task-advice-v1", "task-transfer-advice-v1",
 		"preference-read-v1", "task-preference-advice-v1", "task-procedure-advice-v1":
 		return "read"

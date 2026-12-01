@@ -665,6 +665,53 @@ summary {
   width: 100%;
   accent-color: var(--ink);
 }
+.learning-record {
+  border-left: 2px solid var(--line);
+  padding-left: 14px;
+  margin: 14px 0;
+}
+.learning-view .learning-record > button,
+.learning-view > button {
+  display: block;
+  margin-block: 6px;
+}
+.learning-links,
+.briefing-limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-block: 8px;
+}
+.briefing-form,
+.briefing-form label {
+  display: grid;
+  gap: 5px;
+}
+.briefing-form {
+  gap: 12px;
+  max-width: 640px;
+}
+.briefing-form button {
+  justify-self: start;
+}
+.briefing-form textarea {
+  min-height: 4em;
+  resize: vertical;
+}
+.fact-inputs {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px),1fr));
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  margin: 8px 0;
+}
+.learning-view pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 [hidden] {
   display: none!important;
 }

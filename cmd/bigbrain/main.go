@@ -604,7 +604,11 @@ func helpText(flags *flag.FlagSet) string {
 	case "bigbrain":
 		out.WriteString(overview)
 	case "experience":
-		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
+		out.WriteString("Usage: bigbrain experience start | list | read | inspect | attempt | outcome [flags]\n")
+	case "experience list":
+		out.WriteString("Usage: bigbrain experience list [--cursor CURSOR] [--limit N] [flags]\n")
+	case "experience inspect":
+		out.WriteString("Usage: bigbrain experience inspect --id ID [flags]\n")
 	case "advise":
 		out.WriteString("Usage: bigbrain advise --task FILE [--project ID | --current-project]\n\nInclude a preference query to resolve an explicit user default. Include procedure_parameters to preview reviewed steps and checks. Use {} when no parameter values are available.\n")
 	case "preference":

@@ -60,6 +60,9 @@ For example, save the following request in `reconciliation.json` and run `bigbra
 | Read capability | Additional fields | Result object |
 | --- | --- | --- |
 | `experience-read-v1` | `id` | `{experience,attempts,assessments,applications,evidence_ids,truncated}`, scoped to that episode. Application entries are event records. |
+| `experience-list-v1` | Optional `cursor, limit` | Project episodes in descending recording order with ID as the tie-breaker. Each row contains `id, task_id, goal, started_at`. Pass the returned `next_cursor` in the same project to continue. |
+| `experience-inspect-v1` | `id` | The episode timeline plus `candidates` and `candidates_truncated`. An accepted proposal links to its reviewed ordinal. Opening that link can show a superseded revision. |
+| `evidence-read-v1` | `id` | One project-scoped source from the synthesis projection, including recorded origin, execution receipt and invalidation when available. Deleted or inaccessible evidence is unavailable. |
 | `task-transfer-advice-v1` | The same saved task as `task-advice-v1`, with `include_global:true` for public guidance | Public items include `transfer_results` for the requesting project and exact ordinal. The CLI negotiates this read when global lookup is enabled. Clients using the original advice route keep its byte budget and response shape. |
 | `application-read-v1` | `application_id,event_id` strings. Set exactly one, pass an empty string for the other. | `{events}`. The selected event or the complete scoped decision (at most two events, predecessor first), including each event’s current state marker. |
 | `learning-prepare-v1` | `experience_id,base` (null or the proposal's expected family/revision pair) | `{experience_id,base,records,source_snapshot,truncated}`. Supply visible evidence, attempts, assessments and relevant reviews/conflicts as tagged records. A truncated bundle cannot authorize submission. |

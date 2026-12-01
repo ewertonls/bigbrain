@@ -66,6 +66,12 @@ contains a per-launch secret. Search, review and automation run entirely on
 loopback; no Node runtime or MCP companion is required. End the foreground
 viewer with Ctrl-C. The optional [desktop Explorer panel](#open-explorer-beside-a-desktop-conversation) uses a separate MCP registration. Memory review is read-only by default.
 
+Open **Learning** in a bound project to inspect a task's attempts, assessments, source records and candidate reviews. An application receipt links to the exact revision used and preserves its original context fingerprint. **Preview briefing** evaluates the task against current knowledge and reports the delivered text size, omissions and retrieval fallback. Opening either view leaves recorded use and the last emitted recall receipt intact. **Activity** links to the retained receipt for the matching session and emission.
+
+The same project timeline is available with `bigbrain experience list --current-project` and `bigbrain experience inspect --current-project --id ID`. A recorded check shows its assessor and artifact reference. The viewer reports whether a regular file exists within the bound workspace at inspection time. Historical verification comes from the stored check receipt.
+
+`make test-integration` exercises the HTTP and panel reads. With Node Playwright and Chromium installed, run `python3 -B tests/acceptance/explorer_learning.py build/bigbrain --browser` to traverse the same two episodes using the keyboard. Set `CHROMIUM_EXECUTABLE` to use an existing Chromium installation.
+
 To update, finish outstanding work, shut down the old daemon with the old
 binary and its original DB selection, then replace the entire native package.
 Refresh Git sources with `codex plugin marketplace upgrade bigbrain-local` (or

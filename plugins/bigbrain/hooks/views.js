@@ -1,6 +1,7 @@
 import { brand, color, diagram, short } from './network.js'
 import { modelControls } from './models.js'
 import { draftDetail } from './review.js'
+import { learningView } from './learning.js'
 
 const titleCase = (value) => value ? value[0].toUpperCase() + value.slice(1) : 'Memory'
 const caption = (item) => item.text || item.excerpt || item.id
@@ -56,7 +57,7 @@ export function draw($, event, p, run, reopen) {
   const a = p.actions
   const project = p.binding.scope.replace(/^project:/, '')
   const scopeTitle = p.scope === 'global' ? 'Global' : project
-  const tab = ({ detail: 'memories' })[p.page] || p.page
+  const tab = ({ detail: 'memories', episode: 'learning' })[p.page] || p.page
   const goGraph = (id) => {
     p.trail = []
     return a.graph(id)
@@ -99,7 +100,7 @@ export function draw($, event, p, run, reopen) {
     }, { value: 'global', label: 'Global only' }], a.scope),
   ])
   const tabs = between(
-    ['overview', 'memories', 'graph', 'activity'].map((name) =>
+    ['overview', 'memories', 'graph', ...(p.scope === 'global' ? [] : ['learning']), 'activity'].map((name) =>
       button(name, titleCase(name), () => name === 'graph' ? goGraph() : a[name](), {
         dimColor: tab !== name,
         children: txt(titleCase(name), { weight: tab === name ? 'semibold' : 'regular' }),
@@ -347,6 +348,8 @@ export function draw($, event, p, run, reopen) {
         if (node.id !== p.seed) body.push(button('follow', 'Explore neighbors', () => a.follow(node.id)))
       }
     }
+  } else if (p.page === 'learning' || p.page === 'episode') {
+    body.push(...learningView(p, { heading, txt, muted, button, fact }))
   } else if (p.page === 'activity') {
     body.push(heading('Brain activity'))
     if (p.scope !== 'global') {
@@ -360,6 +363,12 @@ export function draw($, event, p, run, reopen) {
           txt(event.kind === 'context_emitted' ? event.count + ' included · ' + event.bytes + ' bytes · ' + event.source
             : 'Reviewed revision ' + event.revision),
           muted([time(event.at), event.session_id].filter(Boolean).join(' · ')),
+          ...(event.kind === 'context_emitted' && event.session_id === p.session && event.id &&
+            event.id === p.activityRecall?.last_activity_id && p.activityRecall.last
+            ? [button('receipt-' + event.id, 'Inspect emitted receipt', () => {
+              p.selectedRecall = p.activityRecall.last
+              p.page = 'receipt'
+            })] : []),
         ]))
       }
       if (p.historyError) body.push(txt(p.historyError))
@@ -377,6 +386,11 @@ export function draw($, event, p, run, reopen) {
       )
     }
     if (!p.events.length && !p.recentErrors.length) body.push(muted('No recorded activity in this scope.'))
+  } else if (p.page === 'receipt') {
+    const r = p.selectedRecall
+    body.push(button('back-activity', '‹ Activity', () => a.activity(p.activitySession)),
+      heading('Emitted recall receipt'), fact('Delivered', time(r.at)), fact('UTF-8 bytes', r.bytes),
+      fact('Content hash', r.hash), ...(r.memories || []).map((m) => txt(m.id + ' · ' + m.hash)))
   } else if (p.page === 'settings') {
     body.push(heading('Settings'), muted(p.scope === 'global' ? 'Global settings' : p.binding.scope))
     if (p.modelStatus) body.push(...modelControls(p, { heading, txt, muted, button, select, col, row,

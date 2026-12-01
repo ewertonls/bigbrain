@@ -83,19 +83,19 @@ func (h *episodeHistory) append(dst *[]json.RawMessage, record any, evidence []s
 	return true, nil
 }
 
-func (s *Store) loadEpisodeHistory(r protocol.ExperienceReadRequest, result *protocol.ExperienceReadResult, forBundle bool) error {
+func (s *Store) loadEpisodeHistory(r protocol.ExperienceReadRequest, result *protocol.ExperienceReadResult, forBundle bool, maxBytes int) error {
 	var base bytes.Buffer
 	if err := protocol.Encode(&base, result, nil); err != nil {
 		return err
 	}
-	h := episodeHistory{result: result, remaining: protocol.MaxLearningResponseBytes - base.Len(), seenEvidence: make(map[string]bool)}
+	h := episodeHistory{result: result, remaining: maxBytes - base.Len(), seenEvidence: make(map[string]bool)}
 	for _, id := range result.EvidenceIDs {
 		h.seenEvidence[id] = true
 	}
 	params := map[string]any{"scope": r.Scope, "id": r.ID}
 	// Small native result pages avoid materializing the entire history in Go.
 	// The single daemon connection serializes the read across these queries.
-	if err := s.scanEpisodeRows(episodeAttempts+`RETURN a.payload,a.evidence_ids
+	if err := s.scanEpisodeRows(episodeAttempts+`RETURN a.payload,a.evidence_ids,a.id
 ORDER BY CAST(a.recorded_at AS TIMESTAMP_NS),a.id`, params, func(row []any) (bool, error) {
 		var a protocol.AttemptRecord
 		payload, ok := row[0].(string)
@@ -104,6 +104,9 @@ ORDER BY CAST(a.recorded_at AS TIMESTAMP_NS),a.id`, params, func(row []any) (boo
 		}
 		if err := json.Unmarshal([]byte(payload), &a); err != nil {
 			return false, err
+		}
+		if a.Scope != r.Scope || a.ExperienceID != r.ID || a.ID != row[2] {
+			return false, errors.New("invalid stored attempt ownership")
 		}
 		var err error
 		a.EvidenceIDs, err = storedEvidenceIDs(row[1])
@@ -124,7 +127,7 @@ ORDER BY CAST(a.recorded_at AS TIMESTAMP_NS),a.id`, params, func(row []any) (boo
 			query += " WITH o WHERE " + effective + " "
 			effectiveColumn = "true"
 		}
-		err := s.scanEpisodeRows(query+`RETURN o.payload,o.verification_evidence_ids,o.utility_evidence_ids,`+effectiveColumn+` AS effective
+		err := s.scanEpisodeRows(query+`RETURN o.payload,o.verification_evidence_ids,o.utility_evidence_ids,`+effectiveColumn+` AS effective,o.id,o.target_kind,o.target_id
 ORDER BY CAST(o.recorded_at AS TIMESTAMP_NS),o.id`, params, func(row []any) (bool, error) {
 			var o protocol.OutcomeReadRecord
 			payload, ok := row[0].(string)
@@ -135,7 +138,7 @@ ORDER BY CAST(o.recorded_at AS TIMESTAMP_NS),o.id`, params, func(row []any) (boo
 			if err := json.Unmarshal([]byte(payload), &o.OutcomeRecord); err != nil {
 				return false, err
 			}
-			if o.Scope != r.Scope {
+			if o.Scope != r.Scope || o.ID != row[4] || o.TargetKind != row[5] || o.TargetID != row[6] {
 				return false, errors.New("invalid assessment ownership")
 			}
 			var err error
@@ -182,7 +185,8 @@ ORDER BY CAST(o.recorded_at AS TIMESTAMP_NS),o.id`, params, func(row []any) (boo
 			query += " AND ev.id=app.current_event_id AND app.application_id IN CAST($assessed AS STRING[]) "
 			params["assessed"] = slices.Sorted(maps.Keys(assessedApplications))
 		}
-		err := s.scanEpisodeRows(query+`RETURN ev.payload, ev.id=app.current_event_id AS current
+		err := s.scanEpisodeRows(query+`RETURN ev.payload,ev.id=app.current_event_id AS current,ev.id,ev.application_id,ev.state,app.knowledge_id,app.knowledge_revision,app.attempt_id,
+coalesce(app.knowledge_scope,app.scope)
 ORDER BY CAST(ev.recorded_at AS TIMESTAMP_NS),ev.previous_event_id IS NOT NULL,ev.id`, params, func(row []any) (bool, error) {
 			var event protocol.ApplicationReadRecord
 			payload, ok := row[0].(string)
@@ -193,7 +197,13 @@ ORDER BY CAST(ev.recorded_at AS TIMESTAMP_NS),ev.previous_event_id IS NOT NULL,e
 			if err := json.Unmarshal([]byte(payload), &event.ApplicationRecord); err != nil {
 				return false, err
 			}
-			if event.Scope != r.Scope || event.ExperienceID != r.ID {
+			knowledgeScope := event.KnowledgeScope
+			if knowledgeScope == "" {
+				knowledgeScope = r.Scope
+			}
+			if event.KnowledgeScope != "" && event.KnowledgeScope != "global" ||
+				event.Scope != r.Scope || event.ExperienceID != r.ID || event.ID != row[2] || event.ApplicationID != row[3] ||
+				event.State != row[4] || event.KnowledgeID != row[5] || event.KnowledgeRevision != row[6] || event.AttemptID != row[7] || knowledgeScope != row[8] {
 				return false, errors.New("invalid application event ownership")
 			}
 			event.Current = current

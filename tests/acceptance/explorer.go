@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,7 +17,7 @@ import (
 func verifyExplorerPanel(c cli) {
 	defer shutdown(c)
 	check(os.Mkdir(c.dir, 0700))
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	auto := startMCPClient(ctx, c, "--explorer-workspace", ".")
 	defer auto.Close()
@@ -25,6 +27,12 @@ func verifyExplorerPanel(c cli) {
 		return r
 	}
 	require(browse("global").IsError, "unconfigured workspace exposed global memories")
+	learningTools := []string{"explorer_experiences", "explorer_experience", "explorer_evidence", "explorer_application", "explorer_revision", "explorer_briefing"}
+	for _, name := range learningTools {
+		result, err := auto.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{"scope": "project:A"}})
+		check(err)
+		require(result.IsError, "unbound workspace exposed %s", name)
+	}
 	global, err := auto.CallTool(ctx, &mcp.CallToolParams{Name: "explorer_model_status", Arguments: map[string]any{"scope": "global"}})
 	check(err)
 	payload, err := json.Marshal(global.Meta["bigbrain"])
@@ -48,12 +56,12 @@ func verifyExplorerPanel(c cli) {
 	defer session.Close()
 	list, err := session.ListTools(ctx, nil)
 	check(err)
-	require(len(list.Tools) == 14, "panel registered unexpected tools: %v", list.Tools)
+	require(len(list.Tools) == 14+len(learningTools), "panel registered unexpected tools: %v", list.Tools)
 	var uri string
 	for _, tool := range list.Tools {
 		write := tool.Name == "explorer_model_edit" || tool.Name == "explorer_model_install" || tool.Name == "explorer_model_cancel"
 		require(tool.Annotations != nil && tool.Annotations.ReadOnlyHint != write, "unexpected write annotation for %s", tool.Name)
-		if strings.HasPrefix(tool.Name, "explorer_model_") || tool.Name == "explorer_activity" {
+		if strings.HasPrefix(tool.Name, "explorer_model_") || tool.Name == "explorer_activity" || slices.Contains(learningTools, tool.Name) {
 			meta, err := json.Marshal(tool.Meta)
 			check(err)
 			require(strings.Contains(string(meta), `"visibility":["app"]`), "model tool exposed outside the app: %s", tool.Name)
@@ -103,6 +111,9 @@ func verifyExplorerPanel(c cli) {
 	check(err)
 	require(!card.IsError && strings.Contains(string(raw), "docs/transport.md") && strings.Contains(string(raw), `"preview":true`), "missing contextual recall preview: %s", raw)
 	require(call("explorer_browse", map[string]any{"scope": "project:B"}).IsError, "browse allowed another project")
+	local := c
+	local.dir = workspace
+	verifyExplorerLearning(local, call)
 	for _, writable := range []bool{false, true} {
 		flags := []string{"--explorer-workspace", workspace, "--explorer-session", "panel-session"}
 		if writable {
@@ -160,5 +171,89 @@ func verifyExplorerPanel(c cli) {
 	require(call("explorer_query", q).IsError, "panel accepted another project")
 	check(os.WriteFile(filepath.Join(workspace, ".bigbrain-project"), []byte("B\n"), 0600))
 	require(call("explorer_query", q).IsError, "panel followed a changed project binding")
+	require(call("explorer_experiences", map[string]any{"scope": "project:B"}).IsError, "experience list followed a changed binding")
 	require(browse("project:B").IsError, "automatic Explorer followed a changed project binding")
+}
+
+// Exercise each app-only read against the same scoped native data and retain
+// a before/after graph snapshot, including receipt rows and edge usage counts.
+func verifyExplorerLearning(c cli, call func(string, any) *mcp.CallToolResult) {
+	t := revisionTrial{cli: c, pin: status(c).DatabaseID}
+	check(os.WriteFile(filepath.Join(c.db, "review-policy.json"), []byte(`{"policy_version":"panel-v1","grants":[{"scope":"project:A","reviewer":"reader","reviewer_origin":"authorized_agent","knowledge_kinds":["warning"]}]}`), 0600))
+	draft := t.propose("panel-source", "Ship the external resource file with each Linux package.", nil)
+	family := write(c, t.command("learning", "review", "panel-approve", protocol.KnowledgeQualifyRequest{
+		Scope: revisionScope, Key: "panel-approve", ProposalID: draft.id, SourceSnapshot: draft.snapshot, Decision: "accept",
+		Rationale: "The relocated reader requires its resource.", ReviewAttribution: protocol.ReviewAttribution{
+			Reviewer: "reader", PolicyVersion: "panel-v1", ReviewedAt: revisionTime},
+	})...).ID
+	checkUse := t.applyFirstRevision(t.checkAdvice(family, 1, draft.statement))
+	native := func(args ...string) json.RawMessage { return decode[json.RawMessage](c.run(args...)) }
+	app := native("application", "read", "--project", "A", "--id", "target-install")
+	var use protocol.ApplicationReadResult
+	check(json.Unmarshal(app, &use))
+	event := use.Events[0]
+	timeline := native("experience", "inspect", "--project", "A", "--id", event.ExperienceID)
+	var detail protocol.ExperienceInspectResult
+	check(json.Unmarshal(timeline, &detail))
+	var episode protocol.ExperienceRecord
+	check(json.Unmarshal(detail.Experience, &episode))
+	require(len(detail.Applications) == 1 && len(detail.Assessments) > 0 && len(detail.EvidenceIDs) > 0, "incomplete applied episode fixture")
+	task := protocol.TaskAdviceRequest{Scope: revisionScope, TaskID: episode.TaskID, Goal: episode.Goal, Context: episode.Context,
+		ContextOrigins: episode.ContextOrigins, MaxContentBytes: 8192, MaxItems: 5}
+	// A value one above JavaScript's safe range makes a float conversion
+	// observable in the native context fingerprint, even without a procedure.
+	bindings := protocol.ProcedureBindings{"line_count": json.Number("9007199254740993")}
+	explicit := protocol.ProcedureAdviceRequest{TaskAdviceRequest: task, ProcedureParameters: &bindings}
+	advice := native("advise", "--project", "A", "--task", saveLearningRequest(c.db+"-panel-intent.json", explicit))
+	read := protocol.ExperienceReadRequest{Scope: revisionScope, ID: event.ExperienceID}
+	candidate := native("experience", "inspect", "--project", "A", "--id", draft.episode)
+	list := native("experience", "list", "--project", "A", "--limit", "1")
+	revision := native("knowledge", "read", "--project", "A", "--id", family, "--revision", "1")
+	ordinal := int64(1)
+	stored := map[string]any{"scope": revisionScope, "experience_id": read.ID, "include_global": false,
+		"max_content_bytes": 8192, "max_items": 5, "procedure_parameters": bindings}
+	shutdown(c)
+	before := snapshot(c)
+	for _, test := range []struct {
+		name string
+		req  any
+		want json.RawMessage
+	}{
+		{"experiences", protocol.ExperienceListRequest{Scope: revisionScope, Limit: 1}, list},
+		{"experience", read, timeline},
+		{"experience", protocol.ExperienceReadRequest{Scope: revisionScope, ID: draft.episode}, candidate},
+		{"application", protocol.ApplicationReadRequest{Scope: revisionScope, EventID: event.ID}, app},
+		{"revision", protocol.KnowledgeReadRequest{Scope: revisionScope, KnowledgeID: family, Revision: &ordinal}, revision},
+		{"revision", map[string]any{"scope": revisionScope, "knowledge_id": family, "revision": ordinal, "include_global": true, "knowledge_scope": revisionScope}, revision},
+		{"briefing", explicit, advice},
+		{"briefing", stored, advice},
+	} {
+		result := call("explorer_"+test.name, test.req)
+		var want any
+		check(json.Unmarshal(test.want, &want))
+		require(!result.IsError && reflect.DeepEqual(result.Meta["bigbrain"], want), "%s differs from the native reader: %+v", test.name, result)
+		require(result.StructuredContent == nil && len(result.Content) == 1 && result.Content[0].(*mcp.TextContent).Text == "BigBrain view ready.", "panel %s exposed private data to model content", test.name)
+		input, err := json.Marshal(test.req)
+		check(err)
+		var other map[string]json.RawMessage
+		check(json.Unmarshal(input, &other))
+		other["scope"] = json.RawMessage(`"project:B"`)
+		require(call("explorer_"+test.name, other).IsError, "panel %s accepted another project", test.name)
+	}
+	proof := protocol.ExperienceReadRequest{Scope: revisionScope, ID: detail.EvidenceIDs[0]}
+	evidence := call("explorer_evidence", proof)
+	require(!evidence.IsError && evidence.Meta["bigbrain"] != nil, "panel original unavailable: %+v", evidence)
+	proof.Scope = "project:B"
+	require(call("explorer_evidence", proof).IsError, "panel evidence accepted a foreign project")
+	require(call("explorer_revision", protocol.KnowledgeReadRequest{Scope: revisionScope, KnowledgeID: family}).IsError, "panel followed the current head without an ordinal")
+	// A dangling citation to a withdrawn global revision cannot resolve to a
+	// private family that happens to have the same imported identifier.
+	require(call("explorer_revision", map[string]any{"scope": revisionScope, "knowledge_id": family, "revision": ordinal,
+		"include_global": true, "knowledge_scope": "global"}).IsError, "a missing public revision resolved to a private homonym")
+	stored["goal"] = "Unexpected task override"
+	require(call("explorer_briefing", stored).IsError, "panel mixed an experience receipt with invented task facts")
+	checkUse()
+	require(reflect.DeepEqual(native("experience", "inspect", "--project", "A", "--id", read.ID), timeline), "panel reads changed experience or assessment receipts")
+	shutdown(c)
+	require(reflect.DeepEqual(before, snapshot(c)), "Explorer learning reads changed memories, evidence weights or write receipts")
 }

@@ -62,6 +62,7 @@ func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser,
 		return map[string]any{"binding": map[string]any{"scope": b.Scope, "include_global": b.IncludeGlobal, "session_id": b.Session, "models_only": b.ModelsOnly}, "daemon": status.Daemon}, nil
 	})
 	appOnly := mcp.Meta{"ui": map[string]any{"visibility": []string{"app"}}}
+	addExplorerLearningTools(server, &v, appOnly)
 	for _, spec := range viewerModelTools {
 		tool := &mcp.Tool{Name: "explorer_" + spec.name, Description: spec.description, Meta: appOnly,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !spec.write}}

@@ -181,6 +181,8 @@ func (v *viewer) api(ctx context.Context, r *http.Request) (any, error) {
 	}
 	b := v.binding
 	switch r.URL.Path {
+	case "/api/experiences", "/api/experience", "/api/evidence", "/api/application", "/api/briefing", "/api/revision":
+		return v.learningRead(ctx, strings.TrimPrefix(r.URL.Path, "/api/"), r.Body)
 	case "/api/automation", "/api/preview", "/api/policy":
 		return v.automation(ctx, b, r)
 	case "/api/drafts", "/api/edit", "/api/save", "/api/dismiss":

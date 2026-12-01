@@ -28,6 +28,10 @@ func learningOperation(group, action string) string {
 		return "outcome-assess-v1"
 	case "experience read":
 		return "experience-read-v1"
+	case "experience list":
+		return "experience-list-v1"
+	case "experience inspect":
+		return "experience-inspect-v1"
 	case "learning prepare":
 		return "learning-prepare-v1"
 	case "learning submit":
@@ -89,12 +93,28 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	if group.Name() == "preference" {
 		flags.BoolVar(&scope.global, "global", false, "select global user preferences")
 	}
-	if operation == "experience-read-v1" {
+	if operation == "experience-list-v1" {
+		var req protocol.ExperienceListRequest
+		flags.StringVar(&req.Cursor, "cursor", "", "cursor from the previous experience page")
+		flags.IntVar(&req.Limit, "limit", protocol.DefaultQueryLimit, "maximum experiences to list")
+		path, err := o.parseDataRequest(flags, args, &scope, &req.Scope, &req)
+		if err != nil {
+			return parseError(flags, err)
+		}
+		if req.Limit < 1 {
+			return nil, invalid("Pass a page limit from 1 to 100.")
+		}
+		return callDaemon[protocol.ExperienceListResult](context.Background(), path, operation, req)
+	}
+	if operation == "experience-read-v1" || operation == "experience-inspect-v1" {
 		var req protocol.ExperienceReadRequest
 		flags.StringVar(&req.ID, "id", "", "experience `ID` (required)")
 		path, err := o.parseDataRequest(flags, args, &scope, &req.Scope, &req)
 		if err != nil {
 			return parseError(flags, err)
+		}
+		if operation == "experience-inspect-v1" {
+			return callDaemon[protocol.ExperienceInspectResult](context.Background(), path, operation, req)
 		}
 		return callDaemon[protocol.ExperienceReadResult](context.Background(), path, operation, req)
 	}

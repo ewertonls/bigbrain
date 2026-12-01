@@ -1,12 +1,14 @@
 import { request, startDaemon } from './viewer.js'
 import { modelActions } from './models.js'
 import { neighborhood } from './network.js'
+import { learningActions } from './learning.js'
 
 // Each controller belongs to one open pane. All reads use the same selection;
 // draft and policy operations stay pinned to the originating session.
 export function workspace($, p) {
   const api = (op, args) => request($, p, op, args)
   const models = modelActions(p, api)
+  const learn = learningActions(p, api)
   const read = (op, args) =>
     api(op, {
       scope: p.scope === 'global' ? 'global' : p.binding.scope,
@@ -72,6 +74,7 @@ export function workspace($, p) {
       p.scope === 'combined' ? api('automation', {}) : null,
     ])
     const first = page.status === 'fulfilled' ? page.value : null
+    p.activityRecall = hooks.status === 'fulfilled' ? hooks.value : null
     p.historyError = page.status === 'rejected' ? page.reason.message : ''
     p.activitySession = session
     p.activitySessions = [...new Set([session, ...(first?.sessions || [])])].filter(Boolean)
@@ -108,6 +111,8 @@ export function workspace($, p) {
   }
   return {
     models,
+    learn,
+    learning: () => learn.list(),
     async start() {
       await startDaemon($, p)
       await settings()
@@ -134,6 +139,7 @@ export function workspace($, p) {
       if (page === 'settings') return settings()
       if (page === 'graph') return graph()
       if (page === 'activity') return activity()
+      if (['episode', 'learning'].includes(page) && value !== 'global') return learn.list()
       return overview()
     },
     detail(memory) {
