@@ -84,15 +84,22 @@ func (s *Store) saveQualificationReview(event protocol.QualificationReview, prop
 }
 
 func (s *Store) checkQualification(c *protocol.CandidateHistory, selection bundleSelection) error {
+	_, err := s.qualifiedSourceSnapshot(c, selection, c.SourceSnapshot)
+	return err
+}
+
+// The first review compares the frozen proposal snapshot. A separate
+// publication review prepares the current material and freezes a new digest.
+func (s *Store) qualifiedSourceSnapshot(c *protocol.CandidateHistory, selection bundleSelection, expectedSnapshot string) (string, error) {
 	if c.ExperienceID == nil || int64(len(c.SupportingEvidenceIDs)) != c.RequiredSupportCount ||
 		int64(len(c.ContraryEvidenceIDs)) != c.RequiredContraryCount {
-		return protocol.NewError("STALE_SNAPSHOT", "The candidate has lost its source experience or one of its citations.")
+		return "", protocol.NewError("STALE_SNAPSHOT", "The candidate has lost its source experience or one of its citations.")
 	}
 	// Reuse the submission contract to recheck the complete stored claim,
 	// including typed conditions and an actual verification recipe.
 	proposal := protocol.LearningSubmitRequest{Key: "_", ExperienceID: *c.ExperienceID, KnowledgeProposal: c.KnowledgeProposal}
 	if err := proposal.Validate(); err != nil {
-		return protocol.NewError("REVIEW_REQUIRED", "The candidate needs valid applicability, evidence and a verification recipe.")
+		return "", protocol.NewError("REVIEW_REQUIRED", "The candidate needs valid applicability, evidence and a verification recipe.")
 	}
 	// Direct disputes and supersession can name the candidate itself, which
 	// did not yet exist in the pre-submission bundle.
@@ -106,17 +113,17 @@ AND (review.review_outcome='disputed' OR (claim.id IN CAST($positive AS STRING[]
    OR (review.review_superseding_side='contrary' AND edge.kind='supporting_claim'))))
 RETURN review.id LIMIT 1;`, map[string]any{"scope": c.Scope, "claims": claims, "positive": positive})
 	if err != nil {
-		return err
+		return "", err
 	}
 	if len(rows) != 0 {
-		return protocol.NewError("REVIEW_REQUIRED", "A recorded dispute or superseding claim requires resolution before qualification.")
+		return "", protocol.NewError("REVIEW_REQUIRED", "A recorded dispute or superseding claim requires resolution before qualification.")
 	}
 	bundle, err := s.prepareLearning(protocol.LearningPrepareRequest{Scope: c.Scope, ExperienceID: *c.ExperienceID, Base: c.Base}, selection)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if bundle.Truncated || bundle.SourceSnapshot != c.SourceSnapshot {
-		return protocol.NewError("STALE_SNAPSHOT", "The original material changed. Prepare current evidence for a new candidate.")
+	if bundle.Truncated || expectedSnapshot != "" && bundle.SourceSnapshot != expectedSnapshot {
+		return "", protocol.NewError("STALE_SNAPSHOT", "The original material changed. Prepare current evidence for a new candidate.")
 	}
 	// A partial or legacy association cannot turn an intended task goal into
 	// an observation. Only emitted, current originals may support a revision.
@@ -125,10 +132,10 @@ RETURN review.id LIMIT 1;`, map[string]any{"scope": c.Scope, "claims": claims, "
 	for _, raw := range bundle.Records {
 		var item struct{ Kind, ID, Status, Origin string }
 		if err := json.Unmarshal(raw, &item); err != nil {
-			return err
+			return "", err
 		}
 		if item.Kind == "experience" && item.ID == *c.ExperienceID && item.Status != "active" {
-			return protocol.NewError("STALE_SNAPSHOT", "The source experience is no longer active.")
+			return "", protocol.NewError("STALE_SNAPSHOT", "The source experience is no longer active.")
 		}
 		if item.Kind == "evidence" && item.Status == "active" {
 			current[item.ID] = true
@@ -139,13 +146,13 @@ RETURN review.id LIMIT 1;`, map[string]any{"scope": c.Scope, "claims": claims, "
 	}
 	for _, id := range slices.Concat(c.SupportingEvidenceIDs, c.ContraryEvidenceIDs) {
 		if !current[id] {
-			return protocol.NewError("STALE_SNAPSHOT", "A cited original is no longer current in the source bundle.")
+			return "", protocol.NewError("STALE_SNAPSHOT", "A cited original is no longer current in the source bundle.")
 		}
 	}
 	if !observations {
-		return protocol.NewError("REVIEW_REQUIRED", "At least one original supporting observation is required.")
+		return "", protocol.NewError("REVIEW_REQUIRED", "At least one original supporting observation is required.")
 	}
-	return nil
+	return bundle.SourceSnapshot, nil
 }
 
 func candidateRevision(c *protocol.CandidateHistory, family string, ordinal int64, review protocol.ReviewAttribution) protocol.KnowledgeRevision {

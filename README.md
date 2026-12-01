@@ -660,6 +660,44 @@ To restore revision 1, run `bigbrain --json --db "$db" knowledge prepare-restore
 
 ## Publish a lesson and apply it in another project
 
+### Publish a reviewed revision
+
+Prepare a public version of the current lesson or warning. Write out the public statement, applicability, exceptions, verification steps, citation and review attribution. Use a reviewer name and a source that may appear in another project. For the package example, save the following as `preview.json`, substituting the private family ID and its current revision number.
+
+```json
+{
+  "scope": "project:demo",
+  "knowledge_id": "FAMILY",
+  "expected_revision": 1,
+  "public_fields": {
+    "knowledge_kind": "warning",
+    "statement": "Launch the installed package after relocation.",
+    "applies_when": {"field":"build.linkage","op":"eq","value":"dynamic-native"},
+    "excluded_when": [{"field":"deployment.mode","op":"eq","value":"development"}],
+    "verification_recipe": ["Move the release to an empty directory and run its startup check."],
+    "approved_source": "Portable package guide, section 2",
+    "review": {"reviewer":"release-editor","policy_version":"transfer-v1","reviewed_at":"2026-11-02T10:20:00Z"}
+  }
+}
+```
+
+Inspect every field of the preview in the originating project. The database owner can authorize a transfer reviewer in `publication-policy.json` in the selected database directory. Its `policy_version`, `grants` and file permissions follow the local review policy format. For the example, use policy version `transfer-v1` and grant `{"scope":"project:demo","reviewer":"release-editor","reviewer_origin":"human","knowledge_kinds":["warning"]}`. The local qualification grant and the transfer grant are independent.
+
+```sh
+bigbrain --json --db "$db" knowledge preview-publication --project demo --request preview.json > reviewed.json
+jq -e '.result.public_fields' reviewed.json
+jq --arg key "publish-reviewed-warning" --slurpfile review reviewed.json \
+  '. + {key:$key,source_snapshot:$review[0].result.source_snapshot,public_fields:$review[0].result.public_fields}' \
+  preview.json > publish.json
+public=$(bigbrain --json --db "$db" knowledge publish --project demo --database-id "$database_id" \
+  --request publish.json --approve | jq -er '.result.id')
+bigbrain --json --db "$db" knowledge read --project receiver --include-global --id "$public"
+```
+
+The public family starts at revision 1. The origin owns the link to the private revision. A receiver can evaluate the approved conditions and run the public checks after the originating project erases its material. An explicit `knowledge delete --global` withdraws the public family.
+
+### Publish a text lesson
+
 Review the proposal in its project's history. Supply the exact text and
 source reference approved for sharing, then pass `--approve`. Publication
 creates a global `lesson` with its own ID. The `published_from` link

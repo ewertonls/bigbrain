@@ -207,13 +207,14 @@ func TestAdviceWithholdsMalformedImportWithoutLosingOtherRevisions(t *testing.T)
 	q := newQualificationFixture(t, nil)
 	r := adviceRequest("amber")
 	linux := protocol.Condition{Field: "target.os", Op: "eq", Value: "linux"}
-	for _, id := range []string{"good", "bad-recipe", "bad-grant"} {
+	for _, id := range []string{"good", "bad-recipe", "bad-grant", "oversized"} {
 		putAdviceFixture(t, q.db, r.Scope, id, "Amber package", linux, q.source)
 	}
 	spikeQuery(t, q.db, `MATCH (v:LearningRevision {id:'bad-recipe'}) SET v.payload=$bad;`, map[string]any{"bad": `{"statement":"Amber","verification_recipe":3}`})
 	spikeQuery(t, q.db, `MATCH (v:LearningReview {id:'bad-grant'}) SET v.payload=$bad;`, map[string]any{"bad": `{"decision":"accept","allowed_scope":"project:B"}`})
+	spikeQuery(t, q.db, `MATCH (v:LearningRevision {id:'oversized'}) SET v.payload=$padding + v.payload;`, map[string]any{"padding": strings.Repeat(" ", protocol.MaxLearningBytes)})
 	res, err := q.db.TaskAdvice(r)
-	if err != nil || len(res.Items) != 3 {
+	if err != nil || len(res.Items) != 4 {
 		t.Fatalf("partially imported page: %+v, %v", res, err)
 	}
 	for _, it := range res.Items {

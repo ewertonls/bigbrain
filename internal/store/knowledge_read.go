@@ -119,6 +119,9 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 	if !okID || !okState || !okData {
 		return result, errors.New("invalid stored knowledge revision")
 	}
+	if scope == "global" {
+		return publicKnowledgeRead(data, r.KnowledgeID, ordinal, lifecycle, row[3])
+	}
 	if err := json.Unmarshal([]byte(data), &result.Revision); err != nil {
 		return result, err
 	}
@@ -127,13 +130,6 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 	result.Revision.KnowledgeID, result.Revision.Revision = r.KnowledgeID, ordinal
 	result.Revision.Scope, result.Revision.Lifecycle = scope, lifecycle
 	result.SupportStatus = "unknown"
-	if scope == "global" {
-		if _, err := result.Revision.Review.Canonical(); err == nil {
-			result.Review, err = json.Marshal(result.Revision.Review)
-			return result, err
-		}
-		return result, nil
-	}
 	review, _, err := s.qualificationReview(scope, id)
 	if err != nil || review == nil {
 		return result, err
@@ -146,6 +142,38 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 		return result, err
 	}
 	result.SupportStatus, err = s.revisionSupportStatus(scope, id, row[3])
+	return result, err
+}
+
+// Public reads never traverse the origin. An incomplete historical record may
+// show its explicitly public text, citation and reviewer. Conditions contain
+// arbitrary JSON until validated, so only return them from a complete revision.
+func publicKnowledgeRead(data, family string, ordinal int64, lifecycle string, required any) (protocol.KnowledgeReadResult, error) {
+	result := protocol.KnowledgeReadResult{Revision: protocol.KnowledgeRevision{
+		KnowledgeID: family, Scope: "global", Revision: ordinal, Lifecycle: lifecycle,
+	}, SupportStatus: "unknown"}
+	var v protocol.KnowledgeRevision
+	if len(data) > protocol.MaxLearningBytes || json.Unmarshal([]byte(data), &v) != nil ||
+		v.Scope != "global" || v.KnowledgeID != family || v.Revision != ordinal || v.RevertRevision != nil ||
+		v.ContractVersion != 1 || v.Kind != "knowledge_revision" || v.Lifecycle != "qualified" || required != int64(0) {
+		return result, nil
+	}
+	if _, err := v.Review.Canonical(); err != nil {
+		return result, nil
+	}
+	if v.KnowledgeKind != "lesson" && v.KnowledgeKind != "warning" {
+		return result, nil
+	}
+	if v.ValidateAdviceContent() == nil {
+		result.Revision = v
+		result.Revision.Lifecycle = lifecycle
+		result.SupportStatus = "current"
+	} else {
+		result.Revision.ContractVersion, result.Revision.Kind, result.Revision.KnowledgeKind = v.ContractVersion, v.Kind, v.KnowledgeKind
+		result.Revision.Statement, result.Revision.ApprovedSource, result.Revision.Review = v.Statement, v.ApprovedSource, v.Review
+	}
+	review, err := json.Marshal(v.Review)
+	result.Review = review
 	return result, err
 }
 

@@ -40,6 +40,10 @@ func learningOperation(group, action string) string {
 		return "knowledge-restore-prepare-v1"
 	case "knowledge revise":
 		return "knowledge-revise-v1"
+	case "knowledge preview-publication":
+		return "knowledge-publication-preview-v1"
+	case "knowledge publish":
+		return "knowledge-publish-v1"
 	case "knowledge delete":
 		return "knowledge-delete-v1"
 	}
@@ -149,7 +153,11 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 		return callDaemon[protocol.LearningPrepareResult](context.Background(), path, operation, req)
 	}
 
-	file := flags.String("request", "", "saved JSON request `FILE` including scope and idempotency key")
+	file := flags.String("request", "", "saved JSON request `FILE` for the selected scope")
+	var approve bool
+	if operation == "knowledge-publish-v1" {
+		flags.BoolVar(&approve, "approve", false, "approve publishing the exact previewed public fields")
+	}
 	var expectedDB string
 	flags.Func("database-id", "require the database `ID` from a prior status response", func(id string) error {
 		if id == "" {
@@ -162,7 +170,10 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 		return parseError(flags, err)
 	}
 	if *file == "" {
-		return nil, invalid("Save the complete JSON request with its key and pass --request FILE.")
+		return nil, invalid("Save the complete JSON request and pass --request FILE.")
+	}
+	if operation == "knowledge-publish-v1" && !approve {
+		return nil, invalid("Review the public fields with knowledge preview-publication, then pass --approve to publish them.")
 	}
 	selected, err := scope.resolve(flags)
 	if err != nil {
@@ -171,6 +182,12 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "knowledge-publication-preview-v1":
+		r := new(protocol.KnowledgePublicationPreviewRequest)
+		req, savedScope = r, &r.Scope
+	case "knowledge-publish-v1":
+		r := new(protocol.KnowledgePublishRequest)
+		req, savedScope = r, &r.Scope
 	case "knowledge-revise-v1":
 		r := new(protocol.KnowledgeReviseRequest)
 		req, savedScope = r, &r.Scope
@@ -199,7 +216,7 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 		r := new(protocol.ExperienceStartRequest)
 		req, savedScope = r, &r.Scope
 	default:
-		return nil, invalid("Unknown learning write operation.")
+		return nil, invalid("Unknown learning operation.")
 	}
 	if err := readLearningFile(*file, req); err != nil {
 		return nil, err
@@ -231,6 +248,11 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	}
 	if expectedDB != "" && client.Status().DatabaseID != expectedDB {
 		return nil, protocol.NewError("DATABASE_MISMATCH", "The selected database has a different identity. Retry using the original --db and saved request.")
+	}
+	if operation == "knowledge-publication-preview-v1" {
+		var result protocol.KnowledgePublicationPreviewResult
+		err = client.Call(ctx, operation, req, &result)
+		return result, err
 	}
 	var result protocol.WriteResult
 	err = client.Call(ctx, operation, req, &result)

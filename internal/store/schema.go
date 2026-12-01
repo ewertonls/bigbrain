@@ -96,6 +96,11 @@ var migrations = [][]string{
 	{
 		"ALTER TABLE LearningRevision ADD search_terms STRING[];",
 	},
+	{
+		// The origin owns the derivation. Public reads use the approved
+		// revision itself, even after the originating revision is erased.
+		"CREATE REL TABLE LearningPublication(FROM LearningRevision TO LearningRevision, scope STRING);",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -170,6 +175,7 @@ func (s *Store) checkSchema() error {
 		"MATCH (h:LearningHead) RETURN h.knowledge_id, h.scope, h.revision LIMIT 0;",
 		"MATCH (r:LearningRevision) RETURN r.id, r.knowledge_id, r.scope, r.revision, r.lifecycle, r.required_support, r.payload LIMIT 0;",
 		"MATCH (:LearningRevision)-[s:LearningSupport]->(:Memory) RETURN s.scope LIMIT 0;",
+		"MATCH (:LearningRevision)-[p:LearningPublication]->(:LearningRevision) RETURN p.scope LIMIT 0;",
 	} {
 		if _, err := s.query(statement, nil); err != nil {
 			return protocol.NewError("DATABASE_INCOMPATIBLE", "The database is missing part of the BigBrain schema: "+err.Error())

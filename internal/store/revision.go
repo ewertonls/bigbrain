@@ -21,7 +21,7 @@ func (s *Store) ReviseKnowledge(request protocol.KnowledgeReviseRequest) (protoc
 	}
 	return s.write("knowledge-revise-v1", r.Scope, r.Key, "", body, func(id string) error {
 		base := protocol.KnowledgeBase{KnowledgeID: r.KnowledgeID, ExpectedRevision: r.ExpectedRevision}
-		if err := s.checkExpectedHead(r.Scope, base); err != nil {
+		if err := s.checkAdvancingHead(r.Scope, base); err != nil {
 			return err
 		}
 		head, err := s.reviewedRevisionForChange(r.Scope, base, "qualified")
@@ -81,7 +81,7 @@ func (s *Store) PrepareRestore(r protocol.KnowledgeRestorePrepareRequest) (proto
 		return result, err
 	}
 	base := protocol.KnowledgeBase{KnowledgeID: r.KnowledgeID, ExpectedRevision: r.ExpectedRevision}
-	if err := s.checkExpectedHead(r.Scope, base); err != nil {
+	if err := s.checkAdvancingHead(r.Scope, base); err != nil {
 		return result, err
 	}
 	earlier := protocol.KnowledgeBase{KnowledgeID: r.KnowledgeID, ExpectedRevision: r.RevertRevision}
@@ -112,8 +112,18 @@ func (s *Store) checkExpectedHead(scope string, base protocol.KnowledgeBase) err
 	if len(rows) != 1 {
 		return missingBundleBase()
 	}
-	if rows[0][0] != base.ExpectedRevision || base.ExpectedRevision == math.MaxInt64 {
+	if rows[0][0] != base.ExpectedRevision {
 		return protocol.NewError("STALE_REVISION", "Refresh the current head before preparing a new revision.")
+	}
+	return nil
+}
+
+func (s *Store) checkAdvancingHead(scope string, base protocol.KnowledgeBase) error {
+	if err := s.checkExpectedHead(scope, base); err != nil {
+		return err
+	}
+	if base.ExpectedRevision == math.MaxInt64 {
+		return protocol.NewError("STALE_REVISION", "This knowledge family has reached its highest revision.")
 	}
 	return nil
 }
@@ -174,32 +184,42 @@ func (s *Store) revisionCandidate(r protocol.KnowledgeReviseRequest, base protoc
 	if err != nil {
 		return nil, err
 	}
-	if old.supportStatus != "current" || old.proposal == "" {
-		return nil, protocol.NewError("STALE_SNAPSHOT", "The earlier revision needs its original proposal and current support to be restored.")
-	}
-	if err := s.checkRevisionConflicts(old.revision); err != nil {
+	c, err := s.reviewedOriginCandidate(old)
+	if err != nil {
 		return nil, err
 	}
-	c, err := s.candidateHistory(r.Scope, old.proposal, false)
+	c.Base, c.SourceSnapshot = &base, r.SourceSnapshot
+	return c, nil
+}
+
+// Recover the exact proposal and supporting originals for an approved
+// revision, including one which was restored from an earlier ordinal.
+func (s *Store) reviewedOriginCandidate(origin reviewedChangeBase) (*protocol.CandidateHistory, error) {
+	if origin.supportStatus != "current" || origin.proposal == "" {
+		return nil, protocol.NewError("STALE_SNAPSHOT", "The revision requires its original proposal and current support.")
+	}
+	if err := s.checkRevisionConflicts(origin.revision); err != nil {
+		return nil, err
+	}
+	c, err := s.candidateHistory(origin.revision.Scope, origin.proposal, false)
 	if err != nil {
 		return nil, err
 	}
 	// The payload supplies the earlier content and the proposal supplies the
 	// source episode and citations. Require those two records to still agree.
-	approved := candidateRevision(c, r.KnowledgeID, *r.RevertRevision, old.revision.Review)
-	approved.RevertRevision = old.revision.RevertRevision
-	if c.Status != "active" || c.Lifecycle != "qualified" || !reflect.DeepEqual(approved, old.revision) {
-		return nil, protocol.NewError("REVIEW_REQUIRED", "The historical proposal and approved revision must agree before restoration.")
+	approved := candidateRevision(c, origin.revision.KnowledgeID, origin.revision.Revision, origin.revision.Review)
+	approved.RevertRevision = origin.revision.RevertRevision
+	if c.Status != "active" || c.Lifecycle != "qualified" || !reflect.DeepEqual(approved, origin.revision) {
+		return nil, protocol.NewError("REVIEW_REQUIRED", "The original proposal and approved revision must agree.")
 	}
 	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,id:$id})-[:LearningSupport {scope:$scope}]->(e:Memory {scope:$scope})
-RETURN DISTINCT e.id ORDER BY e.id LIMIT 101;`, map[string]any{"scope": r.Scope, "id": old.id})
+RETURN DISTINCT e.id ORDER BY e.id LIMIT 101;`, map[string]any{"scope": origin.revision.Scope, "id": origin.id})
 	if err != nil {
 		return nil, err
 	}
 	if !slices.EqualFunc(rows, c.SupportingEvidenceIDs, func(row []any, id string) bool { return row[0] == id }) {
-		return nil, protocol.NewError("STALE_SNAPSHOT", "The original supporting observations must still match the earlier revision.")
+		return nil, protocol.NewError("STALE_SNAPSHOT", "The original supporting observations must still match the reviewed revision.")
 	}
-	c.Base, c.SourceSnapshot = &base, r.SourceSnapshot
 	return c, nil
 }
 

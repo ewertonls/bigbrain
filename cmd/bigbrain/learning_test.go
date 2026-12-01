@@ -24,9 +24,11 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "learning", "prepare"}, "learning prepare --experience ID"},
 		{[]string{"help", "application", "record"}, "application record --request FILE"},
 		{[]string{"help", "application", "outcome"}, "application outcome --request FILE"},
-		{[]string{"help", "knowledge"}, "knowledge read | prepare-restore | revise | delete"},
+		{[]string{"help", "knowledge"}, "knowledge read | prepare-restore | revise | preview-publication | publish | delete"},
 		{[]string{"help", "knowledge", "prepare-restore"}, "knowledge prepare-restore --id ID --expected-revision N --revert-revision M"},
 		{[]string{"help", "knowledge", "revise"}, "knowledge revise --request FILE"},
+		{[]string{"help", "knowledge", "preview-publication"}, "knowledge preview-publication --request FILE"},
+		{[]string{"help", "knowledge", "publish"}, "knowledge publish --request FILE --approve"},
 		{[]string{"help", "advise"}, "advise --task FILE"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
@@ -58,6 +60,9 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 	global := fixture("global.json", strings.Replace(evidence, "project:B", "global", 1))
 	broken := fixture("broken.json", evidence+"{}")
 	revision := fixture("revision.json", `{"scope":"project:B","key":"edit-2","knowledge_id":"family","expected_revision":1,"proposal_id":"proposal","source_snapshot":"`+strings.Repeat("a", 64)+`","review":{"reviewer":"Ada","policy_version":"v1","reviewed_at":"2026-11-01T00:00:00Z"},"revert_revision":null}`)
+	const public = `"knowledge_id":"family","expected_revision":1,"public_fields":{"knowledge_kind":"warning","statement":"Check the installed package.","applies_when":{"field":"target.os","op":"eq","value":"linux"},"excluded_when":[],"verification_recipe":["Launch the package."],"approved_source":"Public release notes","review":{"reviewer":"Ada","policy_version":"v1","reviewed_at":"2026-11-01T00:00:00Z"}}`
+	preview := fixture("preview.json", `{"scope":"project:B",`+public+`}`)
+	publish := fixture("publish.json", `{"scope":"project:B","key":"release","source_snapshot":"`+strings.Repeat("a", 64)+`",`+public+`}`)
 	task := fixture("task.json", `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Verify package startup","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1}`)
 	pipe := filepath.Join(root, "fifo")
 	if err := syscall.Mkfifo(pipe, 0600); err != nil {
@@ -88,6 +93,12 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 		{"restore missing target", []string{"knowledge", "prepare-restore", "--id", "family", "--expected-revision", "2"}, "INVALID_REQUEST"},
 		{"restore target is current", []string{"knowledge", "prepare-restore", "--id", "family", "--expected-revision", "1", "--revert-revision", "1"}, "INVALID_REQUEST"},
 		{"revision pinned database absent", []string{"knowledge", "revise", "--project", "B", "--request", revision, "--database-id", "original"}, "DATABASE_MISMATCH"},
+		{"preview foreign project", []string{"knowledge", "preview-publication", "--project", "A", "--request", preview}, "INVALID_SCOPE"},
+		{"preview rejects write fields", []string{"knowledge", "preview-publication", "--project", "B", "--request", publish}, "INVALID_REQUEST"},
+		{"publication needs approval", []string{"knowledge", "publish", "--project", "B", "--request", publish}, "INVALID_REQUEST"},
+		{"publication false approval", []string{"knowledge", "publish", "--project", "B", "--request", publish, "--approve=false"}, "INVALID_REQUEST"},
+		{"publication requires saved preview snapshot", []string{"knowledge", "publish", "--project", "B", "--request", preview, "--approve"}, "INVALID_REQUEST"},
+		{"publication checks database identity", []string{"knowledge", "publish", "--project", "B", "--request", publish, "--approve", "--database-id", "original"}, "DATABASE_MISMATCH"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

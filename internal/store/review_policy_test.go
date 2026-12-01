@@ -53,3 +53,26 @@ func TestAssistedGrantRequiresConfiguredScopeKindAndVersion(t *testing.T) {
 	_, err = read()
 	requireCode(t, err, "REVIEW_REQUIRED")
 }
+
+func TestPublicationGrantIsSeparateFromLocalQualification(t *testing.T) {
+	dir := t.TempDir()
+	s := Store{reviewPolicyPath: filepath.Join(dir, "review-policy.json")}
+	if err := os.WriteFile(s.reviewPolicyPath, []byte(qualificationPolicy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.publicationGrant("project:A", "operator", "assisted-v1", "warning")
+	requireCode(t, err, "REVIEW_REQUIRED")
+	path := filepath.Join(dir, "publication-policy.json")
+	public := strings.ReplaceAll(qualificationPolicy, "assisted-v1", "release-v1")
+	if err := os.WriteFile(path, []byte(public), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.publicationGrant("project:A", "operator", "assisted-v1", "warning")
+	requireCode(t, err, "REVIEW_REQUIRED")
+	grant, err := s.publicationGrant("project:A", "operator", "release-v1", "warning")
+	if err != nil || grant.Scope != "project:A" || grant.Reviewer != "operator" {
+		t.Fatalf("publication grant: %+v, %v", grant, err)
+	}
+	_, err = s.assistedGrant("project:A", "operator", "release-v1", "warning")
+	requireCode(t, err, "REVIEW_REQUIRED")
+}

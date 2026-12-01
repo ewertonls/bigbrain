@@ -27,7 +27,7 @@ Commands:
   experience       Start or inspect a project task experience.
   application      Record use of a reviewed revision and assess its utility.
   learning         Prepare evidence, submit candidates and record scoped reviews.
-  knowledge        Inspect, revise or restore reviewed knowledge, or delete its family.
+  knowledge        Inspect, revise, restore, publish or delete reviewed knowledge.
   advise           Find reviewed guidance for a declared project task.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
@@ -610,11 +610,15 @@ func helpText(flags *flag.FlagSet) string {
 	case "learning":
 		out.WriteString("Usage: bigbrain learning prepare | submit | review [flags]\n")
 	case "knowledge":
-		out.WriteString("Usage: bigbrain knowledge read | prepare-restore | revise | delete [flags]\n")
+		out.WriteString("Usage: bigbrain knowledge read | prepare-restore | revise | preview-publication | publish | delete [flags]\n")
 	case "knowledge read":
 		out.WriteString("Usage: bigbrain knowledge read --id ID [--revision N] [flags]\n")
 	case "knowledge prepare-restore":
 		out.WriteString("Usage: bigbrain knowledge prepare-restore --id ID --expected-revision N --revert-revision M [flags]\n")
+	case "knowledge preview-publication":
+		out.WriteString("Usage: bigbrain knowledge preview-publication --request FILE [flags]\n\nReview every proposed public field and its source snapshot before publication.\n")
+	case "knowledge publish":
+		out.WriteString("Usage: bigbrain knowledge publish --request FILE --approve [flags]\n\nApprove the exact public fields and snapshot from the preview. Keep the saved request and its key for replay in the same database.\n")
 	case "learning prepare":
 		out.WriteString("Usage: bigbrain learning prepare --experience ID [--knowledge ID --expected-revision N] [flags]\n")
 	case "evidence":

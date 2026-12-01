@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0072"
 title: "Publish exactly the reviewed public fields of one revision"
-status: "todo"
+status: "done"
 parent: BB-0062
 depends_on: [BB-0066, BB-0070]
 ---
@@ -41,3 +41,25 @@ Publish a fixture with secret source IDs, paths and private contrary evidence. C
 Existing checks to extend · [publication_test.go](../../internal/protocol/publication_test.go) · [publication_test.go](../../internal/store/publication_test.go).
 
 [Design scenarios E09, E10, E20, E21](../../docs/intelligence/evals/SCENARIOS.json). [Public projection](../../docs/intelligence/implementation/LEARNING-LOOP.md#11-cross-project-release) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T23:26:20-03:00
+
+Public review displays seven explicit fields and binds their canonical bytes to the current origin revision and its live material. Local qualification and global publication use separate grants; publication reads do not require the write grant. v14 adds the project-owned derivation between exact revisions; global reads depend only on the new public payload, its approval and its public citation. A pre-publication v13 binary is retained for migration and capability checks.
+
+### 2026-11-30T23:28:48-03:00
+
+Native macOS arm64 migration and guide check passed. The preserved v13 binary created a legacy publication and reviewed local revision. The new client refused unadvertised preview on the old daemon, opened v14, published exactly the README preview under the explicit transfer grant, replayed the legacy receipt and found its old text via ordinary query. The v13 binary refused v14; reopening with the new binary replayed the public family ID. Physical store/export-import tests, precommit rollback and focused race x3 passed.
+
+### 2026-11-30T23:31:30-03:00
+
+Independent review found two malformed historical public-row shapes that could expose an arbitrary private object in a condition or relabel an explicitly private payload. The public reader now verifies physical and payload identity, public scope, approval and support shape before projecting action fields. Partial recognized historical records retain only public text, citation and reviewer with unknown support. Added both physical regressions to the existing legacy read test; rerunning native gates.
+
+### 2026-11-30T23:33:03-03:00
+
+Final macOS arm64 gates passed: make test test-learning test-experience test-integration, focused Go race, go vet and Kadai. The target saw exactly the reviewed projection and engine identity. Its public read and all three briefings were byte-identical through private invalidation, deletion and restart. Discarding the original CLI acknowledgement recovered the same ID after restart; public withdrawal tombstoned it. Legacy malformed scopes, conditions and oversized imported payloads now fail closed in read/advice. Independent probes and re-review confirmed both paths. Additional native probes covered corrected outcomes on a restored ordinal, MaxInt64 origin publication and byte-identical preparation on v13/v14.
+
+<!-- kadai:log:end -->

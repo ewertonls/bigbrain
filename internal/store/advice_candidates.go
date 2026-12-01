@@ -59,7 +59,7 @@ type adviceCandidate struct {
 func decodeAdviceRevision(raw any, family, scope string, ordinal int64) (protocol.KnowledgeRevision, bool) {
 	var v protocol.KnowledgeRevision
 	text, ok := raw.(string)
-	if ok && json.Unmarshal([]byte(text), &v) == nil && family != "" && ordinal > 0 &&
+	if ok && len(text) <= protocol.MaxLearningBytes && json.Unmarshal([]byte(text), &v) == nil && family != "" && ordinal > 0 &&
 		v.KnowledgeID == family && v.Scope == scope && v.Revision == ordinal &&
 		v.ContractVersion == 1 && v.Kind == "knowledge_revision" && v.Lifecycle == "qualified" && v.ValidateAdviceContent() == nil {
 		if _, err := v.Review.Canonical(); err == nil {
@@ -81,6 +81,7 @@ func (s *Store) adviceKnowledge(c adviceCandidate) (protocol.KnowledgeReadResult
 		if c.required == int64(0) {
 			public, err := json.Marshal(v.Review)
 			k.Review = public
+			k.SupportStatus = "current"
 			return k, err
 		}
 		return k, nil

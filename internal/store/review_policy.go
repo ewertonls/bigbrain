@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -19,17 +20,26 @@ type reviewGrant struct {
 // The OS account controlling the database owns this file. The request names
 // an existing grant for attribution; it cannot assign itself scope or kinds.
 func (s *Store) assistedGrant(scope, reviewer, version, kind string) (reviewGrant, error) {
+	return configuredReviewGrant(s.reviewPolicyPath, scope, reviewer, version, kind)
+}
+
+func (s *Store) publicationGrant(scope, reviewer, version, kind string) (reviewGrant, error) {
+	path := filepath.Join(filepath.Dir(s.reviewPolicyPath), "publication-policy.json")
+	return configuredReviewGrant(path, scope, reviewer, version, kind)
+}
+
+func configuredReviewGrant(path, scope, reviewer, version, kind string) (reviewGrant, error) {
 	var none reviewGrant
-	file, err := os.OpenFile(s.reviewPolicyPath, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return none, protocol.NewError("REVIEW_REQUIRED", "Configure a standing grant in the selected database's review-policy.json.")
+		return none, protocol.NewError("REVIEW_REQUIRED", "Configure a standing grant in the selected database's "+filepath.Base(path)+".")
 	}
 	defer file.Close()
 	var policy struct {
 		Version string        `json:"policy_version"`
 		Grants  []reviewGrant `json:"grants"`
 	}
-	invalid := protocol.NewError("REVIEW_REQUIRED", "Correct the selected database's review-policy.json before reviewing knowledge.")
+	invalid := protocol.NewError("REVIEW_REQUIRED", "Correct the selected database's "+filepath.Base(path)+" before reviewing knowledge.")
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&022 != 0 {
 		return none, invalid

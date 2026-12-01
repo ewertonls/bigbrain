@@ -83,7 +83,7 @@ RETURN v.id;`, map[string]any{"scope": scope, "family": base.KnowledgeID, "ordin
 			}
 			id := rows[0][0].(string)
 			revisions = append(revisions, id)
-			if selection.restoreRevision == nil {
+			if selection.restoreRevision == nil && !selection.publication {
 				continue
 			}
 			review, _, err := s.qualificationReview(scope, id)
@@ -91,15 +91,20 @@ RETURN v.id;`, map[string]any{"scope": scope, "family": base.KnowledgeID, "ordin
 				return nil, false, err
 			}
 			if review == nil || review.Decision != "accept" {
-				return nil, false, protocol.NewError("REVIEW_REQUIRED", "The restore requires both recorded revision approvals.")
+				return nil, false, protocol.NewError("REVIEW_REQUIRED", "The selected revision requires its recorded approval.")
 			}
 			if review.ProposalID != "" {
 				proposals = append(proposals, review.ProposalID)
 			}
-			// Bind the selected ordinal and its actual approval even when two
-			// historical revisions contain identical text and share a proposal.
-			if err := material.record(map[string]any{"kind": "restore_review", "id": id, "scope": scope,
-				"knowledge_id": base.KnowledgeID, "revision": ordinal, "restore_target": ordinal == *selection.restoreRevision, "review": review}); err != nil {
+			// Bind the exact approval. Restoration also identifies which of
+			// the two reviewed ordinals supplies the content being restored.
+			fields := map[string]any{"kind": "publication_review", "id": id, "scope": scope,
+				"knowledge_id": base.KnowledgeID, "revision": ordinal, "review": review}
+			if selection.restoreRevision != nil {
+				fields["kind"] = "restore_review"
+				fields["restore_target"] = ordinal == *selection.restoreRevision
+			}
+			if err := material.record(fields); err != nil {
 				return nil, false, err
 			}
 		}

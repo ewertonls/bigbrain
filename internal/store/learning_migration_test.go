@@ -154,6 +154,9 @@ func TestLearningMigrationExportImport(t *testing.T) {
 		"CREATE (:LearningHead {knowledge_id:'lesson',scope:'project:A',revision:1});",
 		"CREATE (:LearningRevision {id:'lesson',scope:'project:A',knowledge_id:'lesson',revision:1,lifecycle:'qualified',required_support:1,payload:'{}'});",
 		"MATCH (v:LearningRevision {id:'lesson'}), (e:Memory {id:'ev'}) CREATE (v)-[:LearningSupport {scope:'project:A'}]->(e);",
+		"CREATE (:LearningHead {knowledge_id:'portable',scope:'global',revision:1});",
+		"CREATE (:LearningRevision {id:'portable',scope:'global',knowledge_id:'portable',revision:1,lifecycle:'qualified',required_support:0,payload:'{}'});",
+		"MATCH (p:LearningRevision {id:'portable'}), (v:LearningRevision {id:'lesson'}) CREATE (p)-[:LearningPublication {scope:'project:A'}]->(v);",
 	} {
 		spikeQuery(t, db, statement, nil)
 	}
@@ -164,6 +167,7 @@ func TestLearningMigrationExportImport(t *testing.T) {
 			spikeQuery(t, db, "MATCH (a:LearningAttempt) RETURN a.id,a.experience_id,a.evidence_ids;", nil),
 			spikeQuery(t, db, "MATCH (o:LearningOutcome) RETURN o.id,o.target_id,o.verification_evidence_ids,o.utility_evidence_ids;", nil),
 			spikeQuery(t, db, "MATCH (v:LearningRevision)-[s:LearningSupport]->(e:Memory) RETURN v.knowledge_id,v.revision,v.lifecycle,v.required_support,s.scope,e.id,e.evidence_origin,e.evidence_group_id;", nil),
+			spikeQuery(t, db, "MATCH (p:LearningRevision)-[d:LearningPublication]->(v:LearningRevision) RETURN p.id,p.scope,d.scope,v.id,v.revision;", nil),
 		}
 	}
 	want := query()

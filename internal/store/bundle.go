@@ -21,6 +21,7 @@ func (s *Store) PrepareLearning(r protocol.LearningPrepareRequest) (protocol.Lea
 type bundleSelection struct {
 	excludeCandidate string
 	restoreRevision  *int64
+	publication      bool
 }
 
 func (s *Store) prepareLearning(r protocol.LearningPrepareRequest, selection bundleSelection) (protocol.LearningPrepareResult, error) {

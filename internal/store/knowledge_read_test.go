@@ -226,4 +226,30 @@ func TestReadLegacyGlobalKnowledgeUsesPublicProjection(t *testing.T) {
 	if err != nil || got.Review != nil || got.SupportStatus != "unknown" || got.Revision.KnowledgeID != "shared" {
 		t.Fatalf("legacy knowledge invented review: %+v, %v", got, err)
 	}
+
+	// Importers can encounter a public row with a malformed open JSON
+	// operand or with a payload that still belongs to a private project.
+	for _, scope := range []string{"global", "project:A"} {
+		public.Scope = scope
+		public.AppliesWhen = protocol.Condition{Field: "target.os", Op: "eq", Value: map[string]any{"private_source_id": "private-origin-01"}}
+		if scope == "project:A" {
+			public.Statement = "Private origin statement"
+		}
+		raw, err := json.Marshal(public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spikeQuery(t, db, "MATCH (v:LearningRevision {id:'shared'}) SET v.payload=$raw;", map[string]any{"raw": string(raw)})
+		got, err := db.ReadKnowledge(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		view, err := json.Marshal(got)
+		if err != nil || got.SupportStatus != "unknown" || bytes.Contains(view, []byte("private-origin-01")) || bytes.Contains(view, []byte("Private origin statement")) {
+			t.Fatalf("foreign or unvalidated value in public read: %s, %v", view, err)
+		}
+		if scope == "project:A" && (got.Review != nil || got.Revision.Review.Reviewer != "") {
+			t.Fatal("private approval appeared in public read")
+		}
+	}
 }
