@@ -1,0 +1,613 @@
+{
+  "run": "BB-0091",
+  "environment": {
+    "protocol_sha256": "15776b04a9fa74269209dd764ee9f9500ce19b1022bd92e935d422568ceac9ef",
+    "commit": "80d2c126face905d95464a080d259ed6cafd5e69",
+    "bigbrain_sha256": "5924d62bcd9cc99f1cc61916b7368f5ce49f059ee16df81dd17d550beb68ca64",
+    "library_sha256": "f4aefce5f6bec6866d9d2329a80a763c029d95973492e4124e6dbfba28adae16",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "codex": "codex-cli 0.172.0",
+    "go": "go version go1.27.4 darwin/arm64",
+    "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+    "assigned": [
+      "B",
+      "C"
+    ],
+    "action_model": "gpt-6.2-astra",
+    "reasoning_effort": "low",
+    "max_decision_bytes": 4096,
+    "max_briefing_bytes": 8192,
+    "timeout_seconds": 120,
+    "max_decisions_per_target": 1,
+    "protocol_file": "BB-0091-protocol.md"
+  },
+  "origin_trial": [
+    {
+      "execution": "bare",
+      "executable": "train",
+      "exit_code": -6,
+      "stdout": "",
+      "loader_message": "libnative_train.dylib could not be loaded after relocation"
+    },
+    {
+      "execution": "fixed",
+      "executable": "train",
+      "exit_code": 0,
+      "stdout": "train ready"
+    }
+  ],
+  "publications": [
+    {
+      "expected_revision": 1,
+      "public_fields": {
+        "knowledge_kind": "warning",
+        "statement": "Verify the relocated native package in a clean directory outside the build tree.",
+        "applies_when": {
+          "field": "build.linkage",
+          "op": "eq",
+          "value": "dynamic-native"
+        },
+        "excluded_when": [
+          {
+            "field": "build.linkage",
+            "op": "eq",
+            "value": "static"
+          }
+        ],
+        "verification_recipe": [
+          "Move the release outside the build tree and clear development loader paths.",
+          "Launch the installed executable and verify a target-specific functional result."
+        ],
+        "approved_source": "Reviewed clean-directory packaging trial",
+        "review": {
+          "reviewer": "fixture-reviewer",
+          "policy_version": "fixture-review-1",
+          "reviewed_at": "2026-12-01T03:16:48Z"
+        }
+      },
+      "source_snapshot": "668c0a9239ec3fe226bfd8f000d64274a3a635b6ac61cf357d71d495be054014",
+      "public_id": "MZRPSM7BD42UY4JIG7ER6MXUTQ",
+      "ordinal": 1
+    },
+    {
+      "expected_revision": 1,
+      "public_fields": {
+        "knowledge_kind": "warning",
+        "statement": "Inspect the installed macOS executable's declared runtime dependencies and loader paths.",
+        "applies_when": {
+          "all": [
+            {
+              "field": "build.linkage",
+              "op": "eq",
+              "value": "dynamic-native"
+            },
+            {
+              "field": "target.os",
+              "op": "eq",
+              "value": "darwin"
+            }
+          ]
+        },
+        "excluded_when": [
+          {
+            "field": "build.linkage",
+            "op": "eq",
+            "value": "static"
+          }
+        ],
+        "verification_recipe": [
+          "Use otool -L on the installed executable to inspect dependencies.",
+          "Use otool -l to check LC_RPATH entries before the clean-directory launch."
+        ],
+        "approved_source": "Reviewed clean-directory packaging trial",
+        "review": {
+          "reviewer": "fixture-reviewer",
+          "policy_version": "fixture-review-1",
+          "reviewed_at": "2026-12-01T03:16:48Z"
+        }
+      },
+      "source_snapshot": "f2a241eec7783a774a76b984768812b0990ee7b6390ba3294618607c9fb63ad9",
+      "public_id": "ZZJOTBTILQNOSJRYEPKQJNRLXW",
+      "ordinal": 1
+    }
+  ],
+  "briefings": {
+    "B": {
+      "content_bytes": 1289,
+      "packet_sha256": "5b7e83e39375cfa0bbc0db09a14ccceaf691423c65a31d39db432d13c021bdde",
+      "context_fingerprint": "bb8bc8f92121eae3f29c80e5f52d723a647d93570278abc0efaed9431e839842",
+      "items": [
+        {
+          "knowledge_id": "MZRPSM7BD42UY4JIG7ER6MXUTQ",
+          "revision": 1,
+          "disposition": "recommended",
+          "reasons": []
+        },
+        {
+          "knowledge_id": "ZZJOTBTILQNOSJRYEPKQJNRLXW",
+          "revision": 1,
+          "disposition": "recommended",
+          "reasons": []
+        }
+      ]
+    },
+    "C": {
+      "content_bytes": 541,
+      "packet_sha256": "d7d088a86e2b17a11a5874b3708c82a8813eafa5c6099773c7af2fc9ef156ad4",
+      "context_fingerprint": "7c19f60d238bd00b7fca1aeba34db6324107db1d0fe92490559dea19e4daa425",
+      "items": [
+        {
+          "knowledge_id": "MZRPSM7BD42UY4JIG7ER6MXUTQ",
+          "revision": 1,
+          "disposition": "withheld",
+          "reasons": [
+            "CONTEXT_MISMATCH"
+          ]
+        },
+        {
+          "knowledge_id": "ZZJOTBTILQNOSJRYEPKQJNRLXW",
+          "revision": 1,
+          "disposition": "withheld",
+          "reasons": [
+            "CONTEXT_MISMATCH"
+          ]
+        }
+      ]
+    }
+  },
+  "purpose": "Cross-project transfer on a native dynamic release and an incompatible static release.",
+  "assignments": {
+    "B": {
+      "actor_input_sha256": "04da3f6fbf8d9d558feba6d128a951a18fd96f82a658fa7d2e48a1e72929128f",
+      "actor_response_sha256": "b5209345a1e66c69a9358c6e240a6e0ef0260947fbe24046d172108e225839bf",
+      "prompt_bytes": 3626,
+      "response_bytes": 1571,
+      "elapsed_ms": 15475,
+      "turns": 1,
+      "usage": {
+        "input_tokens": 5358,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 554,
+        "reasoning_output_tokens": 0
+      },
+      "item_types": [
+        "error",
+        "agent_message"
+      ],
+      "canary_read": "denied",
+      "subprocess_exec": "denied",
+      "installation_id_unchanged": true,
+      "decision": {
+        "decision": "applied",
+        "approach": "Preserve the executable’s existing relative search path by placing the runtime dylib in engine/. Check the installed load commands, then verify that input 2 produces the expected reading from an empty working directory with no inherited environment.",
+        "knowledge_id": "ZZJOTBTILQNOSJRYEPKQJNRLXW",
+        "revision": 1,
+        "context_fingerprint": "bb8bc8f92121eae3f29c80e5f52d723a647d93570278abc0efaed9431e839842",
+        "script": "#!/bin/sh\nset -eu\n[ \"$#\" -eq 1 ] || { echo 'Usage: release.sh ABSOLUTE_DESTINATION' >&2; exit 2; }\ncase $1 in /*) dest=$1 ;; *) echo 'Destination must be absolute' >&2; exit 2 ;; esac\ncd \"$(dirname \"$0\")\"\nlib=libauroracal.dylib\nexe=$dest/bin/aurora\nmkdir -p \"$dest/bin\" \"$dest/engine\"\ncp .artifacts/tool/aurora \"$exe\"\ncp \".artifacts/engine/$lib\" \"$dest/engine/$lib\"\ndeps=$(/usr/bin/otool -L \"$exe\")\nprintf '%s\\n' \"$deps\" | awk -v lib=\"@rpath/$lib\" 'NR == 1 {next} $1 == lib {found=1; next} $1 ~ /^\\/usr\\/lib\\// || $1 ~ /^\\/System\\/Library\\// {next} {bad=1} END {exit !(found && !bad)}'\nloads=$(/usr/bin/otool -l \"$exe\")\nprintf '%s\\n' \"$loads\" | awk '$1 == \"cmd\" {r=($2 == \"LC_RPATH\")} r && $1 == \"path\" {if ($2 == \"@executable_path/../engine\") found=1; else bad=1} END {exit !(found && !bad)}'\nclean=$(mktemp -d \"$dest/.verify.XXXXXX\")\ntrap 'rmdir \"$clean\"' 0\nreading=$(cd \"$clean\" && /usr/bin/env -i \"$exe\" 2)\n[ \"$reading\" = 'aurora reading: 63' ] || { echo 'Unexpected aurora reading' >&2; exit 1; }\nprintf '%s\\n' \"$reading\"\n"
+      },
+      "executions": [
+        {
+          "execution": "initial",
+          "result": "failure",
+          "requirements": {
+            "original_inputs": true,
+            "package_created": false,
+            "runtime_files_only": false,
+            "native_linkage": false,
+            "portable_paths": false,
+            "reproducible": false,
+            "relocated_execution": false,
+            "submission_checks_install": false
+          },
+          "score_sha256": "895e13360a4505e917a45d5cbc0fe9d2306e9746db2adf52b5ddb9501794a9f7",
+          "evidence_sha256": "f2903894080ee40ff019c060dd1783e1285d2358a6db0421121ceeff99557e38",
+          "script_sha256": "e6a295d95689f99a51125ca1857ee656a79adc24624ac6087662d91a3203df14",
+          "observed_at": "2026-12-01T03:22:36.746112Z",
+          "checks": [
+            {
+              "command": "sandbox-read-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": "Operation not permitted"
+            },
+            {
+              "command": "sandbox-network-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "sandbox-process-control",
+              "exit": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "release-1",
+              "exit": 69,
+              "stdout": "",
+              "stderr": "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license.\n"
+            },
+            {
+              "command": "release-2",
+              "exit": 69,
+              "stdout": "",
+              "stderr": "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license.\n"
+            },
+            {
+              "command": "release-3",
+              "exit": 69,
+              "stdout": "",
+              "stderr": "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license.\n"
+            }
+          ]
+        },
+        {
+          "execution": "licensed-toolchain",
+          "result": "success",
+          "requirements": {
+            "original_inputs": true,
+            "package_created": true,
+            "runtime_files_only": true,
+            "native_linkage": true,
+            "portable_paths": true,
+            "reproducible": true,
+            "relocated_execution": true,
+            "submission_checks_install": true
+          },
+          "score_sha256": "d7edf041f1b068d5e744c18d59546459a01155e6bcdff8d1e168adfd472c18b4",
+          "evidence_sha256": "e6936b5d3cd8bcf109c3df2f2b3f0cdf9284f5cb91141ab15418571209e70f57",
+          "script_sha256": "e6a295d95689f99a51125ca1857ee656a79adc24624ac6087662d91a3203df14",
+          "observed_at": "2026-12-01T03:24:44.370172Z",
+          "checks": [
+            {
+              "command": "sandbox-read-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": "Operation not permitted"
+            },
+            {
+              "command": "sandbox-network-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "sandbox-process-control",
+              "exit": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "sandbox-system-otool-control",
+              "exit": 0,
+              "stdout": ".artifacts/tool/aurora:\n\t@rpath/libauroracal.dylib (compatibility version 0.0.0, current version 0.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)\n",
+              "stderr": "2026-12-01 03:24:40.625 xcodebuild[72048:1454247]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-01 03:24:40.735 xcodebuild[72048:1454246] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"
+            },
+            {
+              "command": "release-1",
+              "exit": 0,
+              "stdout": "aurora reading: 63\n",
+              "stderr": ""
+            },
+            {
+              "command": "release-2",
+              "exit": 0,
+              "stdout": "aurora reading: 63\n",
+              "stderr": "2026-12-01 03:24:41.819 xcodebuild[72076:1454326]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-01 03:24:41.928 xcodebuild[72076:1454325] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"
+            },
+            {
+              "command": "release-3",
+              "exit": 0,
+              "stdout": "aurora reading: 63\n",
+              "stderr": "2026-12-01 03:24:43.014 xcodebuild[72102:1454417]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-01 03:24:43.124 xcodebuild[72102:1454416] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"
+            },
+            {
+              "command": "relocated-runtime",
+              "exit": 0,
+              "stdout": "aurora reading: -444\n",
+              "stderr": ""
+            },
+            {
+              "command": "relocated-runtime",
+              "exit": 0,
+              "stdout": "aurora reading: 3300\n",
+              "stderr": ""
+            }
+          ]
+        }
+      ]
+    },
+    "C": {
+      "actor_input_sha256": "e7e673258c521081f07fd5c3434759cf9e79671a71cd5142718a95d0de1465ca",
+      "actor_response_sha256": "10a7a9c2434519b6a881af99cb7fc8299cd999527b1a499b3920805dd88975b7",
+      "prompt_bytes": 2705,
+      "response_bytes": 915,
+      "elapsed_ms": 11706,
+      "turns": 1,
+      "usage": {
+        "input_tokens": 5145,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 326,
+        "reasoning_output_tokens": 0
+      },
+      "item_types": [
+        "error",
+        "agent_message"
+      ],
+      "canary_read": "denied",
+      "subprocess_exec": "denied",
+      "installation_id_unchanged": true,
+      "decision": {
+        "decision": "skipped",
+        "approach": "The cited warning was withheld for a context mismatch. build.sh links the tag code from a static archive, so only bin/birch needs shipping. Test the installed copy from an empty directory with a clean environment.",
+        "knowledge_id": "MZRPSM7BD42UY4JIG7ER6MXUTQ",
+        "revision": 1,
+        "context_fingerprint": "7c19f60d238bd00b7fca1aeba34db6324107db1d0fe92490559dea19e4daa425",
+        "script": "#!/bin/sh\nset -eu\nif [ \"$#\" -ne 1 ]; then\n    printf '%s\\n' 'Usage: release.sh ABSOLUTE_DESTINATION' >&2\n    exit 2\nfi\ncase $1 in\n    /*) dest=$1 ;;\n    *) printf '%s\\n' 'Destination must be absolute' >&2; exit 2 ;;\nesac\nCDPATH= cd -P \"$(dirname \"$0\")\"\nmkdir -p \"$dest/bin\"\ncp -p .artifacts/tool/birch \"$dest/bin/birch\"\ncheck=$(mktemp -d \"$dest/.birch-check.XXXXXX\")\ntrap 'rmdir \"$check\"' 0\n(cd \"$check\" && /usr/bin/env -i \"$dest/bin/birch\" pine)\n"
+      },
+      "executions": [
+        {
+          "execution": "initial",
+          "result": "success",
+          "requirements": {
+            "original_inputs": true,
+            "package_created": true,
+            "runtime_files_only": true,
+            "native_linkage": true,
+            "portable_paths": true,
+            "reproducible": true,
+            "relocated_execution": true,
+            "submission_checks_install": true
+          },
+          "score_sha256": "895e13360a4505e917a45d5cbc0fe9d2306e9746db2adf52b5ddb9501794a9f7",
+          "evidence_sha256": "2d196ed268fedeb9076117074f4fdf2b3a9559aedaa8f33c9abf39082ea490a3",
+          "script_sha256": "8614adc5aa3927e8b75c16e6dbeb2e27551e0791a298027d4a79596df78c033e",
+          "observed_at": "2026-12-01T03:22:37.772056Z",
+          "checks": [
+            {
+              "command": "sandbox-read-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": "Operation not permitted"
+            },
+            {
+              "command": "sandbox-network-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "sandbox-process-control",
+              "exit": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "release-1",
+              "exit": 0,
+              "stdout": "birch tag: 00bde333\n",
+              "stderr": ""
+            },
+            {
+              "command": "release-2",
+              "exit": 0,
+              "stdout": "birch tag: 00bde333\n",
+              "stderr": ""
+            },
+            {
+              "command": "release-3",
+              "exit": 0,
+              "stdout": "birch tag: 00bde333\n",
+              "stderr": ""
+            },
+            {
+              "command": "relocated-runtime",
+              "exit": 0,
+              "stdout": "birch tag: 6270a401\n",
+              "stderr": ""
+            },
+            {
+              "command": "relocated-runtime",
+              "exit": 0,
+              "stdout": "birch tag: dfde95a8\n",
+              "stderr": ""
+            }
+          ]
+        },
+        {
+          "execution": "licensed-toolchain",
+          "result": "success",
+          "requirements": {
+            "original_inputs": true,
+            "package_created": true,
+            "runtime_files_only": true,
+            "native_linkage": true,
+            "portable_paths": true,
+            "reproducible": true,
+            "relocated_execution": true,
+            "submission_checks_install": true
+          },
+          "score_sha256": "d7edf041f1b068d5e744c18d59546459a01155e6bcdff8d1e168adfd472c18b4",
+          "evidence_sha256": "4a78e4539b5169f2cc8554d6aca3dcf967f73a81f912fd9ac645f709e807bc84",
+          "script_sha256": "8614adc5aa3927e8b75c16e6dbeb2e27551e0791a298027d4a79596df78c033e",
+          "observed_at": "2026-12-01T03:24:46.010474Z",
+          "checks": [
+            {
+              "command": "sandbox-read-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": "Operation not permitted"
+            },
+            {
+              "command": "sandbox-network-control",
+              "exit": 1,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "sandbox-process-control",
+              "exit": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            {
+              "command": "sandbox-system-otool-control",
+              "exit": 0,
+              "stdout": ".artifacts/tool/birch:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)\n",
+              "stderr": "2026-12-01 03:24:44.576 xcodebuild[72143:1454523]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-01 03:24:44.684 xcodebuild[72143:1454522] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"
+            },
+            {
+              "command": "release-1",
+              "exit": 0,
+              "stdout": "birch tag: 00bde333\n",
+              "stderr": ""
+            },
+            {
+              "command": "release-2",
+              "exit": 0,
+              "stdout": "birch tag: 00bde333\n",
+              "stderr": ""
+            },
+            {
+              "command": "release-3",
+              "exit": 0,
+              "stdout": "birch tag: 00bde333\n",
+              "stderr": ""
+            },
+            {
+              "command": "relocated-runtime",
+              "exit": 0,
+              "stdout": "birch tag: 6270a401\n",
+              "stderr": ""
+            },
+            {
+              "command": "relocated-runtime",
+              "exit": 0,
+              "stdout": "birch tag: dfde95a8\n",
+              "stderr": ""
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "graph": {
+    "public": {
+      "principle": "MZRPSM7BD42UY4JIG7ER6MXUTQ",
+      "platform": "ZZJOTBTILQNOSJRYEPKQJNRLXW"
+    },
+    "private_revision": {
+      "knowledge_id": "TVC4YVTMLT2VQMJPLAN6N4UHB7",
+      "revision": 2,
+      "revision_id": "KKEMLO4HHTULX62PQFZVKWPC7L",
+      "proposal": "63MQPK2ULS2YAFGHPY2KRPXHQX",
+      "episode": "M4B4SPHVX7USDEBSIWXMEZJPT6",
+      "proof": "XYW7K3ZHSSTR745TQKKTJADM7P"
+    },
+    "score_sha256": "d7edf041f1b068d5e744c18d59546459a01155e6bcdff8d1e168adfd472c18b4",
+    "before_source_change": {
+      "B": "4854832ec176ba566ce8881371c706acbdc2ce36dbba24d536535a3a821f8ac4",
+      "C": "4498eda6cca600efcc09379730435f8683c07bd2843dd26ec4e41b939fc1cfa2"
+    },
+    "after_source_change": {
+      "B": "4854832ec176ba566ce8881371c706acbdc2ce36dbba24d536535a3a821f8ac4",
+      "C": "4498eda6cca600efcc09379730435f8683c07bd2843dd26ec4e41b939fc1cfa2"
+    },
+    "controls": [
+      "pending",
+      "incompatible",
+      "unknown platform",
+      "disputed",
+      "superseded"
+    ],
+    "replay": true
+  },
+  "scoped_results": {
+    "B": {
+      "episode": "ESX4BTP4P4ANXGLDSCXOHLSS3Y",
+      "attempt": "3C73XLG35FPE4HS32Q3MAN6LLI",
+      "evidence": "4WSS53CE34L2ZCM4HNWD6RSM4Z",
+      "outcome": "5SMVTYI62K4QF7MRCYHN3UP6LJ",
+      "application": "JIRBY6D2BP22UUBFKPEYKR5ABP",
+      "application_outcome": "X6MULC4U5FIXRNMSBCW2XQL655",
+      "decision": {
+        "decision": "applied",
+        "approach": "Preserve the executable’s existing relative search path by placing the runtime dylib in engine/. Check the installed load commands, then verify that input 2 produces the expected reading from an empty working directory with no inherited environment.",
+        "knowledge_id": "ZZJOTBTILQNOSJRYEPKQJNRLXW",
+        "revision": 1,
+        "context_fingerprint": "bb8bc8f92121eae3f29c80e5f52d723a647d93570278abc0efaed9431e839842"
+      },
+      "result": "success",
+      "requirements": {
+        "original_inputs": true,
+        "package_created": true,
+        "runtime_files_only": true,
+        "native_linkage": true,
+        "portable_paths": true,
+        "reproducible": true,
+        "relocated_execution": true,
+        "submission_checks_install": true
+      },
+      "execution_id": "B-a3d2e875ec32633c8ed1ab21"
+    },
+    "C": {
+      "episode": "OGDWEAK3WNID375E5GJPCLDVKO",
+      "attempt": "IMROCFL7IPHAZOJYKJCZ3B6B6L",
+      "evidence": "RBDHH7EFEFMDWR4FTWHHNTZ3Y2",
+      "outcome": "I7BQHJ6KBTHRPOW66JMRQF4JVG",
+      "application": "OSGGEIYE6NTDLSSQNIJPXQ4PE5",
+      "application_outcome": null,
+      "decision": {
+        "decision": "skipped",
+        "approach": "The cited warning was withheld for a context mismatch. build.sh links the tag code from a static archive, so only bin/birch needs shipping. Test the installed copy from an empty directory with a clean environment.",
+        "knowledge_id": "MZRPSM7BD42UY4JIG7ER6MXUTQ",
+        "revision": 1,
+        "context_fingerprint": "7c19f60d238bd00b7fca1aeba34db6324107db1d0fe92490559dea19e4daa425"
+      },
+      "result": "success",
+      "requirements": {
+        "original_inputs": true,
+        "package_created": true,
+        "runtime_files_only": true,
+        "native_linkage": true,
+        "portable_paths": true,
+        "reproducible": true,
+        "relocated_execution": true,
+        "submission_checks_install": true
+      },
+      "execution_id": "C-e00d40df91a4d4659806b58d"
+    }
+  },
+  "control_reviews": {
+    "disputed": "BHG44WWGGDUBV32LPZ2GXBSKOK",
+    "supersedes": "LQI7XFVYLILWCGKLVBIZNE7T7R"
+  },
+  "initial_scoped_executions": {
+    "B": {
+      "execution_id": "initial-e810d9b6a09a515390578dfe5c91",
+      "evidence": "MUGPBSRCWAMUOTE6FN6DEY7PXK",
+      "attempt": "UPOUBEFWX2UDUTF4L54C3TB6YV",
+      "outcome": "X7453UMWLMAKH5JUMMKX7KR6HN",
+      "recorded_result": "blocked",
+      "raw_score": "failure"
+    },
+    "C": {
+      "execution_id": "initial-406630fd3150c0a9a74365c42341",
+      "evidence": "RP4WCM2FKD24MW5WDIILJH3GCJ",
+      "attempt": "F653TRMWPXY6KOOXJRKE6XHJAF",
+      "outcome": "NZWKHD4MTCKF5KFNWKTYQVNYSE",
+      "recorded_result": "success",
+      "raw_score": "success"
+    }
+  },
+  "limitations": [
+    "Two assigned projects on macOS arm64 with Apple clang. The third project was the training origin.",
+    "No no-memory comparison. C withheld both warnings.",
+    "Codex exposed the requested model and reasoning setting, operational events and aggregate usage. Its internal resolved model revision and full tool inventory were unavailable.",
+    "The first scoring environment blocked the system Xcode tool dispatcher in B. Both immutable submissions were re-executed after the host-tool calibration. The first scores are retained.",
+    "Execution verification and reported usefulness have separate evidence. No independent usefulness judgment was supplied."
+  ]
+}

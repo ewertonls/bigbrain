@@ -29,12 +29,13 @@ def now():
 
 
 class Session:
-    def __init__(self, root, name, binary):
+    def __init__(self, root, name, binary, project=PROJECT):
         self.dir = root / name
         self.dir.mkdir(exist_ok=True)
         self.db = root / "db"
         self.binary = binary
         self.name = name
+        self.scope = "project:" + project
         plugin = self.dir / "plugin"
         plugin.mkdir(exist_ok=True)
         (plugin / "executable.path").write_text(str(binary) + "\n")
@@ -49,7 +50,7 @@ class Session:
         for key in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
             self.env.pop(key, None)
         subprocess.run(["git", "init", "--quiet"], cwd=self.dir, env=self.env, check=True)
-        self.call("project", "init", PROJECT)
+        self.call("project", "init", project)
         self.call("query", "--current-project", "--id", "fixture-preflight")
         self.database_id = self.call("status")["database_id"]
 
@@ -75,7 +76,7 @@ class Session:
 
     def write(self, operation, key, **fields):
         req = self.dir / (key + ".request.json")
-        body = dict(scope=SCOPE, key=self.name + "/" + key, **fields)
+        body = dict(scope=self.scope, key=self.name + "/" + key, **fields)
         if req.exists() and load(req) != body:
             raise ValueError("Saved request already exists with different content: " + str(req))
         save(req, body)
@@ -116,7 +117,7 @@ class Session:
         save(
             path,
             {
-                "scope": SCOPE,
+                "scope": self.scope,
                 "include_global": False,
                 "task_id": task,
                 "goal": goal,
@@ -308,7 +309,7 @@ def qualify(s, draft):
             "policy_version": "fixture-review-1",
             "grants": [
                 {
-                    "scope": SCOPE,
+                    "scope": s.scope,
                     "reviewer": "fixture-reviewer",
                     "reviewer_origin": "authorized_agent",
                     "knowledge_kinds": ["warning"],
