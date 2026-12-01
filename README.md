@@ -718,8 +718,7 @@ The local `reconciliation` memory links to both sources. Its outcome is
 `different_contexts`, `disputed`, or `supersedes`. For `supersedes`, pass
 `--superseding-side supporting` or `--superseding-side contrary` to identify
 which claim replaces the other. Both claims keep their own lifecycle.
-Run `make test-learning` to exercise publication, feedback and
-reconciliation across two projects using a temporary database and the real CLI.
+Run `make test-learning` to exercise publication, feedback and reconciliation across two projects and the [two-session qualified learning demonstration](tests/acceptance/qualified_loop.py). The demonstration uses Python 3, a C compiler, `ar` and the platform dependency inspector (`otool` on macOS or `readelf` on Linux). It runs separate training and target processes against a temporary database with vector retrieval disabled. The target receives the reviewed warning before packaging a different program and library. The runner reopens the database, replays the saved writes and checks the applied revision against the target launch receipt.
 
 ## Invalidation, history and deletion
 

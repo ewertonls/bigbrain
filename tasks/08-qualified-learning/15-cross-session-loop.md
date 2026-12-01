@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0083"
 title: "Demonstrate the qualified learning loop across two sessions"
-status: "todo"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0080, BB-0079, BB-0031]
 ---
@@ -43,3 +43,25 @@ Existing checks to extend · [learning.go](../../tests/acceptance/learning.go) �
 [Design scenarios E01, E04, E06, E08](../../docs/intelligence/evals/SCENARIOS.json). [Vertical demonstration](../../docs/intelligence/implementation/LEARNING-LOOP.md#12-what-constitutes-completion) · [Agent workflow](../../docs/intelligence/implementation/INTEGRATION-AND-UX.md#3-agent-workflow-and-lifecycle) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
 
 [Evaluation methodology](../../docs/intelligence/evals/EVALUATION-PLAN.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T23:08:51-03:00
+
+In a disposable native project, session A built a dynamic executable: the relocated bare binary exited on dyld missing @rpath/libnative_train.dylib; the corrected package printed train ready. The connected agent inspected both artifacts, drafted a warning with a dynamic-native predicate and static exclusion, and a scoped review accepted revision 1. Next: separate target session, then inspect replay and negative controls.
+
+### 2026-11-30T23:11:05-03:00
+
+Live target ran in an independent Codex agent with only B and the disposable graph. Its first socket startup was sandbox-denied; with local socket access it inspected @rpath/libnative_target.dylib and LC_RPATH @loader_path/../lib, received family 4MPZVDXEGKHMZBW5UOYFRSJIKY rev 1 before choosing to bundle the dependency, then launched the relocated executable from outside the build tree: exit 0, target ready, proof GKTWNNL4HPWVBS7HPSO7QXFCH2. Reopening replayed all 17 writes, counted one checked application, zero from exposure/skip/overall success, and unknown utility. A real statically archived dependency, missing linkage, dispute and supersession produced abstentions. Added a socket preflight to the reproducible runner.
+
+### 2026-11-30T23:12:36-03:00
+
+Independent review requested explicit successful target exit/execution attribution, strict conditional vs withheld controls and a true superseded ordinal beside a current one. The runner now checks exit 0, execution ID, both source citations, scope-specific control states and an unverified overall result. Negative reconciliation writes run on a stopped graph copy. Adding the historical-head CLI fixture before final closure.
+
+### 2026-11-30T23:14:48-03:00
+
+Final macOS arm64 acceptance passed. make test-learning reported cross_project_learning and current_revision_advice, the relocated target passed with exactly one independently checked use, and replay preserved the receipts. make test-integration passed all six handoff, agent, CLI and Explorer checks. Go tests and go vet, Python lint and both skill validators passed. The historical CLI fixture reads superseded rev 1 and recommends only rev 2. All independent review findings are closed.
+
+<!-- kadai:log:end -->

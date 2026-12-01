@@ -45,6 +45,28 @@ After review, run `bigbrain handoff save --session SESSION --id ID --revision N`
 If acknowledgement is lost, repeat the same command. Confirm each item in the
 result before telling the user a handoff was saved.
 
+## Capture an observed task result
+
+For an authorized local learning task, keep each CLI write in a saved JSON
+request with its own key. Start the experience with the task goal and known
+facts. Record original observations with `evidence record`, actual approaches
+with `experience attempt` and their checked executions with `experience outcome`.
+A check receipt identifies the execution, what was tested and the artifact.
+
+Use `learning prepare --experience ID --current-project` to inspect the
+current evidence. Draft a bounded proposal from that bundle and submit it
+with its returned source snapshot. Keep exceptions and a verification recipe
+with the statement. `learning review` requires the configured review grant.
+Use `--request FILE --current-project` for these writes.
+
+For a later task that received advice, record its actual decision with
+`application record`, citing the exact revision and context fingerprint.
+Use `seen`, `skipped` or `applied` according to what occurred. Bind a later
+check to the target attempt through its evidence group. Attach its execution
+and check receipt with `application outcome`. Assess helpfulness separately
+when there is evidence of the revision’s contribution. Compaction and an
+overall success alone leave usefulness unknown.
+
 ## Reusable project lessons
 
 When project evidence supports a lesson you would apply in another project,

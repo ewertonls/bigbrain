@@ -31,6 +31,7 @@ test: setup
 
 test-learning: build
 	go run $(go_flags) ./tests/acceptance --learning "$(CURDIR)/build/bigbrain"
+	python3 tests/acceptance/qualified_loop.py "$(CURDIR)/build/bigbrain" demo
 
 test-experience: build
 	go build -tags system_ladybug,foundation_acceptance -ldflags "-r '$(ladybug_dir)'" -o build/bigbrain-faults ./cmd/bigbrain

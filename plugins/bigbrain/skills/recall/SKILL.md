@@ -1,6 +1,6 @@
 ---
 name: recall
-description: Recover project decisions and their cited evidence at the start of work.
+description: Recover cited project decisions and request qualified advice for a known task before choosing an approach.
 ---
 From the bound workspace, use the installed plugin launcher as `bigbrain`.
 In Claude Code, invoke `"${CLAUDE_PLUGIN_ROOT}/scripts/bigbrain" --claude`
@@ -17,3 +17,20 @@ a selection without recording a receipt, or repeat `--id ID` for known memories.
 When the user asks for an inline receipt and the optional MCP companion is
 available, use `recall_card` without text for the pinned session. For a
 requested preview, pass the search text and label the result as a preview.
+
+Once the user’s goal is clear, request task-specific guidance before choosing
+an approach when earlier experience could affect that choice. Save the task
+as JSON and run `bigbrain --json advise --current-project --task task.json`.
+Use the bound project ID in `scope`. For example:
+
+```json
+{"scope":"project:demo","include_global":false,"task_id":"package-2","goal":"Check the installed package","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":5}
+```
+
+Include known typed facts and their origins. For a measured linkage, use
+`"build.linkage":"dynamic-native"` and cite the inspection in
+`context_origins` as `{"origin":"tool_result","source":"…"}`. A conditional
+item names the missing facts and a next check. Inspect withheld conflicts
+before considering their claims. Use the exact recommended ID, revision and
+context fingerprint if the task actually applies the guidance. A briefing
+is a read. Recheck it if a relevant fact changes.

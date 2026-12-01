@@ -1,0 +1,10 @@
+{
+  "knowledge_kind": "warning",
+  "statement": "Check that the relocated native package includes each application-owned shared library at a path its loader can resolve before shipping it.",
+  "applies_when": {"field": "build.linkage", "op": "eq", "value": "dynamic-native"},
+  "excluded_when": [{"field": "build.linkage", "op": "eq", "value": "static"}],
+  "verification_recipe": ["Inspect the executable’s dependency and loader paths.", "Launch the relocated package outside the build tree and check its output."],
+  "rationale": "The loader named the missing training library. Installing the same library in the package’s loader-relative lib directory allowed the executable to print its expected output.",
+  "limitations": ["The observed repair covers one application-owned library and a loader-relative package layout."],
+  "producer": {"agent": "Codex", "model": null, "prompt_version": "BB-0083", "source": "Native loader error and corrected launch receipts"}
+}

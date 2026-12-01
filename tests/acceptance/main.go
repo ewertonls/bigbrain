@@ -345,7 +345,8 @@ func main() {
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--learning" {
 		verifyLearning(cli{bin: os.Args[2], db: filepath.Join(root, "learning")})
-		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": {learningCheck}}))
+		verifyAdviceRevisionHistory(cli{bin: os.Args[2], db: filepath.Join(root, "advice-history")})
+		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": {learningCheck, "current_revision_advice"}}))
 		return
 	}
 	if len(os.Args) == 4 && os.Args[1] == "--experience" {
