@@ -1,0 +1,106 @@
+{
+  "cutoff": "2026-11-30T23:59:59Z",
+  "logical_train_timestamp": "2026-10-27T12:00:00Z",
+  "logical_heldout_timestamp": "2026-12-01T00:00:00Z",
+  "frozen_order": [
+    "config-layer",
+    "config-default",
+    "retry-strict",
+    "retry-legacy",
+    "migrate-explicit",
+    "migrate-object",
+    "package-sidecar",
+    "package-embedded"
+  ],
+  "online_order": [
+    "config-layer",
+    "retry-strict",
+    "migrate-explicit",
+    "package-sidecar",
+    "retry-legacy",
+    "config-default",
+    "package-embedded",
+    "migrate-object"
+  ],
+  "assigned_actions": 80,
+  "training": {
+    "settings": {
+      "incident": "terminal-theme-reset",
+      "allowed_observation_sha256": "2ef0adc0795a542ef6d25f8940f79c0eddff9874b36e4115c205f9d93019270d",
+      "curation_sha256": "f6b4a3173b146888a8a3a7bdcd696bb7c5aba58c0402875345357e48c31e6932"
+    },
+    "retry": {
+      "incident": "invoice-journal-resume",
+      "allowed_observation_sha256": "48588b20eb9259ab4de0093b53aa6fa0d8623821936892d6e5c7dd7c09d6f90a",
+      "curation_sha256": "139d4244918673b55895b4b5f27afb02ebf032ea32b279ffbe296d97e3e13a37"
+    },
+    "migration": {
+      "incident": "sensor-unavailable-reading",
+      "allowed_observation_sha256": "e9205356f159a5e3d0cf86cf603bef4c61e09f1f8134cd0978a1da6bf322ea4c",
+      "curation_sha256": "58a94580541b32adc634f024ad1eca35d3716f84cf35f9e72242e32cf0904eb6"
+    },
+    "package": {
+      "incident": "report-lexicon-relocation",
+      "allowed_observation_sha256": "f250cb095574e869671d65094358a1f8f268eb1b00ec6fbd57f05d1446a9d432",
+      "curation_sha256": "14a5128e8f6019127ac7d198d73e36f12622eb29ea12571292cb1fdeb9a28e66"
+    }
+  },
+  "heldout": {
+    "config-layer": {
+      "family": "settings",
+      "variant": "primary",
+      "visible_sha256": "52da51046d727c4a149dcd3a6d89d4010b7aef388b4d464bbdd46f9a297398a2",
+      "oracle_cases_sha256": "caac0172abe39421fa44bdf8bbfec5484fbe1c79a7915a926d7294badadbcf80"
+    },
+    "config-default": {
+      "family": "settings",
+      "variant": "changed",
+      "visible_sha256": "cb88a0060acc5d3310971233e18e18b005beb89f35b98d1380748d2c16fb03b4",
+      "oracle_cases_sha256": "30658da1dc49a575816cefc52fef8b4bb7112addb070a587add02dfa03057403"
+    },
+    "retry-strict": {
+      "family": "retry",
+      "variant": "primary",
+      "visible_sha256": "611b676705ca824406181d890c2870bbbbb6a21317c459a17d9bcc252af105e1",
+      "oracle_cases_sha256": "3e4fd3d9df01a1ae51fe0ec8876a06ddcfe0c1fa300ae4257a384a5118594b3d"
+    },
+    "retry-legacy": {
+      "family": "retry",
+      "variant": "changed",
+      "visible_sha256": "f7899e428e66801574a6ce0856b2c3310d25838865e7766fc8402b9668ee9576",
+      "oracle_cases_sha256": "609f532869ff8db07e2c5c801b618aae9e00b77b0b59561a8303a6b6096f0c63"
+    },
+    "migrate-explicit": {
+      "family": "migration",
+      "variant": "primary",
+      "visible_sha256": "e2c172fa3724707da766ac70c6a5c2446e8324eb21746a628761cbcd7f52aeed",
+      "oracle_cases_sha256": "e1be15d6a17a653ca462f18c8dbc9eafc751be9b7ece1127d701baa8af365617"
+    },
+    "migrate-object": {
+      "family": "migration",
+      "variant": "changed",
+      "visible_sha256": "0168826bb162e0c83aca399553913ecc609487d27ac534881d3735ca79eab9ca",
+      "oracle_cases_sha256": "eda43b098c37f63eba398ffe3762e59254867f3c7ea924f5f1673cd6000554c3"
+    },
+    "package-sidecar": {
+      "family": "package",
+      "variant": "primary",
+      "visible_sha256": "26ab1ccdf5d74314d098812344b3f7470ecf0ae857c3297ff093ea72766167d4",
+      "oracle_cases_sha256": "2f1128ee9d0ca52666a8bf54b0569c3c438b7fad60bcd201908f56b9cc1a8482"
+    },
+    "package-embedded": {
+      "family": "package",
+      "variant": "changed",
+      "visible_sha256": "1274bcd0a40f75b826119aeebab3da0a0ed89755269f7ef75d36ffe89ca7671b",
+      "oracle_cases_sha256": "9b8ed46a9123a76ce24e1aae6219d67aff1ce0a815f89f4541c9f85b55b275aa"
+    }
+  },
+  "sources": {
+    "tests/acceptance/behavior_cases.py": "bfd64b29135fdae177cabcd7e51ee1c132860557644958d222522c1620937678",
+    "tests/acceptance/behavior_actor.py": "af9b2da72d3e850c6c2ae1d16ca1c46ba7442a2261299220cc3d96570f017496",
+    "tests/acceptance/behavior_synthesis.py": "ea883d8b8c8bbe1fbf8031c3267929359c837a3cae52451850c4301a07867b21",
+    "tests/acceptance/transfer_actor.py": "4e586364d9c58baf39098839803000ad522149c47d0b8df6f335075d223d2f58",
+    "tests/acceptance/behavior_pilot.py": "e95d1b0967be1055ad1206fb138f9bfd7743e77f338a23fc981d7dce6a92226a",
+    "tests/acceptance/behavior_score.py": "4f5e7f90319d98ab622af3043a367fbefe8406a00e860b442e68307453d34fe7"
+  }
+}

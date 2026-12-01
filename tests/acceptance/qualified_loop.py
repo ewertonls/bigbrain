@@ -93,10 +93,10 @@ class Session:
             f.write(json.dumps({"args": args, "id": result["id"]}) + "\n")
         return result["id"]
 
-    def start(self, task, goal, facts, origins):
+    def start(self, task, goal, facts, origins, *, key="start"):
         return self.write(
             "experience start",
-            "start",
+            key,
             task_id=task,
             goal=goal,
             context=facts,
