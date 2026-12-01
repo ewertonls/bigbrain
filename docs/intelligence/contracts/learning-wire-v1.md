@@ -38,6 +38,8 @@ All mutations use `{"version":1,"result":{"id":"…","replayed":false}}`. Exact 
 
 Reads return bounded results. For the first loop cap the encoded success envelope at 1 MiB. For episode and bundle reads, omit whole trailing records and mark `truncated` when necessary. Advice budgets cover the actual UTF-8 bytes of `content` including headings, conditions and attribution, up to 8,192 bytes and five items. Omit inseparable hazards/conditions together with their action. If even the minimum briefing cannot fit, return `BUDGET_TOO_SMALL` (400) and give the minimum UTF-8 byte count in the error message. Keep explanations, counts and fingerprints scoped even when selection is empty.
 
+Bundle preparation also bounds graph inspection while the daemon serves the request. It reads up to 256 distinct episode source IDs and 256 related material records. Exceeding either bound sets `truncated`, even when the returned bytes fit. The fingerprint covers the material actually returned and its completeness. A producer may inspect a partial result. Submission requires a complete result.
+
 ## Canonical input and guards
 
 - For new operations, validate a closed, typed request and produce compact JSON with keys recursively ordered by UTF-8 byte order, using Go `encoding/json.Marshal` string escaping. Use the resulting canonical object as `Store.write`'s hash input. Normalize timestamps to UTC RFC 3339 with Go's `RFC3339Nano` fractional formatting. Revisions are positive signed 64-bit integers. Canonicalize ID sets by sorting distinct IDs, reject duplicates on input, and serialize empty sets as `[]`. Preserve the order of recipes and condition trees. Preserve explicit nulls, false and empty lists. Never inject server-generated IDs, times or defaults into a saved request.

@@ -21,6 +21,7 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "evidence", "record"}, "evidence record --request FILE"},
 		{[]string{"--json", "help", "experience", "start"}, "experience start --request FILE"},
 		{[]string{"experience", "--json", "read", "-h"}, "experience read [flags]"},
+		{[]string{"help", "learning", "prepare"}, "learning prepare --experience ID"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -70,6 +71,9 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 		{"explicit empty pin", []string{"evidence", "record", "--project", "B", "--request", b, "--database-id="}, "INVALID_REQUEST"},
 		{"pinned database absent", []string{"evidence", "record", "--project", "B", "--request", b, "--database-id", "original"}, "DATABASE_MISMATCH"},
 		{"unknown action", []string{"experience", "complete"}, "INVALID_REQUEST"},
+		{"bundle missing episode", []string{"learning", "prepare"}, "INVALID_REQUEST"},
+		{"base missing revision", []string{"learning", "prepare", "--experience", "e", "--knowledge", "k"}, "INVALID_REQUEST"},
+		{"revision missing family", []string{"learning", "prepare", "--experience", "e", "--expected-revision", "1"}, "INVALID_REQUEST"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

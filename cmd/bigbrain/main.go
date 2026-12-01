@@ -25,6 +25,7 @@ Commands:
   record           Store a memory with its source.
   evidence         Record a sourced observation from a saved request.
   experience       Start or inspect a project task experience.
+  learning         Prepare project evidence for lesson synthesis.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
   consolidate      Propose a local lesson from project evidence.
@@ -203,7 +204,7 @@ func execute(args []string, options *options) (any, error) {
 	switch command {
 	case "help":
 		return helpText(flags), nil
-	case "evidence", "experience":
+	case "evidence", "experience", "learning":
 		return learningCommand(options, flags, args)
 	case "ui":
 		return uiCommand(options, args)
@@ -593,6 +594,10 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString(overview)
 	case "experience":
 		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
+	case "learning":
+		out.WriteString("Usage: bigbrain learning prepare [flags]\n")
+	case "learning prepare":
+		out.WriteString("Usage: bigbrain learning prepare --experience ID [--knowledge ID --expected-revision N] [flags]\n")
 	case "evidence":
 		out.WriteString("Usage: bigbrain evidence record [flags]\n")
 	case "evidence record", "experience start", "experience attempt", "experience outcome":
@@ -635,7 +640,7 @@ func helpText(flags *flag.FlagSet) string {
 		}
 	} else if flags.Name() == "review-weight" {
 		out.WriteString("\nChoose -global for this reviewed write.\n")
-	} else if strings.HasPrefix(flags.Name(), "experience ") {
+	} else if strings.HasPrefix(flags.Name(), "experience ") || strings.HasPrefix(flags.Name(), "learning ") {
 		out.WriteString("\nUse the configured project by default, or select --project ID.\n")
 	} else if flags.Lookup("project") != nil && !strings.HasPrefix(flags.Name(), "model ") {
 		out.WriteString("\nUse the configured project by default. Select a scope with -project ID, -current-project, or -global.\n")

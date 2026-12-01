@@ -23,6 +23,8 @@ func learningOperation(group, action string) string {
 		return "outcome-assess-v1"
 	case "experience read":
 		return "experience-read-v1"
+	case "learning prepare":
+		return "learning-prepare-v1"
 	}
 	return ""
 }
@@ -58,6 +60,33 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 			return parseError(flags, err)
 		}
 		return callDaemon[protocol.ExperienceReadResult](context.Background(), path, operation, req)
+	}
+	if operation == "learning-prepare-v1" {
+		var req protocol.LearningPrepareRequest
+		var base protocol.KnowledgeBase
+		flags.StringVar(&req.ExperienceID, "experience", "", "source experience `ID` (required)")
+		flags.StringVar(&base.KnowledgeID, "knowledge", "", "existing knowledge family `ID` to revise")
+		flags.Int64Var(&base.ExpectedRevision, "expected-revision", 0, "current revision of that knowledge family")
+		if err := o.parseFlags(flags, args); err != nil {
+			return parseError(flags, err)
+		}
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "knowledge" || f.Name == "expected-revision" {
+				req.Base = &base
+			}
+		})
+		var err error
+		if req.Scope, err = scope.resolve(flags); err != nil {
+			return nil, err
+		}
+		if err := req.Validate(); err != nil {
+			return nil, err
+		}
+		path, err := databasePath(o.db)
+		if err != nil {
+			return nil, err
+		}
+		return callDaemon[protocol.LearningPrepareResult](context.Background(), path, operation, req)
 	}
 
 	file := flags.String("request", "", "saved JSON request `FILE` including scope and idempotency key")

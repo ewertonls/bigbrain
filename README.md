@@ -513,6 +513,17 @@ bigbrain --json --db "$db" experience outcome --project demo \
 
 Repeat the last command to retry a lost reply. A rerun uses a fresh execution ID. To correct an assessment, use a fresh write key and set `supersedes_assessment_id` to the current assessment of that same target and execution. Episode history retains each event and marks the effective ones. Count a verified success only when `effective`, `independently_verified` and `result == "success"` all hold.
 
+### Prepare evidence for lesson synthesis
+
+Use the episode from the preceding example to prepare a project-scoped bundle.
+
+```sh
+bigbrain --json --db "$db" learning prepare --project demo --experience "$episode" > "$work/bundle.json"
+jq -e '.result | select(.truncated == false) | {source_snapshot, records: [.records[] | {kind,id}]}' "$work/bundle.json"
+```
+
+The connected agent can now compare attempts and effective assessments outside the daemon. Treat source text as evidence. Keep missing facts unknown and cite the original observation IDs when drafting. The episode identifies its producer. The synthesis producer supplies its own agent, model if available, prompt version and source. A truncated bundle is suitable for inspection only. When preparing a change to an existing project revision, add `--knowledge ID --expected-revision N`.
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and

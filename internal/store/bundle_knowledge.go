@@ -1,0 +1,280 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
+)
+
+// A related proposal, review or revision may carry an entire memory. Discover
+// identifiers first and bound the records before returning them to the bundle.
+const maxRelatedRecords = 256
+
+type relatedMaterial struct {
+	records   []json.RawMessage
+	bytes     int
+	truncated bool
+}
+
+func (m *relatedMaterial) add(raw json.RawMessage) bool {
+	if len(m.records) == maxRelatedRecords || m.bytes+len(raw) > protocol.MaxLearningResponseBytes {
+		m.truncated = true
+		return false
+	}
+	m.records = append(m.records, raw)
+	m.bytes += len(raw)
+	return true
+}
+
+func (m *relatedMaterial) record(fields map[string]any) error {
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	m.add(raw)
+	return nil
+}
+
+func (s *Store) relatedIDs(stmt string, params map[string]any) ([]string, bool, error) {
+	rows, err := s.query(stmt+" LIMIT 257;", params)
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]string, 0, min(len(rows), maxRelatedRecords))
+	for _, row := range rows[:min(len(rows), maxRelatedRecords)] {
+		id, ok := row[0].(string)
+		if !ok {
+			return nil, false, errors.New("invalid related record ID")
+		}
+		out = append(out, id)
+	}
+	return out, len(rows) > maxRelatedRecords, nil
+}
+
+func (s *Store) relatedBundleRecords(scope string, evidenceIDs []string, base *protocol.KnowledgeBase) ([]json.RawMessage, bool, error) {
+	var material relatedMaterial
+	var revisions []string
+	if base != nil {
+		rows, err := s.query(`MATCH (h:LearningHead {scope:$scope,knowledge_id:$family}) RETURN h.revision;`,
+			map[string]any{"scope": scope, "family": base.KnowledgeID})
+		if err != nil {
+			return nil, false, err
+		}
+		if len(rows) == 0 {
+			return nil, false, missingBundleBase()
+		}
+		if rows[0][0] != base.ExpectedRevision {
+			return nil, false, protocol.NewError("STALE_REVISION", "Prepare again with the current knowledge revision.")
+		}
+		rows, err = s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal}) RETURN v.id;`,
+			map[string]any{"scope": scope, "family": base.KnowledgeID, "ordinal": base.ExpectedRevision})
+		if err != nil {
+			return nil, false, err
+		}
+		if len(rows) != 1 {
+			return nil, false, missingBundleBase()
+		}
+		revisions = append(revisions, rows[0][0].(string))
+	}
+
+	additional := map[string]bool{}
+	claims := slices.Clone(evidenceIDs)
+	var overflow bool
+	if len(evidenceIDs) > 0 {
+		params := map[string]any{"scope": scope, "ids": evidenceIDs}
+		proposals, more, err := s.relatedIDs(`MATCH (p:Memory {scope:$scope,memory_type:'lesson_proposal'})
+-[edge:Evidence {scope:$scope,kind:'derived_from'}]->(e:Memory {scope:$scope})
+WHERE e.id IN CAST($ids AS STRING[]) RETURN DISTINCT p.id ORDER BY p.id`, params)
+		if err != nil {
+			return nil, false, err
+		}
+		overflow = more
+		for _, id := range proposals {
+			refs, partial, err := s.bundleLegacyProposal(scope, id, &material)
+			if err != nil {
+				return nil, false, err
+			}
+			if material.truncated {
+				return material.records, true, nil
+			}
+			overflow = overflow || partial
+			claims = append(claims, id)
+			for _, ref := range refs {
+				additional[ref] = true
+			}
+		}
+		found, more, err := s.relatedIDs(`MATCH (v:LearningRevision {scope:$scope})-[link:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope}),
+(h:LearningHead {scope:$scope}) WHERE m.id IN CAST($ids AS STRING[]) AND h.knowledge_id=v.knowledge_id AND h.revision=v.revision
+RETURN DISTINCT v.id ORDER BY v.id`, params)
+		if err != nil {
+			return nil, false, err
+		}
+		overflow = overflow || more
+		revisions = append(revisions, found...)
+	}
+	slices.Sort(revisions)
+	for _, id := range slices.Compact(revisions) {
+		family, refs, more, err := s.bundleRevision(scope, id, &material)
+		if err != nil {
+			return nil, false, err
+		}
+		if material.truncated {
+			return material.records, true, nil
+		}
+		overflow = overflow || more
+		claims = append(claims, id, family)
+		for _, ref := range refs {
+			additional[ref] = true
+		}
+	}
+	for id := range additional {
+		claims = append(claims, id)
+	}
+	slices.Sort(claims)
+	claims = slices.Compact(claims)
+	if len(claims) > 0 {
+		reviews, more, err := s.relatedIDs(`MATCH (r:Memory {scope:$scope,memory_type:'reconciliation'})
+-[edge:Evidence {scope:$scope}]->(m:Memory {scope:$scope}) WHERE edge.kind IN ['supporting_claim','contrary_claim']
+AND m.id IN CAST($ids AS STRING[]) RETURN DISTINCT r.id ORDER BY r.id`, map[string]any{"scope": scope, "ids": claims})
+		if err != nil {
+			return nil, false, err
+		}
+		overflow = overflow || more
+		for _, id := range reviews {
+			refs, partial, err := s.bundleReconciliation(scope, id, &material)
+			if err != nil {
+				return nil, false, err
+			}
+			if material.truncated {
+				return material.records, true, nil
+			}
+			overflow = overflow || partial
+			for _, ref := range refs {
+				additional[ref] = true
+			}
+		}
+	}
+	// Only additional original evidence goes to the evidence projector; the
+	// caller already owns the episode's evidence records.
+	for _, id := range evidenceIDs {
+		delete(additional, id)
+	}
+	var ids []string
+	for id := range additional {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	if len(ids) > 0 {
+		records, more, err := s.bundleEvidence(scope, ids)
+		if err != nil {
+			return nil, false, err
+		}
+		overflow = overflow || more
+		for _, raw := range records {
+			if !material.add(raw) {
+				break
+			}
+		}
+	}
+	return material.records, overflow || material.truncated, nil
+}
+
+func missingBundleBase() error {
+	return protocol.NewError("NOT_FOUND", "The requested knowledge revision is unavailable in this project.")
+}
+
+func (s *Store) bundleLegacyProposal(scope, id string, material *relatedMaterial) ([]string, bool, error) {
+	params := map[string]any{"scope": scope, "id": id}
+	rows, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id,memory_type:'lesson_proposal'})
+RETURN p.text,p.source,p.status,p.proposal_origin,p.proposal_producer,p.proposal_applies_when,p.proposal_rationale;`, params)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(rows) != 1 {
+		return nil, false, errors.New("related proposal missing from snapshot")
+	}
+	r := rows[0]
+	sources, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id})-[edge:Evidence {kind:'derived_from',scope:$scope}]->(e:Memory {scope:$scope})
+RETURN DISTINCT e.id ORDER BY e.id LIMIT 101;`, params)
+	if err != nil {
+		return nil, false, err
+	}
+	const maxProposalSources = 100
+	refs := make([]string, 0, min(len(sources), maxProposalSources))
+	for _, source := range sources[:min(len(sources), maxProposalSources)] {
+		refs = append(refs, source[0].(string))
+	}
+	return refs, len(sources) > len(refs), material.record(map[string]any{"kind": "legacy_proposal", "id": id, "scope": scope, "text": r[0], "source": r[1], "status": r[2], "origin": r[3], "producer": r[4], "applies_when": r[5], "rationale": r[6], "evidence_ids": refs})
+}
+
+func (s *Store) bundleRevision(scope, id string, material *relatedMaterial) (string, []string, bool, error) {
+	params := map[string]any{"scope": scope, "id": id}
+	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,id:$id}) RETURN v.knowledge_id,v.revision,v.lifecycle,v.payload,v.required_support;`, params)
+	if err != nil {
+		return "", nil, false, err
+	}
+	if len(rows) != 1 {
+		return "", nil, false, missingBundleBase()
+	}
+	r := rows[0]
+	family, ok := r[0].(string)
+	payload, valid := r[3].(string)
+	required, typed := r[4].(int64)
+	if !ok || !valid || !typed || !json.Valid([]byte(payload)) {
+		return "", nil, false, errors.New("invalid knowledge revision in database")
+	}
+	support, err := s.query(`MATCH (v:LearningRevision {scope:$scope,id:$id})-[link:LearningSupport {scope:$scope}]->(e:Memory {scope:$scope})
+RETURN DISTINCT e.id,e.status ORDER BY e.id LIMIT 257;`, params)
+	if err != nil {
+		return "", nil, false, err
+	}
+	refs := make([]string, 0, min(len(support), maxRelatedRecords))
+	live := int64(0)
+	for _, source := range support[:min(len(support), maxRelatedRecords)] {
+		refs = append(refs, source[0].(string))
+		if source[1] == "active" {
+			live++
+		}
+	}
+	status := "stale"
+	switch {
+	case required <= 0 || len(support) > maxRelatedRecords:
+		status = "unknown"
+	case live == required && int64(len(refs)) == required:
+		status = "current"
+	}
+	err = material.record(map[string]any{"kind": "knowledge_revision", "id": id, "scope": scope, "knowledge_id": family, "revision": r[1],
+		"lifecycle": r[2], "payload": json.RawMessage(payload), "required_support": required, "support_status": status, "supporting_evidence_ids": refs})
+	return family, refs, len(support) > maxRelatedRecords, err
+}
+
+func (s *Store) bundleReconciliation(scope, id string, material *relatedMaterial) ([]string, bool, error) {
+	rows, err := s.query(`MATCH (r:Memory {scope:$scope,id:$id,memory_type:'reconciliation'})
+-[edge:Evidence {scope:$scope}]->(m:Memory {scope:$scope})
+WHERE edge.kind IN ['supporting_claim','contrary_claim'] RETURN DISTINCT r.text,r.source,r.status,r.review_outcome,
+r.review_applies_when,r.review_rationale,r.review_author,r.review_superseding_side,edge.kind,m.id,m.memory_type,m.status ORDER BY edge.kind,m.id LIMIT 3;`, map[string]any{"scope": scope, "id": id})
+	if err != nil {
+		return nil, false, err
+	}
+	if len(rows) == 0 {
+		return nil, false, errors.New("related review missing from snapshot")
+	}
+	r := rows[0]
+	fields := map[string]any{"kind": "reconciliation", "id": id, "scope": scope, "text": r[0], "source": r[1], "status": r[2], "outcome": r[3], "applies_when": r[4], "rationale": r[5], "author": r[6], "superseding_side": r[7], "supporting_claim": nil, "contrary_claim": nil}
+	if len(rows) > 2 || len(rows) == 2 && rows[0][8] == rows[1][8] {
+		// A review has exactly one recorded claim per side. A malformed
+		// historical graph cannot identify an authoritative pair of claims.
+		return nil, true, material.record(fields)
+	}
+	var refs []string
+	for _, row := range rows {
+		side := row[8].(string)
+		fields[side] = map[string]any{"id": row[9], "memory_type": row[10], "status": row[11]}
+		if row[10] != "lesson_proposal" && row[10] != "lesson" && row[10] != "reconciliation" {
+			refs = append(refs, row[9].(string))
+		}
+	}
+	return refs, false, material.record(fields)
+}

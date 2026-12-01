@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0074"
 title: "Prepare a scoped snapshot for external lesson synthesis"
-status: "todo"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0073, BB-0070, BB-0027]
 ---
@@ -43,3 +43,29 @@ Existing checks to extend · [consolidate_test.go](../../internal/store/consolid
 [Design scenarios E01, E10, E12, E19](../../docs/intelligence/evals/SCENARIOS.json). [Evidence bundle](../../docs/intelligence/implementation/LEARNING-LOOP.md#3-prepare-a-synthesis-bundle) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
 
 [Connected producer contract](../../docs/intelligence/prompts/LEARNING-PRODUCER.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T22:20:58-03:00
+
+The canonical CLI will negotiate the read-only learning-prepare-v1 operation. The snapshot binds the project, episode, expected base and ordered material records. Read transport releases the database mutex before writing the response. Verification will compare successive CLI responses across a foreign write, restart and source invalidation, and exercise a blocked producer response concurrently with another graph read.
+
+### 2026-11-30T22:22:16-03:00
+
+Native make test-experience passed: prepare showed both attempts, three effective assessments and attributed evidence; a project-B write plus daemon restart preserved project A bytes. Invalidating the cited source changed its digest. Daemon transport test held a producer in Write until disconnect and completed another graph operation concurrently. Full make test passed before the final store fixture additions.
+
+### 2026-11-30T22:23:07-03:00
+
+Diff review identified a bounded-read gap in the legacy evidence graph: the generic link operation can add more derived_from or review-side links than the original consolidation/reconciliation writer creates. Limit those lookups and explicitly represent ambiguous review sides before closing the card. Material snapshot/cache/restart tests and the three runnable README examples have passed.
+
+### 2026-11-30T22:23:26-03:00
+
+Follow-up review corrected the previous entry: Store.Link rejects the reserved derived_from and reconciliation-side writes, even though the wire accepts arbitrary labels. Bounding legacy reads and representing ambiguous existing data remains useful for imported or inconsistent graphs. The normal path is already protected.
+
+### 2026-11-30T22:24:39-03:00
+
+Final macOS arm64 / LadybugDB 0.17 gates passed: make test, make test-experience, go vet, -race -count=3 for bundle store/daemon tests and -race -count=5 for protocol. Actual feedback and population of the vector cache preserved bytes. Correcting an assessment, invalidating its original source, and deleting it each changed the snapshot. Covered source-group and confirmation metadata, missing facts, legacy nulls, current versus stale base, scoped contrary evidence, ambiguous historical review sides and exact 1 MiB framing. The graph inspection budgets are documented. CLI examples passed against a fresh database.
+
+<!-- kadai:log:end -->

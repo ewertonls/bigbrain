@@ -56,6 +56,58 @@ func TestOperationReleasesDatabaseLockAfterPanic(t *testing.T) {
 	state.databaseMu.Unlock()
 }
 
+type disconnectedProducer struct {
+	*httptest.ResponseRecorder
+	reached, disconnect chan struct{}
+}
+
+func (p *disconnectedProducer) Write([]byte) (int, error) {
+	close(p.reached)
+	<-p.disconnect
+	return 0, errors.New("producer disconnected")
+}
+
+func TestPrepareReleasesStoreBeforeProducerReceivesBundle(t *testing.T) {
+	state := &serverState{identity: protocol.StatusResult{InstanceID: "producer-test"}}
+	prepare := operation(state, func(r protocol.LearningPrepareRequest) (protocol.LearningPrepareResult, error) {
+		return protocol.BuildLearningBundle(r, nil, false)
+	})
+	read := operation(state, func(r protocol.ExperienceReadRequest) (string, error) { return r.ID, nil })
+	handler := state.routesWithLearning(learningRoute{"learning-prepare-v1", prepare}, learningRoute{"experience-read-v1", read})
+	request := func(op, body string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/v1/"+op, strings.NewReader(body))
+		r.Header.Set(instanceHeader, state.identity.InstanceID)
+		r.Header.Set(versionHeader, strconv.Itoa(protocol.Version))
+		return r
+	}
+	producer := &disconnectedProducer{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeHTTP(producer, request("learning-prepare-v1", `{"scope":"project:A","experience_id":"episode","base":null}`))
+	}()
+	defer func() { close(producer.disconnect); <-done }()
+	select {
+	case <-producer.reached:
+	case <-time.After(3 * time.Second):
+		t.Fatal("producer did not receive a response")
+	}
+	second := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, request("experience-read-v1", `{"scope":"project:A","id":"episode"}`))
+		second <- w
+	}()
+	select {
+	case w := <-second:
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"result":"episode"`) {
+			t.Fatalf("independent episode read failed: %s", w.Body.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("blocked producer prevented an independent episode read")
+	}
+}
+
 func TestModelStatusIsIndependentOfGraphOperations(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("BIGBRAIN_VECTOR_INDEX", "off")

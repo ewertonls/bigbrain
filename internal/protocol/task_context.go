@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -10,6 +11,22 @@ import (
 // TaskContext contains only observations supplied by the caller. An absent
 // key has no value, including for boolean facts.
 type TaskContext map[string]any
+
+var taskFields = []string{
+	"build.linkage", "deployment.mode", "language", "library.name", "library.version",
+	"native_library.available", "runtime.version", "target.arch", "target.os",
+}
+
+// MissingFields returns the v1 facts for which the task has no observation.
+func (c TaskContext) MissingFields() []string {
+	missing := []string{}
+	for _, key := range taskFields {
+		if _, observed := c[key]; !observed {
+			missing = append(missing, key)
+		}
+	}
+	return missing
+}
 
 func (c TaskContext) Validate() error {
 	if c == nil || len(c) > 32 {
@@ -24,16 +41,12 @@ func (c TaskContext) Validate() error {
 }
 
 func validFact(field string, value any) bool {
-	switch field {
-	case "native_library.available":
+	if field == "native_library.available" {
 		_, ok := value.(bool)
 		return ok
-	case "language", "target.os", "target.arch", "build.linkage", "deployment.mode", "library.name", "library.version", "runtime.version":
-		s, ok := value.(string)
-		return ok && len(s) <= 256 && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
-	default:
-		return false
 	}
+	s, ok := value.(string)
+	return ok && slices.Contains(taskFields, field) && len(s) <= 256 && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }
 
 func versionField(field string) bool { return field == "library.version" || field == "runtime.version" }

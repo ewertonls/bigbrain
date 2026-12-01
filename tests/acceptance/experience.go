@@ -68,5 +68,6 @@ func verifyExperienceCapture(c cli, faultBinary string) {
 	expectError(c.run(args...), "NOT_FOUND")
 	queryIDs(queryText(c, "relocatable", "text", "5", "--project", "A"), saved.ID)
 	verifyExecutionAssessments(c, faultBinary, saved.ID, ev.ID)
+	verifyBundlePreparation(c, saved.ID, ev.ID, foreign.ID)
 	shutdown(c)
 }
