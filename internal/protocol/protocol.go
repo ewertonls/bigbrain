@@ -65,11 +65,17 @@ func Encode(w io.Writer, result any, err error) error {
 }
 
 type StatusResult struct {
-	Running    bool   `json:"running"`
-	DatabaseID string `json:"database_id,omitempty"`
-	InstanceID string `json:"instance_id,omitempty"`
-	PID        int    `json:"pid,omitempty"`
-	State      string `json:"state"`
+	Running      bool          `json:"running"`
+	DatabaseID   string        `json:"database_id,omitempty"`
+	InstanceID   string        `json:"instance_id,omitempty"`
+	PID          int           `json:"pid,omitempty"`
+	State        string        `json:"state"`
+	Capabilities *Capabilities `json:"capabilities,omitempty"`
+}
+
+type Capabilities struct {
+	Read  []string `json:"read"`
+	Write []string `json:"write"`
 }
 
 type RecordRequest struct {

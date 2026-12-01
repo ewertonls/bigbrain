@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -171,9 +173,58 @@ func (s *serverState) beginRequest() bool {
 }
 
 func (s *serverState) routes() http.Handler {
+	return s.routesWithLearning()
+}
+
+type learningRoute struct {
+	name    string
+	handler http.HandlerFunc
+}
+
+// The wire contract fixes the access class. Only a registered handler makes a
+// capability available on this build.
+func learningAccess(name string) string {
+	switch name {
+	case "experience-read-v1", "learning-prepare-v1", "knowledge-read-v1", "task-advice-v1":
+		return "read"
+	case "evidence-record-v1", "experience-start-v1", "attempt-record-v1", "outcome-assess-v1", "learning-submit-v1",
+		"knowledge-qualify-v1", "application-record-v1", "knowledge-revise-v1", "knowledge-publish-v1", "knowledge-delete-v1":
+		return "write"
+	}
+	return ""
+}
+
+func supportsLearning(caps *protocol.Capabilities, name string) bool {
+	if caps != nil {
+		switch learningAccess(name) {
+		case "read":
+			return slices.Contains(caps.Read, name)
+		case "write":
+			return slices.Contains(caps.Write, name)
+		}
+	}
+	return false
+}
+
+func (s *serverState) routesWithLearning(routes ...learningRoute) http.Handler {
 	mux := http.NewServeMux()
+	caps := protocol.Capabilities{Read: []string{}, Write: []string{}}
+	for _, route := range routes {
+		switch learningAccess(route.name) {
+		case "read":
+			caps.Read = append(caps.Read, route.name)
+		case "write":
+			caps.Write = append(caps.Write, route.name)
+		default:
+			panic("unrecognized learning route: " + route.name)
+		}
+		mux.HandleFunc("POST /v1/"+route.name, route.handler)
+	}
+	slices.Sort(caps.Read)
+	slices.Sort(caps.Write)
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
 		status := s.identity
+		status.Capabilities = &caps
 		s.mu.Lock()
 		if s.draining {
 			status.State = "draining"
@@ -241,12 +292,19 @@ func requestOperation[Request interface{ Validate() error }, Result any](s *serv
 			return
 		}
 		defer s.inflight.Done()
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, protocol.MaxBodyBytes))
-		decoder.DisallowUnknownFields()
 		var request Request
-		if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF {
-			respond(w, nil, protocol.NewError("INVALID_REQUEST", "Expected one valid JSON object for this operation."))
-			return
+		if strings.HasSuffix(r.URL.Path, "-v1") {
+			if err := protocol.DecodeLearningRequest(r.Body, &request); err != nil {
+				respond(w, nil, err)
+				return
+			}
+		} else {
+			decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, protocol.MaxBodyBytes))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF {
+				respond(w, nil, protocol.NewError("INVALID_REQUEST", "Expected one valid JSON object for this operation."))
+				return
+			}
 		}
 		if err := request.Validate(); err != nil {
 			respond(w, nil, err)
@@ -268,7 +326,8 @@ func respond(w http.ResponseWriter, result any, err error) {
 				status = http.StatusServiceUnavailable
 			case "RESOURCE_DELETED":
 				status = http.StatusGone
-			case "ALREADY_INVALIDATED", "IDEMPOTENCY_CONFLICT", "INSTANCE_CHANGED", "VERSION_MISMATCH":
+			case "ALREADY_INVALIDATED", "IDEMPOTENCY_CONFLICT", "INSTANCE_CHANGED", "VERSION_MISMATCH",
+				"STALE_REVISION", "STALE_SNAPSHOT", "REVIEW_REQUIRED":
 				status = http.StatusConflict
 			default:
 				status = http.StatusBadRequest

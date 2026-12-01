@@ -58,6 +58,24 @@ var migrations = [][]string{
 		"ALTER TABLE Memory ADD review_rationale STRING;",
 		"ALTER TABLE Memory ADD review_author STRING;",
 	},
+	{
+		// Historical records have no observed evidence origin, group or check.
+		"ALTER TABLE Memory ADD evidence_origin STRING;",
+		"ALTER TABLE Memory ADD evidence_group_id STRING;",
+		"ALTER TABLE Memory ADD observed_at STRING;",
+		"ALTER TABLE Memory ADD check_receipt STRING;",
+		// Store bounded canonical descriptive fields in payload. Keep ownership,
+		// attribution and material references queryable without parsing JSON.
+		"CREATE NODE TABLE LearningExperience(id STRING, scope STRING, task_id STRING, host_session_id STRING, evidence_ids STRING[], payload STRING, recorded_at STRING, PRIMARY KEY(id));",
+		"CREATE NODE TABLE LearningAttempt(id STRING, scope STRING, experience_id STRING, previous_attempt_id STRING, evidence_ids STRING[], payload STRING, recorded_at STRING, PRIMARY KEY(id));",
+		"CREATE NODE TABLE LearningOutcome(id STRING, scope STRING, target_kind STRING, target_id STRING, execution_id STRING, supersedes_assessment_id STRING, result STRING, verification_kind STRING, verification_evidence_ids STRING[], utility STRING, utility_evidence_ids STRING[], payload STRING, recorded_at STRING, PRIMARY KEY(id));",
+		// The application key includes the project scope of the adapter's ID.
+		"CREATE NODE TABLE LearningApplication(id STRING, scope STRING, application_id STRING, experience_id STRING, attempt_id STRING, knowledge_id STRING, knowledge_revision INT64, current_event_id STRING, PRIMARY KEY(id));",
+		"CREATE NODE TABLE LearningApplicationEvent(id STRING, scope STRING, application_id STRING, previous_event_id STRING, state STRING, payload STRING, recorded_at STRING, PRIMARY KEY(id));",
+		"CREATE NODE TABLE LearningHead(knowledge_id STRING, scope STRING, revision INT64, PRIMARY KEY(knowledge_id));",
+		"CREATE NODE TABLE LearningRevision(id STRING, knowledge_id STRING, scope STRING, revision INT64, lifecycle STRING, required_support INT64, payload STRING, PRIMARY KEY(id));",
+		"CREATE REL TABLE LearningSupport(FROM LearningRevision TO Memory, scope STRING);",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -113,6 +131,15 @@ func (s *Store) checkSchema() error {
 		"MATCH (f:FeedbackEvent) RETURN f.id, f.scope, f.relationship_id, f.action, f.author, f.source, f.evidence_id, f.recorded_at, f.weight, f.confidence, f.activation_count, f.last_activated_at, f.cutoff LIMIT 0;",
 		"MATCH (r:Receipt) RETURN r.key, r.operation, r.scope, r.fingerprint, r.result_id, r.deleted LIMIT 0;",
 		"MATCH (:Memory)-[r:Evidence]->(:Memory) RETURN r.id, r.kind, r.weight, r.source, r.scope, r.confidence, r.activation_count, r.last_activated_at, r.created_at LIMIT 0;",
+		"MATCH (m:Memory) RETURN m.evidence_origin, m.evidence_group_id, m.observed_at, m.check_receipt LIMIT 0;",
+		"MATCH (e:LearningExperience) RETURN e.id, e.scope, e.task_id, e.host_session_id, e.evidence_ids, e.payload, e.recorded_at LIMIT 0;",
+		"MATCH (a:LearningAttempt) RETURN a.id, a.scope, a.experience_id, a.previous_attempt_id, a.evidence_ids, a.payload, a.recorded_at LIMIT 0;",
+		"MATCH (o:LearningOutcome) RETURN o.id, o.scope, o.target_kind, o.target_id, o.execution_id, o.supersedes_assessment_id, o.result, o.verification_kind, o.verification_evidence_ids, o.utility, o.utility_evidence_ids, o.payload, o.recorded_at LIMIT 0;",
+		"MATCH (a:LearningApplication) RETURN a.id, a.scope, a.application_id, a.experience_id, a.attempt_id, a.knowledge_id, a.knowledge_revision, a.current_event_id LIMIT 0;",
+		"MATCH (e:LearningApplicationEvent) RETURN e.id, e.scope, e.application_id, e.previous_event_id, e.state, e.payload, e.recorded_at LIMIT 0;",
+		"MATCH (h:LearningHead) RETURN h.knowledge_id, h.scope, h.revision LIMIT 0;",
+		"MATCH (r:LearningRevision) RETURN r.id, r.knowledge_id, r.scope, r.revision, r.lifecycle, r.required_support, r.payload LIMIT 0;",
+		"MATCH (:LearningRevision)-[s:LearningSupport]->(:Memory) RETURN s.scope LIMIT 0;",
 	} {
 		if _, err := s.query(statement, nil); err != nil {
 			return protocol.NewError("DATABASE_INCOMPATIBLE", "The database is missing part of the BigBrain schema: "+err.Error())

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	lbug "github.com/LadybugDB/go-ladybug"
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
@@ -202,49 +201,11 @@ func TestMemoryLifecycleSurvivesRestartAndImport(t *testing.T) {
 	}
 	db.Close()
 	restored := filepath.Join(dir, "restored.lbug")
-	raw, err := lbug.OpenDatabase(restored, lbug.DefaultSystemConfig())
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := lbug.OpenConnection(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Recreate the v4 schema in the imported copy. Its exported columns
-	// lack defaults, so the old writer could create a memory with no status.
-	for _, statement := range []string{
-		"IMPORT DATABASE " + quoted + ";",
-		"ALTER TABLE Evidence DROP confidence;",
-		"ALTER TABLE Evidence DROP activation_count;",
-		"ALTER TABLE Evidence DROP last_activated_at;",
-		"ALTER TABLE Evidence DROP created_at;",
-		"ALTER TABLE Memory DROP proposal_origin;",
-		"ALTER TABLE Memory DROP proposal_producer;",
-		"ALTER TABLE Memory DROP proposal_applies_when;",
-		"ALTER TABLE Memory DROP proposal_rationale;",
-		"DROP TABLE EdgeAdjustment;",
-		"DROP TABLE FeedbackEvent;",
-		"ALTER TABLE Memory DROP review_outcome;",
-		"ALTER TABLE Memory DROP review_superseding_side;",
-		"ALTER TABLE Memory DROP review_applies_when;",
-		"ALTER TABLE Memory DROP review_rationale;",
-		"ALTER TABLE Memory DROP review_author;",
-		"MATCH (s:BigBrainSchema {name:'foundation'}) SET s.version='4';",
-		"CREATE (:Memory {id:'old-import',scope:'project:A',text:'Older write',source:'Old session',recorded_at:'then',memory_type:'decision'});",
-	} {
-		result, err := conn.Query(statement)
-		if err != nil {
-			t.Fatal(err)
-		}
-		result.Close()
-	}
-	conn.Close()
-	raw.Close()
+	db = openLearningSpikeDB(t, restored)
+	spikeQuery(t, db, "IMPORT DATABASE "+quoted+";", nil)
+	db.Close()
 	db = openTestStore(t, restored)
 	checkDeletion()
-	if got := h("project:A", "old-import", false); got.Status != "active" {
-		t.Fatalf("restored v4 memory: %+v", got)
-	}
 	fresh := recordForTest(t, db, record("after-import", "project:A", "New write", "decision"))
 	if got := h("project:A", fresh.ID, false); got.Status != "active" {
 		t.Fatalf("new memory after import: %+v", got)
@@ -257,5 +218,49 @@ func TestMemoryLifecycleSurvivesRestartAndImport(t *testing.T) {
 	requireCode(t, err, "RESOURCE_DELETED")
 	if got := h("project:B", b.ID, true); got.Status != "active" || len(got.Related) != 0 {
 		t.Fatalf("global deletion changed the project memory: %+v", got)
+	}
+}
+
+// Native exports omit column defaults. Restore an actual v4 archive and
+// simulate incomplete old writes before the first migration-aware open.
+func TestV4ImportMissingDefaults(t *testing.T) {
+	dir := t.TempDir()
+	db := openLearningSpikeDB(t, filepath.Join(dir, "v4.lbug"))
+	for _, migration := range migrations[:4] {
+		for _, statement := range migration {
+			spikeQuery(t, db, statement, nil)
+		}
+	}
+	spikeQuery(t, db, "MATCH (s:BigBrainSchema) SET s.version='4';", nil)
+	spikeQuery(t, db, "CREATE (:Receipt {key:'removed', fingerprint:'2fef3fac99e0ac2d31b1f8c4370c75cce99acf05793790ea5090afae537e5cfe', deleted:true});", nil)
+	archive := "'" + strings.ReplaceAll(filepath.Join(dir, "archive"), "'", "''") + "'"
+	spikeQuery(t, db, "EXPORT DATABASE "+archive+" (FORMAT='parquet');", nil)
+	db.Close()
+
+	path := filepath.Join(dir, "restored.lbug")
+	db = openLearningSpikeDB(t, path)
+	spikeQuery(t, db, "IMPORT DATABASE "+archive+";", nil)
+	spikeQuery(t, db, "CREATE (:Memory {id:'D1',scope:'project:A',text:'Orbit',source:'Decision 12',recorded_at:'then',memory_type:'decision'});", nil)
+	spikeQuery(t, db, "CREATE (:Receipt {key:'saved',operation:'record',scope:'project:A',fingerprint:'2d0eb1f86e6e5ba3486715a2ef100c35086a7454e4463d8e709e1689b9e16a5e',result_id:'D1'});", nil)
+	requireSpikeRows(t, db, "MATCH (m:Memory {id:'D1'}) RETURN m.status;", nil, []any{nil})
+	requireSpikeRows(t, db, "MATCH (r:Receipt {key:'saved'}) RETURN r.deleted;", nil, []any{nil})
+	db.Close()
+
+	db = openTestStore(t, path)
+	if h := historyForTest(t, db, "project:A", "D1"); h.Status != "active" {
+		t.Fatalf("restored v4 memory: %+v", h)
+	}
+	requireSpikeRows(t, db, "MATCH (r:Receipt {key:'saved'}) RETURN r.deleted;", nil, []any{false})
+	old := protocol.RecordRequest{Scope: "project:A", Key: "saved", Text: "Orbit", Source: "Decision 12"}
+	if got := recordForTest(t, db, old); got != (protocol.WriteResult{ID: "D1", Replayed: true}) {
+		t.Fatalf("restored v4 receipt: %+v", got)
+	}
+	old.Key = "removed"
+	_, err := db.Record(old)
+	requireCode(t, err, "RESOURCE_DELETED")
+	old.Key = "after-import"
+	fresh := recordForTest(t, db, old)
+	if h := historyForTest(t, db, "project:A", fresh.ID); h.Status != "active" {
+		t.Fatalf("new memory after v4 restore: %+v", h)
 	}
 }

@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -89,11 +91,23 @@ func connect(ctx context.Context, dbDir string, autoStart bool) (*Client, error)
 	}
 }
 
-func (c *Client) Status() protocol.StatusResult { return c.status }
+func (c *Client) Status() protocol.StatusResult {
+	status := c.status
+	if caps := status.Capabilities; caps != nil {
+		status.Capabilities = &protocol.Capabilities{Read: slices.Clone(caps.Read), Write: slices.Clone(caps.Write)}
+	}
+	return status
+}
 
 func (c *Client) Call(ctx context.Context, op string, request, result any) error {
+	if op == "" || strings.ContainsAny(op, "/?#%") {
+		return protocol.NewError("INVALID_REQUEST", "Expected a single BigBrain operation name.")
+	}
 	if c.status.State == "draining" && op != "shutdown" {
 		return shuttingDownError()
+	}
+	if strings.HasSuffix(op, "-v1") && !supportsLearning(c.status.Capabilities, op) {
+		return protocol.NewError("UNSUPPORTED_CAPABILITY", fmt.Sprintf("Operation %s is unavailable. Upgrade BigBrain and restart the selected daemon. Retry with the saved request and key.", op))
 	}
 	var body io.Reader
 	if request != nil {

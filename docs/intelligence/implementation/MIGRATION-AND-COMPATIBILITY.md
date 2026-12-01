@@ -67,7 +67,7 @@ This isolates protocol mismatch failures from database migration failures.
 
 ### Step 2: Append the minimal durable schema
 
-Current schema version is 8. Append migrations; never rewrite entries 1–8. Use the object and operation map verified in BB-0067 to choose table and relationship names. A minimal first slice needs durable experience identity, attempt/result evidence, knowledge version/applicability metadata and application/outcome attribution. Do not add every future optimization table or a generic workflow engine immediately.
+The planning baseline used schema v8. BB-0069 implements the upgrade described in the [v9 acceptance record](#implemented-v8-upgrade-bb-0069). Append migrations; never rewrite entries 1–8. Use the object and operation map verified in BB-0067 to choose table and relationship names. A minimal first slice needs durable experience identity, attempt/result evidence, knowledge version/applicability metadata and application/outcome attribution. Do not add every future optimization table or a generic workflow engine immediately.
 
 Each schema increment must:
 
@@ -186,3 +186,13 @@ Release acceptance must include:
 - Host-free deterministic tests and host/model-dependent experiments are reported separately.
 
 Run targeted tests while developing, then the repository's required release gates. Report failures and unexecuted environments honestly; a passing fixture test does not establish improved agent competence.
+
+## Implemented v8 upgrade (BB-0069)
+
+Schema v9 adds nullable origin, group, observation time and check receipt to `Memory`. It creates scoped episode, attempt, assessment and application tables, versioned knowledge heads/revisions and material support edges. Migration creates these structures in one transaction. Historical lessons retain their ordinary search and history. Learning tables start empty on upgrade.
+
+A running daemon advertises registered versioned operations in sorted `capabilities.read` and `capabilities.write` lists. A stopped status omits capabilities. A client verifies daemon identity before dispatching a negotiated operation. Versioned requests enforce unique exact fields, valid Unicode and a 65,536-byte ceiling on both incoming and canonical JSON. Existing v1 operation encodings retain their receipt fingerprints.
+
+For rollback, stop the daemon and restore the offline v8 backup with the matching binary. In the native two-binary check, the v8 executable refused a v9 database before a BigBrain mutation. Opening and closing the LadybugDB file changed its physical hash. Preserve the offline backup as the byte-for-byte reference.
+
+[Migration fixtures](../../../internal/store/learning_migration_test.go) · [Capability matrix](../../../internal/daemon/capabilities_test.go)
