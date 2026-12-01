@@ -13,10 +13,20 @@ type adviceMatch struct {
 }
 
 func (s *Store) TaskAdvice(r protocol.TaskAdviceRequest) (protocol.TaskAdviceResult, error) {
-	return s.taskAdvice(r, adviceInspectionLimit, adviceConflictLimit)
+	var transfers map[string]*protocol.TransferResults
+	if r.IncludeGlobal {
+		transfers = make(map[string]*protocol.TransferResults)
+	}
+	return s.taskAdvice(r, adviceInspectionLimit, adviceConflictLimit, transfers)
 }
 
-func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, conflictLimit int) (protocol.TaskAdviceResult, error) {
+// TaskAdviceV1 preserves the briefing bytes negotiated by clients predating
+// project-owned transfer results, including the original public item budget.
+func (s *Store) TaskAdviceV1(r protocol.TaskAdviceRequest) (protocol.TaskAdviceResult, error) {
+	return s.taskAdvice(r, adviceInspectionLimit, adviceConflictLimit, nil)
+}
+
+func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, conflictLimit int, transfers map[string]*protocol.TransferResults) (protocol.TaskAdviceResult, error) {
 	// Validate the request and minimum packet before accessing a database or
 	// loading an optional model.
 	if _, err := protocol.BuildTaskAdvice(r, nil, nil); err != nil {
@@ -118,7 +128,7 @@ func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, confli
 		if recommendations >= r.MaxItems {
 			// A large first item might not actually fit. Keep refilling for a
 			// complete recommendation instead of counting inaccessible bytes.
-			tmp, err := protocol.BuildTaskAdvice(r, rankAdvice(matches, r.Goal), reasons)
+			tmp, err := s.packRankedAdvice(r, rankAdvice(matches, r.Goal), reasons, transfers)
 			if err != nil {
 				return protocol.TaskAdviceResult{}, err
 			}
@@ -141,7 +151,43 @@ func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, confli
 	} else if recommendations == 0 {
 		reasons = append(reasons, "NO_APPLICABLE_KNOWLEDGE")
 	}
-	return protocol.BuildTaskAdvice(r, rankAdvice(matches, r.Goal), reasons)
+	return s.packRankedAdvice(r, rankAdvice(matches, r.Goal), reasons, transfers)
+}
+
+// Only inspect target outcomes for public items that could fit in the packet.
+// Adding a summary may displace an item, in which case the next fitting
+// revision also needs its summary before delivery. One head per family is
+// visible during this request.
+func (s *Store) packRankedAdvice(r protocol.TaskAdviceRequest, items []protocol.AdviceItem, reasons []string, transfers map[string]*protocol.TransferResults) (protocol.TaskAdviceResult, error) {
+	if transfers == nil {
+		return protocol.BuildTaskAdvice(r, items, reasons)
+	}
+	for {
+		for i := range items {
+			if items[i].Scope == "global" {
+				items[i].TransferResults = transfers[items[i].KnowledgeID]
+			}
+		}
+		packet, err := protocol.BuildTaskAdvice(r, items, reasons)
+		if err != nil {
+			return packet, err
+		}
+		enriched := false
+		for _, item := range packet.Items {
+			if item.Scope != "global" || item.TransferResults != nil || slices.Contains(item.Reasons, "LEGACY_UNQUALIFIED") {
+				continue
+			}
+			summary, err := s.transferResults(r.Scope, item.KnowledgeID, item.Revision)
+			if err != nil {
+				return protocol.TaskAdviceResult{}, err
+			}
+			transfers[item.KnowledgeID] = summary
+			enriched = true
+		}
+		if !enriched {
+			return packet, nil
+		}
+	}
 }
 
 func (s *Store) gateAdvice(r protocol.TaskAdviceRequest, k protocol.KnowledgeReadResult, item *protocol.AdviceItem, limit int) (bool, error) {

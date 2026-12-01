@@ -627,6 +627,9 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString("Usage: bigbrain evidence record [flags]\n")
 	case "evidence record", "experience start", "experience attempt", "experience outcome", "application record", "application outcome", "learning submit", "learning review", "knowledge revise", "knowledge reconcile", "knowledge delete":
 		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and scope on retry.\n", flags.Name())
+		if flags.Name() == "application record" {
+			out.WriteString("For a published revision, set knowledge_scope to \"global\" in the target project's saved request.\n")
+		}
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")
 	case "project init":

@@ -251,6 +251,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	if err != nil {
 		return nil, err
 	}
+	if application, ok := req.(*protocol.ApplicationRecordRequest); ok && application.KnowledgeScope == "global" {
+		operation = "application-transfer-record-v1"
+	}
 	if expectedDB != "" {
 		// Reject a different directory before startup can migrate its database.
 		if err := daemon.CheckDatabaseIdentity(path, expectedDB); err != nil {

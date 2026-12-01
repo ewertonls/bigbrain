@@ -279,3 +279,29 @@ func TestAdviceBudgetPreservesHazardsSourcesAndConflictPairs(t *testing.T) {
 		t.Fatalf("incomplete search: %+v %v", gap, err)
 	}
 }
+
+func TestTargetTransferResultsAreScopedAndIndivisible(t *testing.T) {
+	r, item := adviceFixture(), reviewedAdvice()
+	r.IncludeGlobal = true
+	item.Scope = "global"
+	item.TransferResults = &TransferResults{Scope: r.Scope, State: "untested"}
+	fresh, err := BuildTaskAdvice(r, []AdviceItem{item}, nil)
+	if err != nil || len(fresh.Items) != 1 || fresh.Items[0].Disposition != "recommended" || !strings.Contains(fresh.Content, "Transfer untested") {
+		t.Fatalf("untested verification packet: %+v, %v", fresh, err)
+	}
+	r.MaxContentBytes = fresh.ContentBytes - 1
+	small, err := BuildTaskAdvice(r, []AdviceItem{item}, nil)
+	if err != nil || len(small.Items) != 0 || strings.Contains(small.Content, item.Statement) {
+		t.Fatalf("partial transfer: %+v, %v", small, err)
+	}
+	r.MaxContentBytes = MaxAdviceContentBytes
+	item.TransferResults = &TransferResults{Scope: r.Scope, State: "observed", Applications: 2, Episodes: 1, VerifiedSuccess: 1, Harmful: 1}
+	observed, err := BuildTaskAdvice(r, []AdviceItem{item}, nil)
+	if err != nil || len(observed.Items) != 1 || fresh.ContextFingerprint == observed.ContextFingerprint || !strings.Contains(observed.Content, "1 harmful") || !strings.Contains(observed.Content, "1 success") {
+		t.Fatalf("observed change: %+v, %v", observed, err)
+	}
+	item.TransferResults.Scope = "project:elsewhere"
+	if _, err := BuildTaskAdvice(r, []AdviceItem{item}, nil); err == nil {
+		t.Fatal("foreign outcomes entered the target packet")
+	}
+}

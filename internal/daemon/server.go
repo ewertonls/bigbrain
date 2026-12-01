@@ -189,12 +189,23 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"knowledge-publication-preview-v1", operation(s, s.database.PreviewKnowledgePublication)},
 		learningRoute{"knowledge-publish-v1", operation(s, s.database.PublishKnowledge)},
 		learningRoute{"knowledge-delete-v1", operation(s, s.database.DeleteKnowledge)},
-		learningRoute{"task-advice-v1", operation(s, s.database.TaskAdvice)},
+		learningRoute{"task-advice-v1", operation(s, s.database.TaskAdviceV1)},
+		learningRoute{"task-transfer-advice-v1", operation(s, s.database.TaskAdvice)},
 		learningRoute{"attempt-record-v1", operation(s, s.database.RecordAttempt)},
-		learningRoute{"application-record-v1", operation(s, s.database.RecordApplication)},
+		learningRoute{"application-record-v1", s.applicationRoute("")},
+		learningRoute{"application-transfer-record-v1", s.applicationRoute("global")},
 		learningRoute{"application-read-v1", operation(s, s.database.ReadApplication)},
 		learningRoute{"outcome-assess-v1", operation(s, s.database.AssessOutcome)},
 	)
+}
+
+func (s *serverState) applicationRoute(knowledgeScope string) http.HandlerFunc {
+	return operation(s, func(req protocol.ApplicationRecordRequest) (protocol.WriteResult, error) {
+		if req.KnowledgeScope != knowledgeScope {
+			return protocol.WriteResult{}, protocol.NewError("INVALID_SCOPE", "Select the application operation for the saved knowledge scope.")
+		}
+		return s.database.RecordApplication(req)
+	})
 }
 
 type learningRoute struct {
@@ -207,10 +218,10 @@ type learningRoute struct {
 func learningAccess(name string) string {
 	switch name {
 	case "experience-read-v1", "application-read-v1", "learning-prepare-v1", "knowledge-read-v1", "knowledge-restore-prepare-v1",
-		"knowledge-publication-preview-v1", "knowledge-notices-v1", "task-advice-v1":
+		"knowledge-publication-preview-v1", "knowledge-notices-v1", "task-advice-v1", "task-transfer-advice-v1":
 		return "read"
 	case "evidence-record-v1", "experience-start-v1", "attempt-record-v1", "outcome-assess-v1", "learning-submit-v1",
-		"knowledge-qualify-v1", "application-record-v1", "knowledge-revise-v1", "knowledge-reconcile-v1", "knowledge-publish-v1", "knowledge-delete-v1":
+		"knowledge-qualify-v1", "application-record-v1", "application-transfer-record-v1", "knowledge-revise-v1", "knowledge-reconcile-v1", "knowledge-publish-v1", "knowledge-delete-v1":
 		return "write"
 	}
 	return ""

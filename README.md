@@ -718,6 +718,18 @@ The public family starts at revision 1. The origin owns the link to the private 
 
 When original evidence changes, run `bigbrain knowledge notices --project demo` in the approving project to see which publications need another look. Each entry identifies the public work to review. For long lists, pass the returned `next_cursor` to `--after`. A correction to an assessment used by a local revision makes that revision stale. A separate trial can supply evidence for a newly reviewed revision. The independently published copy keeps its approved content until an explicit public action.
 
+### Verify a published revision in another project
+
+Request advice with `include_global: true` in the target task. The public item names the target project in `transfer_results.scope`. A fresh target sees `untested` alongside the approved verification steps. After running those checks, use the target experience, attempt and context fingerprint in the saved application request. Set `knowledge_scope` to `"global"`, `knowledge_id` to the **published** family and `knowledge_revision` to the ordinal the briefing showed.
+
+```sh
+bigbrain --json --db "$db" application record --project receiver --request receiver-use.json
+bigbrain --json --db "$db" application outcome --project receiver --request receiver-outcome.json
+bigbrain --json --db "$db" advise --project receiver --task receiver-task.json
+```
+
+Use `target_kind: "application"` and the stable application ID for the result. The next briefing counts verified outcomes and assessed usefulness separately. Each category counts episodes in this project that used this public revision. Several uses in one episode can contribute to more than one category. A later correction or loss of its evidence changes the target's summary.
+
 ### Publish a text lesson
 
 Review the proposal in its project's history. Supply the exact text and

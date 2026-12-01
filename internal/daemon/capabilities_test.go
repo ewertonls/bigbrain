@@ -84,6 +84,8 @@ func TestUnavailableCapabilityNeverPosts(t *testing.T) {
 				})
 			})
 			client := connectCapabilityPeer(t, db)
+			requireCode(t, client.Call(t.Context(), "application-transfer-record-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
+			requireCode(t, client.Call(t.Context(), "task-transfer-advice-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-revise-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-reconcile-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-notices-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
@@ -158,6 +160,9 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 	}
 	if !slices.Contains(caps.Write, "knowledge-revise-v1") || slices.Contains(caps.Read, "knowledge-revise-v1") {
 		t.Fatalf("expected guarded revisions in write capabilities: %+v", caps)
+	}
+	if !slices.Contains(caps.Read, "task-transfer-advice-v1") || !slices.Contains(caps.Write, "application-transfer-record-v1") {
+		t.Fatalf("missing negotiated transfer operations: %+v", caps)
 	}
 	if !slices.Contains(caps.Read, "knowledge-notices-v1") || slices.Contains(caps.Write, "knowledge-notices-v1") {
 		t.Fatalf("expected private publication notices in read capabilities: %+v", caps)
@@ -248,4 +253,13 @@ func TestApplicationOutcomeRequiresApplicationSupport(t *testing.T) {
 	for _, req := range []any{report, &report} {
 		requireCode(t, client.Call(t.Context(), "outcome-assess-v1", req, nil), "UNSUPPORTED_CAPABILITY")
 	}
+}
+
+func TestApplicationRoutesEnforceRequestedKnowledgeScope(t *testing.T) {
+	db := capabilityPeer(t, (*serverState).routes)
+	client := connectCapabilityPeer(t, db)
+	request := protocol.ApplicationRecordRequest{Scope: "project:B", Key: "event", ApplicationID: "decision", ExperienceID: "episode", AttemptID: "attempt", KnowledgeID: "public", KnowledgeRevision: 1, State: "seen", ContextFingerprint: "packet", RecordedAt: "2026-12-01T01:00:00Z", TransitionReason: "Packet delivered"}
+	requireCode(t, client.Call(t.Context(), "application-transfer-record-v1", request, nil), "INVALID_SCOPE")
+	request.KnowledgeScope = "global"
+	requireCode(t, client.Call(t.Context(), "application-record-v1", request, nil), "INVALID_SCOPE")
 }

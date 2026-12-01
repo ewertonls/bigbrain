@@ -149,7 +149,7 @@ ORDER BY CAST(o.recorded_at AS TIMESTAMP_NS),o.id`, params, func(row []any) (boo
 			}
 			o.Effective = effective
 			if effective && o.Verification.Kind == "deterministic_check" && (o.Result == "success" || o.Result == "failure" || o.Result == "partial") {
-				o.IndependentlyVerified, err = s.assessmentProof(r.Scope, o.TargetKind, o.TargetID, o.ExecutionID, o.Verification)
+				o.IndependentlyVerified, err = s.episodeVerification(o)
 				if err != nil {
 					return false, err
 				}
@@ -211,6 +211,21 @@ ORDER BY CAST(ev.recorded_at AS TIMESTAMP_NS),ev.previous_event_id IS NOT NULL,e
 	}
 	slices.Sort(result.EvidenceIDs)
 	return nil
+}
+
+func (s *Store) episodeVerification(o protocol.OutcomeReadRecord) (bool, error) {
+	if o.TargetKind == "application" {
+		rows, err := s.query(`MATCH (app:LearningApplication {id:$pk,scope:$scope,knowledge_scope:'global'}), (o:LearningOutcome {scope:$scope,id:$outcome})
+RETURN o.original_verification_evidence_count;`, map[string]any{"scope": o.Scope, "pk": applicationKey(o.Scope, o.TargetID), "outcome": o.ID})
+		if err != nil {
+			return false, err
+		}
+		if len(rows) > 0 {
+			verdict, err := s.transferVerification(o, rows[0][0])
+			return verdict != "", err
+		}
+	}
+	return s.assessmentProof(o.Scope, o.TargetKind, o.TargetID, o.ExecutionID, o.Verification)
 }
 
 // Only application assessments carry a v12 source count. After DETACH the

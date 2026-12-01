@@ -33,25 +33,33 @@ RETURN a.id;`, map[string]any{"scope": r.Scope, "attempt": r.AttemptID, "episode
 		if len(owner) != 1 {
 			return protocol.NewError("NOT_FOUND", "The attempt is unavailable in the selected experience.")
 		}
-		// A receipt records which revision was actually exposed or used. A
-		// later revision or retracted support does not rewrite that fact.
-		k, err := s.ReadKnowledge(protocol.KnowledgeReadRequest{Scope: r.Scope, KnowledgeID: r.KnowledgeID, Revision: &r.KnowledgeRevision})
+		pk := applicationKey(r.Scope, r.ApplicationID)
+		rows, err := s.query(`MATCH (a:LearningApplication {id:$pk,scope:$scope,application_id:$app})
+OPTIONAL MATCH (e:LearningApplicationEvent {scope:$scope,application_id:$app}) WHERE e.id=a.current_event_id
+RETURN a.experience_id,a.attempt_id,a.knowledge_id,a.knowledge_revision,a.current_event_id,e.state,coalesce(a.knowledge_scope,a.scope);`,
+			map[string]any{"pk": pk, "scope": r.Scope, "app": r.ApplicationID})
+		if err != nil {
+			return err
+		}
+		knowledgeScope := r.Scope
+		if r.KnowledgeScope == "global" {
+			knowledgeScope = "global"
+		}
+		if err := s.checkApplicationTransition(r, knowledgeScope, rows); err != nil {
+			return err
+		}
+		// An event records the exact ordinal actually exposed or used, even
+		// after another revision becomes the head. Public applications use
+		// only the published projection and its independent public review.
+		k, err := s.ReadKnowledge(protocol.KnowledgeReadRequest{Scope: knowledgeScope, KnowledgeID: r.KnowledgeID, Revision: &r.KnowledgeRevision})
 		if err != nil {
 			return err
 		}
 		if k.Revision.Kind != "knowledge_revision" || k.Review == nil {
 			return protocol.NewError("REVIEW_REQUIRED", "An application must cite a reviewed knowledge revision.")
 		}
-		pk := applicationKey(r.Scope, r.ApplicationID)
-		rows, err := s.query(`MATCH (a:LearningApplication {id:$pk,scope:$scope,application_id:$app})
-OPTIONAL MATCH (e:LearningApplicationEvent {scope:$scope,application_id:$app}) WHERE e.id=a.current_event_id
-RETURN a.experience_id,a.attempt_id,a.knowledge_id,a.knowledge_revision,a.current_event_id,e.state;`,
-			map[string]any{"pk": pk, "scope": r.Scope, "app": r.ApplicationID})
-		if err != nil {
-			return err
-		}
-		if err := s.checkApplicationTransition(r, rows); err != nil {
-			return err
+		if knowledgeScope == "global" && (k.SupportStatus != "current" || k.Revision.Lifecycle != "qualified" && k.Revision.Lifecycle != "superseded") {
+			return protocol.NewError("REVIEW_REQUIRED", "A public application requires a complete, approved public revision.")
 		}
 		payload, err := protocol.CanonicalLearningJSON(r.Record(id))
 		if err != nil {
@@ -59,8 +67,8 @@ RETURN a.experience_id,a.attempt_id,a.knowledge_id,a.knowledge_revision,a.curren
 		}
 		if len(rows) == 0 {
 			_, err = s.query(`CREATE (:LearningApplication {id:$pk,scope:$scope,application_id:$app,
-experience_id:$experience,attempt_id:$attempt,knowledge_id:$knowledge,knowledge_revision:$revision});`,
-				map[string]any{"pk": pk, "scope": r.Scope, "app": r.ApplicationID, "experience": r.ExperienceID, "attempt": r.AttemptID, "knowledge": r.KnowledgeID, "revision": r.KnowledgeRevision})
+experience_id:$experience,attempt_id:$attempt,knowledge_id:$knowledge,knowledge_scope:$knowledgeScope,knowledge_revision:$revision});`,
+				map[string]any{"pk": pk, "scope": r.Scope, "app": r.ApplicationID, "experience": r.ExperienceID, "attempt": r.AttemptID, "knowledge": r.KnowledgeID, "revision": r.KnowledgeRevision, "knowledgeScope": knowledgeScope})
 			if err != nil {
 				return err
 			}
@@ -72,7 +80,7 @@ CREATE (:LearningApplicationEvent {id:$id,scope:$scope,application_id:$app,previ
 	})
 }
 
-func (s *Store) checkApplicationTransition(r protocol.ApplicationRecordRequest, current [][]any) error {
+func (s *Store) checkApplicationTransition(r protocol.ApplicationRecordRequest, knowledgeScope string, current [][]any) error {
 	if r.PreviousEventID != nil {
 		points, err := s.query("MATCH (e:LearningApplicationEvent {id:$previous,scope:$scope}) RETURN e.id;", map[string]any{"previous": *r.PreviousEventID, "scope": r.Scope})
 		if err != nil {
@@ -92,7 +100,7 @@ func (s *Store) checkApplicationTransition(r protocol.ApplicationRecordRequest, 
 	if row[5] == nil {
 		return errors.New("invalid stored application head")
 	}
-	if row[0] != r.ExperienceID || row[1] != r.AttemptID || row[2] != r.KnowledgeID || row[3] != r.KnowledgeRevision {
+	if row[0] != r.ExperienceID || row[1] != r.AttemptID || row[2] != r.KnowledgeID || row[3] != r.KnowledgeRevision || row[6] != knowledgeScope {
 		return protocol.NewError("INVALID_REQUEST", "An application keeps its original experience, attempt and exact knowledge revision.")
 	}
 	if row[5] != "seen" || r.State == "seen" {
@@ -134,16 +142,7 @@ func (s *Store) checkApplicationAssessment(r protocol.OutcomeAssessRequest) erro
 }
 
 func (s *Store) applicationUtilitySupported(scope, applicationID string, ids []string) (bool, error) {
-	if len(ids) == 0 {
-		return false, nil
-	}
-	// A later observation can name the actual attempt ID as its correlation
-	// group. Requiring the full cited set prevents a surviving fragment from
-	// maintaining an otherwise stale assessment.
-	rows, err := s.query(originalEvidence+` AND e.memory_type <> 'lesson'
-AND NOT EXISTS {MATCH (anchor:LearningExperience {scope:$scope}) WHERE anchor.id=e.id}
-WITH e `+applicationAssessmentOwner+`AND event.state='applied' AND (e.id IN a.evidence_ids OR e.evidence_group_id=a.id)
-RETURN DISTINCT e.id,e.evidence_origin;`, map[string]any{"scope": scope, "target": applicationID, "ids": ids})
+	rows, err := s.currentApplicationEvidence(scope, applicationID, ids)
 	if err != nil || len(rows) != len(ids) {
 		return false, err
 	}
@@ -153,4 +152,17 @@ RETURN DISTINCT e.id,e.evidence_origin;`, map[string]any{"scope": scope, "target
 		}
 	}
 	return false, nil
+}
+
+// A later observation may name the actual attempt as its correlation group.
+// Callers compare the complete cited set before interpreting origin or receipt.
+func (s *Store) currentApplicationEvidence(scope, applicationID string, ids []string) ([][]any, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.query(originalEvidence+` AND e.memory_type <> 'lesson'
+AND NOT EXISTS {MATCH (anchor:LearningExperience {scope:$scope}) WHERE anchor.id=e.id}
+WITH e `+applicationAssessmentOwner+`AND event.state='applied' AND (e.id IN a.evidence_ids OR e.evidence_group_id=a.id)
+RETURN DISTINCT e.id,e.evidence_origin,CASE WHEN size(e.check_receipt)<=$limit THEN e.check_receipt ELSE NULL END;`,
+		map[string]any{"scope": scope, "target": applicationID, "ids": ids, "limit": int64(protocol.MaxLearningBytes)})
 }

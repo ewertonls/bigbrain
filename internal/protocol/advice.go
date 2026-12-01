@@ -57,6 +57,7 @@ type AdviceConflict struct {
 }
 
 type AdviceItem struct {
+	TransferResults    *TransferResults `json:"transfer_results,omitempty"`
 	KnowledgeID        string           `json:"knowledge_id"`
 	Revision           int64            `json:"revision"`
 	Scope              string           `json:"scope"`
@@ -222,6 +223,9 @@ func packAdviceItems(r TaskAdviceRequest, items []AdviceItem, limit int) (TaskAd
 		if item.Scope != r.Scope && !(r.IncludeGlobal && item.Scope == "global") {
 			continue
 		}
+		if t := item.TransferResults; t != nil && (item.Scope != "global" || t.Scope != r.Scope) {
+			return TaskAdviceResult{}, errors.New("transfer results must belong to the requesting project and an exact public revision")
+		}
 		if len(out.Items) == r.MaxItems {
 			omit(item)
 			continue
@@ -285,6 +289,7 @@ func adviceFingerprint(r TaskAdviceRequest, items []AdviceItem) (string, error) 
 		Revision                            int64
 		Reasons, MissingFields, ConflictIDs []string
 		Conflicts                           []AdviceConflict `json:",omitempty"`
+		TransferResults                     *TransferResults `json:",omitempty"`
 	}
 	selected := make([]selection, 0, len(items))
 	for _, item := range items {
@@ -292,7 +297,7 @@ func adviceFingerprint(r TaskAdviceRequest, items []AdviceItem) (string, error) 
 			return reason == "RETRIEVAL_FALLBACK" || reason == "CANDIDATE_BUDGET_EXHAUSTED" || reason == "BUDGET_EXCLUDED"
 		})
 		selected = append(selected, selection{item.Scope, item.KnowledgeID, item.Disposition, item.Revision,
-			reasons, item.MissingFields, item.ConflictIDs, item.Conflicts})
+			reasons, item.MissingFields, item.ConflictIDs, item.Conflicts, item.TransferResults})
 	}
 	slices.SortFunc(selected, func(a, b selection) int {
 		return cmp.Or(cmp.Compare(a.Scope, b.Scope), cmp.Compare(a.KnowledgeID, b.KnowledgeID), cmp.Compare(a.Revision, b.Revision))
@@ -377,6 +382,15 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 		item.AppliesWhen, item.ExcludedWhen = Condition{}, nil
 	default:
 		return "", errors.New("invalid advice disposition")
+	}
+	if t := item.TransferResults; t != nil {
+		fmt.Fprintf(&b, "\nTransfer %s in %q. Applied decisions %d, distinct episodes %d.", t.State, t.Scope, t.Applications, t.Episodes)
+		if t.State == "observed" || t.State == "incomplete" {
+			fmt.Fprintf(&b, " Verified outcomes by episode (%d success, %d failure, %d partial). Assessed usefulness by episode (%d helpful, %d neutral, %d harmful).", t.VerifiedSuccess, t.VerifiedFailure, t.VerifiedPartial, t.Helpful, t.Neutral, t.Harmful)
+		}
+		if t.State == "incomplete" {
+			b.WriteString(" Counts cover the inspected records only.")
+		}
 	}
 	if len(item.Reasons) != 0 {
 		fmt.Fprintf(&b, "\nReasons: %s", strings.Join(item.Reasons, ", "))

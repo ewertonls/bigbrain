@@ -674,6 +674,9 @@
           "minLength": 1,
           "maxLength": 256
         },
+        "knowledge_scope": {
+          "const": "global"
+        },
         "knowledge_revision": {
           "type": "integer",
           "minimum": 1

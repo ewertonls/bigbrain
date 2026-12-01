@@ -36,5 +36,9 @@ func adviseCommand(o *options, flags *flag.FlagSet, args []string) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	return callDaemon[protocol.TaskAdviceResult](context.Background(), db, "task-advice-v1", request)
+	operation := "task-advice-v1"
+	if request.IncludeGlobal {
+		operation = "task-transfer-advice-v1"
+	}
+	return callDaemon[protocol.TaskAdviceResult](context.Background(), db, operation, request)
 }

@@ -31,7 +31,7 @@ func (s *Store) ReadApplication(r protocol.ApplicationReadRequest) (protocol.App
 	// Resolve each table through its primary key. An application has at
 	// most one predecessor, regardless of the size of its owning episode.
 	rows, err := s.query(`MATCH (a:LearningApplication {id:$key,scope:$scope,application_id:$app})
-RETURN a.experience_id,a.attempt_id,a.knowledge_id,a.knowledge_revision,a.current_event_id;`,
+RETURN a.experience_id,a.attempt_id,a.knowledge_id,a.knowledge_revision,a.current_event_id,coalesce(a.knowledge_scope,a.scope);`,
 		map[string]any{"scope": r.Scope, "key": applicationKey(r.Scope, appID), "app": appID})
 	if err != nil {
 		return result, err
@@ -74,7 +74,15 @@ RETURN ev.id,ev.payload,ev.previous_event_id;`, map[string]any{"prev": prev, "sc
 		if err := json.Unmarshal([]byte(raw), &record.ApplicationRecord); err != nil {
 			return result, err
 		}
-		if record.ID != event[0] || record.Scope != r.Scope || record.ApplicationID != appID || stringParameter(record.PreviousEventID) != event[2] ||
+		knowledgeScope := record.KnowledgeScope
+		switch knowledgeScope {
+		case "":
+			knowledgeScope = r.Scope
+		case "global":
+		default:
+			return result, errors.New("invalid stored knowledge scope")
+		}
+		if knowledgeScope != owner[5] || record.ID != event[0] || record.Scope != r.Scope || record.ApplicationID != appID || stringParameter(record.PreviousEventID) != event[2] ||
 			record.ExperienceID != owner[0] || record.AttemptID != owner[1] || record.KnowledgeID != owner[2] || record.KnowledgeRevision != owner[3] {
 			return result, errors.New("invalid stored application event ownership")
 		}

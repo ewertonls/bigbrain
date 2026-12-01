@@ -44,6 +44,10 @@ for (const { id, record } of cases) rejectAt(record, ...constraints[id]);
 const experience = origin.find(r => r.kind === "experience");
 rejectAt({ ...experience, started_at: "yesterday" }, "/started_at", "format");
 
+const application = target.find(r => r.kind === "application");
+accept({ ...application, knowledge_scope: "global" });
+rejectAt({ ...application, knowledge_scope: "project:other" }, "/knowledge_scope", "const");
+
 const revision = target.find(r => r.kind === "knowledge_revision");
 const restored = { ...revision, scope: "project:trial", revision: 3, revert_revision: 1 };
 accept(restored);

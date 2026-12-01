@@ -113,6 +113,10 @@ var migrations = [][]string{
 		"CREATE REL TABLE LearningAssessmentSupport(FROM LearningRevision TO LearningOutcome, scope STRING, verification_count INT64, utility_count INT64);",
 		"CREATE NODE TABLE LearningPublicationNotice(id STRING, publication_id STRING, scope STRING, publication_kind STRING, PRIMARY KEY(id));",
 	},
+	{
+		// Earlier writers could only cite a revision in the owning project.
+		"ALTER TABLE LearningApplication ADD knowledge_scope STRING;",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -190,7 +194,7 @@ func (s *Store) checkSchema() error {
 		"MATCH (o:LearningOutcome) RETURN o.id, o.scope, o.target_kind, o.target_id, o.execution_id, o.supersedes_assessment_id, o.result, o.verification_kind, o.verification_evidence_ids, o.utility, o.utility_evidence_ids, o.payload, o.recorded_at LIMIT 0;",
 		"MATCH (o:LearningOutcome) RETURN o.original_utility_evidence_count LIMIT 0;",
 		"MATCH (v:LearningRevision) RETURN v.search_terms LIMIT 0;",
-		"MATCH (a:LearningApplication) RETURN a.id, a.scope, a.application_id, a.experience_id, a.attempt_id, a.knowledge_id, a.knowledge_revision, a.current_event_id LIMIT 0;",
+		"MATCH (a:LearningApplication) RETURN a.id, a.scope, a.application_id, a.experience_id, a.attempt_id, a.knowledge_id, a.knowledge_revision, a.current_event_id, a.knowledge_scope LIMIT 0;",
 		"MATCH (e:LearningApplicationEvent) RETURN e.id, e.scope, e.application_id, e.previous_event_id, e.state, e.payload, e.recorded_at LIMIT 0;",
 		"MATCH (h:LearningHead) RETURN h.knowledge_id, h.scope, h.revision LIMIT 0;",
 		"MATCH (r:LearningRevision) RETURN r.id, r.knowledge_id, r.scope, r.revision, r.lifecycle, r.required_support, r.payload LIMIT 0;",

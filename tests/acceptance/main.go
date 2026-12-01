@@ -351,7 +351,8 @@ func main() {
 		for _, change := range []string{"invalidate", "delete", "correct", "correct-episode"} {
 			verifyEvidenceStaleness(cli{bin: os.Args[2], db: filepath.Join(root, "staleness-"+change)}, change)
 		}
-		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": {learningCheck, "current_revision_advice", "structured_publication", "knowledge_reconciliation", "material_evidence_staleness"}}))
+		verifyTargetResults(cli{bin: os.Args[2], db: filepath.Join(root, "target-results")})
+		check(json.NewEncoder(os.Stdout).Encode(map[string][]string{"passed_checks": {learningCheck, "current_revision_advice", "structured_publication", "knowledge_reconciliation", "material_evidence_staleness", "target_transfer_results"}}))
 		return
 	}
 	if len(os.Args) == 4 && os.Args[1] == "--experience" {

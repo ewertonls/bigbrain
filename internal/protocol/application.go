@@ -15,6 +15,7 @@ type ApplicationRecordRequest struct {
 	ExperienceID       string  `json:"experience_id"`
 	AttemptID          string  `json:"attempt_id"`
 	KnowledgeID        string  `json:"knowledge_id"`
+	KnowledgeScope     string  `json:"knowledge_scope,omitempty"`
 	KnowledgeRevision  int64   `json:"knowledge_revision"`
 	State              string  `json:"state"`
 	ContextFingerprint string  `json:"context_fingerprint"`
@@ -33,6 +34,7 @@ type ApplicationRecord struct {
 	ExperienceID       string  `json:"experience_id"`
 	AttemptID          string  `json:"attempt_id"`
 	KnowledgeID        string  `json:"knowledge_id"`
+	KnowledgeScope     string  `json:"knowledge_scope,omitempty"`
 	KnowledgeRevision  int64   `json:"knowledge_revision"`
 	State              string  `json:"state"`
 	ContextFingerprint string  `json:"context_fingerprint"`
@@ -60,6 +62,9 @@ func (r ApplicationRecordRequest) Canonical() (ApplicationRecordRequest, error) 
 		r.PreviousEventID != nil && !validText(*r.PreviousEventID, 256) {
 		return r, NewError("INVALID_REQUEST", "Supply a key, application, experience and attempt IDs, the exact knowledge revision and a previous event ID or null.")
 	}
+	if r.KnowledgeScope != "" && r.KnowledgeScope != "global" {
+		return r, NewError("INVALID_REQUEST", "Omit knowledge_scope for project knowledge or select global for a published revision.")
+	}
 	switch r.State {
 	case "seen", "applied", "skipped":
 	default:
@@ -84,7 +89,7 @@ func (r ApplicationRecordRequest) Record(id string) ApplicationRecord {
 	return ApplicationRecord{
 		ContractVersion: 1, Kind: "application", ID: id, Scope: r.Scope, ApplicationID: r.ApplicationID,
 		PreviousEventID: r.PreviousEventID, ExperienceID: r.ExperienceID, AttemptID: r.AttemptID,
-		KnowledgeID: r.KnowledgeID, KnowledgeRevision: r.KnowledgeRevision, State: r.State,
+		KnowledgeID: r.KnowledgeID, KnowledgeScope: r.KnowledgeScope, KnowledgeRevision: r.KnowledgeRevision, State: r.State,
 		ContextFingerprint: r.ContextFingerprint, Deviation: r.Deviation, RecordedAt: r.RecordedAt,
 		TransitionReason: r.TransitionReason,
 	}

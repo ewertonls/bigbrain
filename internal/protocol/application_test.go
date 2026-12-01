@@ -97,20 +97,21 @@ func TestApplicationRequestAdmissionAndReplay(t *testing.T) {
 		t.Fatalf("lost transition identity: %+v", event)
 	}
 	for label, edit := range map[string]func(*ApplicationRecordRequest){
-		"global scope":        func(r *ApplicationRecordRequest) { r.Scope = "global" },
-		"key":                 func(r *ApplicationRecordRequest) { r.Key = "" },
-		"application ID":      func(r *ApplicationRecordRequest) { r.ApplicationID = " " },
-		"attempt ID":          func(r *ApplicationRecordRequest) { r.AttemptID = "" },
-		"experience ID":       func(r *ApplicationRecordRequest) { r.ExperienceID = "" },
-		"knowledge ID":        func(r *ApplicationRecordRequest) { r.KnowledgeID = "" },
-		"revision zero (N02)": func(r *ApplicationRecordRequest) { r.KnowledgeRevision = 0 },
-		"state":               func(r *ApplicationRecordRequest) { r.State = "helpful" },
-		"predecessor":         func(r *ApplicationRecordRequest) { r.PreviousEventID = new("") },
-		"context":             func(r *ApplicationRecordRequest) { r.ContextFingerprint = " " },
-		"timestamp":           func(r *ApplicationRecordRequest) { r.RecordedAt = "tomorrow" },
-		"reason":              func(r *ApplicationRecordRequest) { r.TransitionReason = " " },
-		"deviation length":    func(r *ApplicationRecordRequest) { r.Deviation = new(strings.Repeat("é", 4001)) },
-		"deviation encoding":  func(r *ApplicationRecordRequest) { r.Deviation = new(string([]byte{0xff})) },
+		"global scope":          func(r *ApplicationRecordRequest) { r.Scope = "global" },
+		"other knowledge owner": func(r *ApplicationRecordRequest) { r.KnowledgeScope = "project:elsewhere" },
+		"key":                   func(r *ApplicationRecordRequest) { r.Key = "" },
+		"application ID":        func(r *ApplicationRecordRequest) { r.ApplicationID = " " },
+		"attempt ID":            func(r *ApplicationRecordRequest) { r.AttemptID = "" },
+		"experience ID":         func(r *ApplicationRecordRequest) { r.ExperienceID = "" },
+		"knowledge ID":          func(r *ApplicationRecordRequest) { r.KnowledgeID = "" },
+		"revision zero (N02)":   func(r *ApplicationRecordRequest) { r.KnowledgeRevision = 0 },
+		"state":                 func(r *ApplicationRecordRequest) { r.State = "helpful" },
+		"predecessor":           func(r *ApplicationRecordRequest) { r.PreviousEventID = new("") },
+		"context":               func(r *ApplicationRecordRequest) { r.ContextFingerprint = " " },
+		"timestamp":             func(r *ApplicationRecordRequest) { r.RecordedAt = "tomorrow" },
+		"reason":                func(r *ApplicationRecordRequest) { r.TransitionReason = " " },
+		"deviation length":      func(r *ApplicationRecordRequest) { r.Deviation = new(strings.Repeat("é", 4001)) },
+		"deviation encoding":    func(r *ApplicationRecordRequest) { r.Deviation = new(string([]byte{0xff})) },
 		"escaped payload size": func(r *ApplicationRecordRequest) {
 			r.TransitionReason, r.Deviation = strings.Repeat("&", 8000), new(strings.Repeat("&", 4000))
 		},
@@ -142,6 +143,39 @@ func TestApplicationRequestAdmissionAndReplay(t *testing.T) {
 		}
 		if err := DecodeLearningRequest(bytes.NewReader(body), new(ApplicationRecordRequest)); err == nil {
 			t.Errorf("accepted invalid wire field %s", key)
+		}
+	}
+}
+
+func TestApplicationKnowledgeScopeOnWire(t *testing.T) {
+	body := []byte(`{"scope":"project:target","key":"use","application_id":"local-use","previous_event_id":null,"experience_id":"episode","attempt_id":"attempt","knowledge_id":"family","knowledge_revision":1,"state":"seen","context_fingerprint":"ctx","deviation":null,"recorded_at":"2026-11-01T10:00:00Z","transition_reason":"Offered the check"}`)
+	var old ApplicationRecordRequest
+	if err := DecodeLearningRequest(bytes.NewReader(body), &old); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := CanonicalLearningJSON(json.RawMessage(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := CanonicalLearningJSON(old)
+	if err != nil || !bytes.Equal(canonical, expected) {
+		t.Fatalf("legacy request changed: %s, error=%v", canonical, err)
+	}
+	for _, field := range []string{`""`, "null", `"global"`, `"project:other"`} {
+		wire := bytes.Replace(body, []byte(`"scope":`), []byte(`"knowledge_scope":`+field+`,"scope":`), 1)
+		var request ApplicationRecordRequest
+		err := DecodeLearningRequest(bytes.NewReader(wire), &request)
+		if err == nil {
+			err = request.Validate()
+		}
+		if field != `"global"` {
+			if err == nil {
+				t.Errorf("accepted knowledge_scope=%s", field)
+			}
+			continue
+		}
+		if err != nil || request.Record("event").KnowledgeScope != "global" {
+			t.Fatalf("public owner missing from event: %v", err)
 		}
 	}
 }
