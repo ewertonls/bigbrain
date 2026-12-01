@@ -21,11 +21,12 @@ func verifyIntegration(bin, root string) []string {
 	bin, err := filepath.Abs(bin)
 	check(err)
 	verifyAgentHandoff(cli{bin: bin, db: filepath.Join(root, "handoff")}, filepath.Join(filepath.Dir(bin), "..", "integrations"))
+	verifySkillDraftExport(bin)
 	verifyAdapterAndGraph(cli{bin: bin, db: filepath.Join(root, "adapter")})
 	verifyDirectoryProject(cli{bin: bin, db: filepath.Join(root, "directory-db"), dir: filepath.Join(root, "directory-project")})
 	verifyReviewedHandoff(cli{bin: bin, db: filepath.Join(root, "plugin-db"), dir: filepath.Join(root, "plugin-project")})
 	verifyExplorerPanel(cli{bin: bin, db: filepath.Join(root, "panel-db"), dir: filepath.Join(root, "panel-project")})
-	return []string{"explorer_conversation_panel", "reviewed_plugin_handoff", "agent_handoff", "mcp_cli_parity", "scoped_graph_view", "directory_project"}
+	return []string{"explorer_conversation_panel", "reviewed_plugin_handoff", "agent_handoff", "procedure_skill_export", "mcp_cli_parity", "scoped_graph_view", "directory_project"}
 }
 
 func verifyDirectoryProject(c cli) {

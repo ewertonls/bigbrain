@@ -320,7 +320,8 @@ coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL;`, params)
 		KnowledgeKind string          `json:"knowledge_kind"`
 		Procedure     json.RawMessage `json:"procedure"`
 	}
-	if !ok || !valid || !typed || json.Unmarshal([]byte(payload), &shape) != nil {
+	markedProcedure := r[5] == true || r[6] == true
+	if !ok || !typed || (!markedProcedure && (!valid || json.Unmarshal([]byte(payload), &shape) != nil)) {
 		return "", nil, false, errors.New("invalid knowledge revision in database")
 	}
 	refs, more, err := s.relatedIDs(`MATCH (v:LearningRevision {scope:$scope,id:$id})-[:LearningSupport {scope:$scope}]->(e:Memory {scope:$scope})
@@ -329,7 +330,7 @@ RETURN DISTINCT e.id ORDER BY e.id`, params)
 		return "", nil, false, err
 	}
 	var status string
-	if r[5] == true || r[6] == true || shape.Procedure != nil || shape.KnowledgeKind == "procedure" {
+	if markedProcedure || shape.Procedure != nil || shape.KnowledgeKind == "procedure" {
 		ordinal, _ := r[1].(int64)
 		k, err := s.adviceKnowledge(adviceCandidate{id: id, family: family, scope: scope, ordinal: ordinal, required: required, payload: payload, isProcedure: r[5] == true})
 		if err != nil {

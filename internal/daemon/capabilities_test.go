@@ -92,7 +92,7 @@ func TestUnavailableCapabilityNeverPosts(t *testing.T) {
 			requireCode(t, client.Call(t.Context(), "knowledge-restore-prepare-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publication-preview-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publish-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
-			for _, op := range []string{"experience-list-v1", "experience-inspect-v1", "evidence-read-v1"} {
+			for _, op := range []string{"experience-list-v1", "experience-inspect-v1", "evidence-read-v1", "skill-draft-v1", "procedure-publish-v1", "procedure-publication-preview-v1"} {
 				requireCode(t, client.Call(t.Context(), op, nil, nil), "UNSUPPORTED_CAPABILITY")
 			}
 			for _, op := range []string{"preference-declare-v1", "preference-read-v1", "preference-delete-v1", "task-preference-advice-v1", "procedure-submit-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1"} {
@@ -170,12 +170,12 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 	if !slices.Contains(caps.Read, "task-transfer-advice-v1") || !slices.Contains(caps.Write, "application-transfer-record-v1") {
 		t.Fatalf("missing negotiated transfer operations: %+v", caps)
 	}
-	for _, op := range []string{"task-preference-advice-v1", "preference-read-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1", "experience-list-v1", "experience-inspect-v1", "evidence-read-v1"} {
+	for _, op := range []string{"task-preference-advice-v1", "preference-read-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1", "experience-list-v1", "experience-inspect-v1", "evidence-read-v1", "procedure-publication-preview-v1", "skill-draft-v1"} {
 		if !slices.Contains(caps.Read, op) || slices.Contains(caps.Write, op) {
 			t.Fatalf("expected %s as a read capability: %+v", op, caps)
 		}
 	}
-	for _, op := range []string{"preference-declare-v1", "preference-delete-v1", "procedure-submit-v1"} {
+	for _, op := range []string{"preference-declare-v1", "preference-delete-v1", "procedure-submit-v1", "procedure-publish-v1"} {
 		if !slices.Contains(caps.Write, op) || slices.Contains(caps.Read, op) {
 			t.Fatalf("expected %s as a write capability: %+v", op, caps)
 		}
@@ -318,4 +318,35 @@ func TestSubmitRoutesEnforceCandidateKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireCode(t, client.Call(t.Context(), "learning-submit-v1", proposal, nil), "INVALID_REQUEST")
+}
+
+func TestPublicationRoutesEnforceReviewedKind(t *testing.T) {
+	db := capabilityPeer(t, (*serverState).routes)
+	client := connectCapabilityPeer(t, db)
+	definition, err := os.ReadFile("../../docs/intelligence/contracts/examples/procedure.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var procedure protocol.Procedure
+	if err := json.Unmarshal(definition, &procedure); err != nil {
+		t.Fatal(err)
+	}
+	req := protocol.KnowledgePublishRequest{Scope: "project:A", Key: "publish", KnowledgeID: "family", ExpectedRevision: 1, SourceSnapshot: strings.Repeat("c", 64),
+		PublicFields: protocol.PublicKnowledgeFields{Statement: "Verify startup.", ApprovedSource: "Package review",
+			VerificationRecipe: []string{"Verify the binary exits successfully."}, AppliesWhen: protocol.Condition{Field: "target.os", Op: "eq", Value: "linux"}, ExcludedWhen: []protocol.Condition{},
+			Review: protocol.ReviewAttribution{Reviewer: "reviewer", PolicyVersion: "1", ReviewedAt: "2026-12-01T01:00:00Z"}}}
+	for _, tc := range []struct {
+		kind, preview, publish string
+		procedure              *protocol.Procedure
+	}{
+		{"procedure", "knowledge-publication-preview-v1", "knowledge-publish-v1", &procedure},
+		{"warning", "procedure-publication-preview-v1", "procedure-publish-v1", nil},
+	} {
+		req.PublicFields.KnowledgeKind, req.PublicFields.Procedure = tc.kind, tc.procedure
+		if err := req.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		requireCode(t, client.Call(t.Context(), tc.preview, req.PreviewRequest(), nil), "INVALID_REQUEST")
+		requireCode(t, client.Call(t.Context(), tc.publish, req, nil), "INVALID_REQUEST")
+	}
 }

@@ -1,6 +1,6 @@
 package protocol
 
-// TransferResults describes only uses in Scope of one exact public revision.
+// TransferResults describes only uses in Scope of one exact knowledge revision.
 // Applications counts stable applied decisions. Each outcome or usefulness
 // counter counts distinct episodes in that category. An episode can have
 // different results from different executions, so the categories can overlap.

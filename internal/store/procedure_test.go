@@ -174,6 +174,8 @@ func TestProcedureMigrationAndDamagedImports(t *testing.T) {
 		{true, strings.Replace(payload, `"procedure":{`, `"procedure":{"unsupported":true,`, 1)},
 		{true, `{"knowledge_kind":"procedure"}`},
 		{true, `{"knowledge_kind":"warning"}`},
+		{true, "{"},
+		{true, strings.Repeat("x", protocol.MaxLearningBytes+1)},
 	} {
 		params["raw"], params["marker"] = tc.raw, tc.marker
 		spikeQuery(t, q.db, "MATCH(v:LearningRevision{id:$id}) SET v.payload=$raw,v.is_procedure=$marker;", params)

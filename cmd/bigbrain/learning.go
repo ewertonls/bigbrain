@@ -60,6 +60,8 @@ func learningOperation(group, action string) string {
 		return "preference-read-v1"
 	case "preference delete":
 		return "preference-delete-v1"
+	case "skill export":
+		return "skill-draft-v1"
 	}
 	return ""
 }
@@ -84,6 +86,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var scope scopeOptions
 	flags.StringVar(&scope.project, "project", "", "select project `ID`")
 	flags.BoolVar(&scope.current, "current-project", false, "use the project configured for this workspace")
+	if operation == "skill-draft-v1" {
+		return skillExportCommand(o, flags, &scope, args)
+	}
 	if operation == "evidence-record-v1" {
 		flags.BoolVar(&scope.global, "global", false, "record global evidence explicitly")
 	}
@@ -298,6 +303,16 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	if proposal, ok := req.(*protocol.LearningSubmitRequest); ok && proposal.KnowledgeKind == "procedure" {
 		operation = "procedure-submit-v1"
 	}
+	switch request := req.(type) {
+	case *protocol.KnowledgePublicationPreviewRequest:
+		if request.PublicFields.KnowledgeKind == "procedure" {
+			operation = "procedure-publication-preview-v1"
+		}
+	case *protocol.KnowledgePublishRequest:
+		if request.PublicFields.KnowledgeKind == "procedure" {
+			operation = "procedure-publish-v1"
+		}
+	}
 	if expectedDB != "" {
 		// Reject a different directory before startup can migrate its database.
 		if err := daemon.CheckDatabaseIdentity(path, expectedDB); err != nil {
@@ -313,7 +328,7 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	if expectedDB != "" && client.Status().DatabaseID != expectedDB {
 		return nil, protocol.NewError("DATABASE_MISMATCH", "The selected database has a different identity. Retry using the original --db and saved request.")
 	}
-	if operation == "knowledge-publication-preview-v1" {
+	if operation == "knowledge-publication-preview-v1" || operation == "procedure-publication-preview-v1" {
 		var result protocol.KnowledgePublicationPreviewResult
 		err = client.Call(ctx, operation, req, &result)
 		return result, err

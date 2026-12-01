@@ -72,7 +72,7 @@ func qualificationEvent(id string, grant reviewGrant, review protocol.ReviewAttr
 // Hash each bounded canonical record independently. Fixed-width digests bind
 // the revision first, then the original approval before any graph references
 // are resolved or redacted.
-func procedureReviewDigest(v protocol.KnowledgeRevision, approval protocol.QualificationReview) (string, error) {
+func procedureReviewDigest[T protocol.QualificationReview | protocol.ReviewAttribution](v protocol.KnowledgeRevision, approval T) (string, error) {
 	revision, err := protocol.CanonicalLearningJSON(v)
 	if err != nil {
 		return "", err

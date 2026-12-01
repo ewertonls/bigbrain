@@ -4,6 +4,7 @@ package protocol
 // Ownership, provenance and computed statistics stay outside this projection.
 type PublicKnowledgeFields struct {
 	KnowledgeKind      string            `json:"knowledge_kind"`
+	Procedure          *Procedure        `json:"procedure,omitempty"`
 	Statement          string            `json:"statement"`
 	AppliesWhen        Condition         `json:"applies_when"`
 	ExcludedWhen       []Condition       `json:"excluded_when"`
@@ -13,8 +14,8 @@ type PublicKnowledgeFields struct {
 }
 
 func (f PublicKnowledgeFields) Canonical() (PublicKnowledgeFields, error) {
-	if !validAdviceText(f.KnowledgeKind, f.Statement, f.ApprovedSource, f.VerificationRecipe) {
-		return f, NewError("INVALID_REQUEST", "Supply a public lesson or warning with a statement, source and verification recipe.")
+	if !validStructuredAdvice(f.KnowledgeKind, f.Statement, f.ApprovedSource, f.VerificationRecipe, f.Procedure) {
+		return f, NewError("INVALID_REQUEST", "Supply a complete public projection with its statement, source and verification recipe.")
 	}
 	if err := ValidateConditions(f.AppliesWhen, f.ExcludedWhen); err != nil {
 		return f, err

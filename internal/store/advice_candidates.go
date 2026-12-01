@@ -55,6 +55,7 @@ type adviceCandidate struct {
 	ordinal, overlap  int64
 	payload, required any
 	isProcedure       bool
+	publicApproval    publicProcedureApproval
 }
 
 func decodeAdviceRevision(raw any, family, scope string, ordinal int64) (protocol.KnowledgeRevision, bool) {
@@ -79,6 +80,9 @@ func decodeAdviceRevision(raw any, family, scope string, ordinal int64) (protoco
 // Fail closed for one damaged import while preserving the rest of the page.
 // Native query errors remain errors for the whole operation.
 func (s *Store) adviceKnowledge(c adviceCandidate) (protocol.KnowledgeReadResult, error) {
+	if c.scope == "global" && (c.isProcedure || c.publicApproval.present || c.publicApproval.conflicting) {
+		return publicProcedureRead(c, "qualified"), nil
+	}
 	v, ok := decodeAdviceRevision(c.payload, c.family, c.scope, c.ordinal)
 	if ok && (v.Procedure != nil) != c.isProcedure {
 		return protocol.KnowledgeReadResult{Revision: protocol.KnowledgeRevision{Scope: c.scope, KnowledgeID: c.family, Revision: c.ordinal}}, nil
@@ -144,15 +148,15 @@ func (s *Store) advicePage(r protocol.TaskAdviceRequest, terms []string, skip, l
 WHERE v.scope IN [$scope,$extraScope] AND h.scope=v.scope AND h.knowledge_id=v.knowledge_id AND h.revision=v.revision
 AND ($procedures OR NOT coalesce(v.is_procedure,false)) AND v.search_terms IS NOT NULL AND (v.scope='global' OR EXISTS {
  MATCH (review:LearningReview {scope:$scope,decision:'accept'}) WHERE review.id=v.id })
-RETURN v.id,v.knowledge_id,v.scope,v.revision,
-size(v.search_terms)+size(CAST($terms AS STRING[]))-list_unique(list_concat(v.search_terms,CAST($terms AS STRING[]))) AS overlap,CASE WHEN size(v.payload)<=65536 THEN v.payload ELSE NULL END,v.required_support,coalesce(v.is_procedure,false)
-ORDER BY overlap DESC,v.knowledge_id,v.revision SKIP $skip LIMIT $limit;`, params)
+`+publicApprovalMatch+` WITH v,pub,shadow WHERE $procedures OR (pub.id IS NULL AND shadow.id IS NULL) RETURN v.id,v.knowledge_id,v.scope,v.revision,
+size(v.search_terms)+size(CAST($terms AS STRING[]))-list_unique(list_concat(v.search_terms,CAST($terms AS STRING[]))) AS overlap,CASE WHEN size(v.payload)<=65536 THEN v.payload ELSE NULL END,v.required_support,coalesce(v.is_procedure,false)`+publicApprovalColumns+
+		` ORDER BY overlap DESC,v.knowledge_id,v.revision SKIP $skip LIMIT $limit;`, params)
 	if err != nil {
 		return nil, err
 	}
 	page := make([]adviceCandidate, len(rows))
 	for i, row := range rows {
-		page[i] = adviceCandidate{id: row[0].(string), family: row[1].(string), scope: row[2].(string), ordinal: row[3].(int64), overlap: row[4].(int64), payload: row[5], required: row[6], isProcedure: row[7] == true}
+		page[i] = adviceCandidate{id: row[0].(string), family: row[1].(string), scope: row[2].(string), ordinal: row[3].(int64), overlap: row[4].(int64), payload: row[5], required: row[6], isProcedure: row[7] == true, publicApproval: approvalColumns(row[8:])}
 	}
 	return page, nil
 }

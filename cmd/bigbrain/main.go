@@ -30,6 +30,7 @@ Commands:
   knowledge        Inspect, revise, restore, reconcile, publish or delete reviewed knowledge.
   preference       Declare, inspect, correct or delete a scoped user preference.
   advise           Find reviewed guidance for a declared project task.
+  skill            Export a Markdown draft from an exact reviewed procedure.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
   consolidate      Propose a local lesson from project evidence.
@@ -212,7 +213,7 @@ func execute(args []string, options *options) (any, error) {
 		return helpText(flags), nil
 	case "advise":
 		return adviseCommand(options, flags, args)
-	case "evidence", "experience", "learning", "knowledge", "application", "preference":
+	case "evidence", "experience", "learning", "knowledge", "application", "preference", "skill":
 		return learningCommand(options, flags, args)
 	case "ui":
 		return uiCommand(options, args)
@@ -611,6 +612,10 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString("Usage: bigbrain experience inspect --id ID [flags]\n")
 	case "advise":
 		out.WriteString("Usage: bigbrain advise --task FILE [--project ID | --current-project]\n\nInclude a preference query to resolve an explicit user default. Include procedure_parameters to preview reviewed steps and checks. Use {} when no parameter values are available.\n")
+	case "skill":
+		out.WriteString("Usage: bigbrain skill export [flags]\n")
+	case "skill export":
+		out.WriteString("Usage: bigbrain skill export (--current-project | --project ID) --id FAMILY --revision N --visibility local|portable --task FILE --output DIR\n\nSelect local for a reviewed project revision or portable for an explicitly published global revision. Supply a task with procedure_parameters. Eligible revisions produce SKILL.md in an existing directory. Use a fresh directory for each export. Conditional and withheld receipts identify the reason.\n")
 	case "preference":
 		out.WriteString("Usage: bigbrain preference declare | read | delete [flags]\n")
 	case "preference declare":
@@ -634,7 +639,7 @@ func helpText(flags *flag.FlagSet) string {
 	case "knowledge prepare-restore":
 		out.WriteString("Usage: bigbrain knowledge prepare-restore --id ID --expected-revision N --revert-revision M [flags]\n")
 	case "knowledge preview-publication":
-		out.WriteString("Usage: bigbrain knowledge preview-publication --request FILE [flags]\n\nReview every proposed public field and its source snapshot before publication.\n")
+		out.WriteString("Usage: bigbrain knowledge preview-publication --request FILE [flags]\n\nReview every proposed public field and its source snapshot before publication. For a procedure, provide the full reviewed public procedure body, including its source example and ordered checks.\n")
 	case "knowledge publish":
 		out.WriteString("Usage: bigbrain knowledge publish --request FILE --approve [flags]\n\nApprove the exact public fields and snapshot from the preview. Keep the saved request and its key for replay in the same database.\n")
 	case "learning prepare":
@@ -691,7 +696,7 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString("\nChoose -global for this reviewed write.\n")
 	} else if strings.HasPrefix(flags.Name(), "experience ") || strings.HasPrefix(flags.Name(), "learning ") || strings.HasPrefix(flags.Name(), "application ") {
 		out.WriteString("\nUse the configured project by default, or select --project ID.\n")
-	} else if flags.Lookup("project") != nil && !strings.HasPrefix(flags.Name(), "model ") {
+	} else if flags.Lookup("project") != nil && !strings.HasPrefix(flags.Name(), "model ") && flags.Name() != "skill export" {
 		out.WriteString("\nUse the configured project by default. Select a scope with -project ID, -current-project, or -global.\n")
 	}
 	out.WriteString("\nFlags:\n")

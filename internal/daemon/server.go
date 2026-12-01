@@ -193,6 +193,9 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"knowledge-reconcile-v1", operation(s, s.database.ReconcileKnowledge)},
 		learningRoute{"knowledge-publication-preview-v1", operation(s, s.database.PreviewKnowledgePublication)},
 		learningRoute{"knowledge-publish-v1", operation(s, s.database.PublishKnowledge)},
+		learningRoute{"procedure-publication-preview-v1", operation(s, s.database.PreviewProcedurePublication)},
+		learningRoute{"procedure-publish-v1", operation(s, s.database.PublishProcedure)},
+		learningRoute{"skill-draft-v1", operation(s, s.database.PrepareSkillDraft)},
 		learningRoute{"knowledge-delete-v1", operation(s, s.database.DeleteKnowledge)},
 		learningRoute{"preference-declare-v1", operation(s, s.database.DeclarePreference)},
 		learningRoute{"preference-read-v1", operation(s, s.database.ReadPreference)},
@@ -237,11 +240,11 @@ func learningAccess(name string) string {
 	switch name {
 	case "experience-read-v1", "experience-list-v1", "experience-inspect-v1", "evidence-read-v1", "application-read-v1", "learning-prepare-v1", "knowledge-read-v1", "knowledge-read-structured-v1", "knowledge-restore-prepare-v1",
 		"knowledge-publication-preview-v1", "knowledge-notices-v1", "task-advice-v1", "task-transfer-advice-v1",
-		"preference-read-v1", "task-preference-advice-v1", "task-procedure-advice-v1":
+		"preference-read-v1", "task-preference-advice-v1", "task-procedure-advice-v1", "procedure-publication-preview-v1", "skill-draft-v1":
 		return "read"
 	case "evidence-record-v1", "experience-start-v1", "attempt-record-v1", "outcome-assess-v1", "learning-submit-v1",
 		"knowledge-qualify-v1", "application-record-v1", "application-transfer-record-v1", "knowledge-revise-v1", "knowledge-reconcile-v1", "knowledge-publish-v1", "knowledge-delete-v1",
-		"preference-declare-v1", "preference-delete-v1", "procedure-submit-v1":
+		"preference-declare-v1", "preference-delete-v1", "procedure-submit-v1", "procedure-publish-v1":
 		return "write"
 	}
 	return ""

@@ -127,6 +127,11 @@ var migrations = [][]string{
 		"ALTER TABLE LearningRevision ADD is_procedure BOOL DEFAULT false;",
 		"ALTER TABLE LearningReview ADD procedure_digest STRING;",
 	},
+	{
+		// A public procedure and its approval survive removal of the private
+		// project. This table contains only the portable review attribution.
+		"CREATE NODE TABLE LearningPublicApproval(id STRING, payload STRING, digest STRING, PRIMARY KEY(id));",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -205,6 +210,7 @@ func (s *Store) checkSchema() error {
 		"MATCH (o:LearningOutcome) RETURN o.original_utility_evidence_count LIMIT 0;",
 		"MATCH (v:LearningRevision) RETURN v.search_terms,v.is_procedure LIMIT 0;",
 		"MATCH (r:LearningReview) RETURN r.procedure_digest LIMIT 0;",
+		"MATCH (a:LearningPublicApproval) RETURN a.id,a.payload,a.digest LIMIT 0;",
 		"MATCH (a:LearningApplication) RETURN a.id, a.scope, a.application_id, a.experience_id, a.attempt_id, a.knowledge_id, a.knowledge_revision, a.current_event_id, a.knowledge_scope LIMIT 0;",
 		"MATCH (h:PreferenceHead) RETURN h.binding,h.preference_id,h.scope,h.user_id,h.topic,h.revision LIMIT 0;",
 		"MATCH (v:PreferenceRevision) RETURN v.id,v.preference_id,v.scope,v.user_id,v.topic,v.revision,v.payload LIMIT 0;",

@@ -33,8 +33,10 @@ func (s *Store) DeleteKnowledge(r protocol.MemoryWriteRequest) (protocol.WriteRe
 		// Public revisions can have a creation receipt in their origin project.
 		// The owned revision identifies the receipt, whose own scope binds its hash.
 		for {
-			rows, err := s.query(revisions+`MATCH (r:Receipt)
-WHERE r.result_id=v.id AND r.operation IN ['knowledge-qualify-v1','knowledge-revise-v1','knowledge-publish-v1']
+			rows, err := s.query(`MATCH (r:Receipt) WHERE
+(r.operation IN ['knowledge-qualify-v1','knowledge-revise-v1','knowledge-publish-v1'] AND EXISTS {
+ MATCH (v:LearningRevision {scope:$scope,knowledge_id:$id}) WHERE v.id=r.result_id })
+OR ($scope='global' AND r.operation IN ['knowledge-publish-v1','procedure-publish-v1'] AND r.result_id=$id)
 RETURN r.key,r.operation,r.scope,r.fingerprint LIMIT 1024;`, params)
 			if err != nil {
 				return err
@@ -44,6 +46,11 @@ RETURN r.key,r.operation,r.scope,r.fingerprint LIMIT 1024;`, params)
 			}
 			if len(rows) < 1024 {
 				break
+			}
+		}
+		if r.Scope == "global" {
+			if _, err := s.query("MATCH (a:LearningPublicApproval {id:$id}) DELETE a;", params); err != nil {
+				return err
 			}
 		}
 		for _, stmt := range []string{

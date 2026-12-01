@@ -73,7 +73,7 @@
     },
     "procedureMember": {
       "if": {"properties": {"knowledge_kind": {"const": "procedure"}}},
-      "then": {"required": ["procedure"], "properties": {"scope": {"pattern": "^project:"}}},
+      "then": {"required": ["procedure"]},
       "else": {"not": {"required": ["procedure"]}}
     },
     "condition": {

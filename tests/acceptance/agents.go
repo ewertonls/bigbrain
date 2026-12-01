@@ -13,6 +13,14 @@ import (
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
+func verifySkillDraftExport(bin string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	script := filepath.Join(filepath.Dir(bin), "..", "tests", "acceptance", "skill_drafts.py")
+	output, err := exec.CommandContext(ctx, "python3", "-B", script, bin).CombinedOutput()
+	require(err == nil, "skill draft export failed: %v\n%s", err, output)
+}
+
 func verifyAgentHandoff(c cli, integrationsDir string) {
 	install := func(session, source, skillDir string) (string, string) {
 		dir := filepath.Join(c.db+"-sessions", session)

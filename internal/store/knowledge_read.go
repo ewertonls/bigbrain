@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
@@ -107,9 +108,9 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 	params = map[string]any{"scope": scope, "id": r.KnowledgeID, "revision": ordinal}
 	rows, err = s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$id,revision:$revision})
 OPTIONAL MATCH (a:LearningReview {scope:$scope}) WHERE a.id=v.id
-RETURN v.id,v.lifecycle,CASE WHEN size(v.payload)<=65536 THEN v.payload
+`+publicApprovalMatch+`RETURN v.id,v.lifecycle,CASE WHEN size(v.payload)<=65536 THEN v.payload
  WHEN v.scope='global' AND v.payload IS NOT NULL THEN '' ELSE NULL END,v.required_support,
-coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL LIMIT 2;`, params)
+coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL`+publicApprovalColumns+` LIMIT 2;`, params)
 	if err != nil {
 		return result, err
 	}
@@ -120,24 +121,30 @@ coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL LIMIT 2;`, params)
 	id, okID := row[0].(string)
 	lifecycle, okState := row[1].(string)
 	data, okData := row[2].(string)
-	if !okID || !okState || !okData {
+	if !okID || !okState {
 		return result, errors.New("invalid stored knowledge revision")
 	}
 	result = protocol.KnowledgeReadResult{Revision: protocol.KnowledgeRevision{KnowledgeID: r.KnowledgeID, Scope: scope, Revision: ordinal, Lifecycle: lifecycle}, SupportStatus: "unknown"}
-	if scope == "global" {
-		if row[4] == true || row[5] == true {
+	if !okData {
+		if row[4] == true || row[5] == true || row[6] == true {
 			return result, nil
+		}
+		return result, errors.New("invalid stored knowledge revision")
+	}
+	if scope == "global" {
+		if row[5] == true {
+			return result, nil
+		}
+		c := adviceCandidate{id: id, family: r.KnowledgeID, scope: scope, ordinal: ordinal, payload: data, required: row[3], isProcedure: row[4] == true, publicApproval: approvalColumns(row[6:])}
+		if c.isProcedure || c.publicApproval.present || c.publicApproval.conflicting {
+			return publicProcedureRead(c, lifecycle), nil
 		}
 		return publicKnowledgeRead(data, r.KnowledgeID, ordinal, lifecycle, row[3])
 	}
-	var v protocol.KnowledgeRevision
-	if err := json.Unmarshal([]byte(data), &v); err != nil {
-		return result, err
-	}
 	// A specialized revision needs its exact wire shape, a matching physical
 	// marker and a recorded grant for this kind. Never return partial steps.
-	if row[4] == true || row[5] == true || v.Procedure != nil || v.KnowledgeKind == "procedure" {
-		if row[4] != true || row[5] != true || v.Procedure == nil || lifecycle != "qualified" && lifecycle != "superseded" {
+	if row[4] == true || row[5] == true {
+		if row[4] != true || row[5] != true || lifecycle != "qualified" && lifecycle != "superseded" {
 			return result, nil
 		}
 		k, err := s.adviceKnowledge(adviceCandidate{id: id, family: r.KnowledgeID, scope: scope, ordinal: ordinal,
@@ -147,6 +154,13 @@ coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL LIMIT 2;`, params)
 		}
 		result = k
 	} else {
+		var v protocol.KnowledgeRevision
+		if err := json.Unmarshal([]byte(data), &v); err != nil {
+			return result, err
+		}
+		if v.Procedure != nil || v.KnowledgeKind == "procedure" {
+			return result, nil
+		}
 		result.Revision = v
 	}
 	// Older physical revisions may have only a partial payload. Retain the
@@ -168,6 +182,45 @@ coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL LIMIT 2;`, params)
 		result.SupportStatus, err = s.revisionSupportStatus(scope, id, row[3])
 	}
 	return result, err
+}
+
+// Join public approvals directly by family ID in the same query that selects
+// each visible revision. No publication provenance is needed for a read.
+const publicApprovalMatch = ` OPTIONAL MATCH (pub:LearningPublicApproval) WHERE v.scope='global' AND pub.id=v.knowledge_id
+OPTIONAL MATCH (shadow:LearningReview {scope:'global'}) WHERE v.scope='global' AND shadow.id=v.id AND shadow.procedure_digest IS NOT NULL `
+const publicApprovalColumns = ",pub.id IS NOT NULL,CASE WHEN size(pub.payload)<=4096 THEN pub.payload ELSE NULL END,CASE WHEN size(pub.digest)=64 THEN pub.digest ELSE NULL END,shadow.id IS NOT NULL"
+
+type publicProcedureApproval struct {
+	present, conflicting bool
+	payload, digest      string
+}
+
+func approvalColumns(row []any) publicProcedureApproval {
+	payload, _ := row[1].(string)
+	digest, _ := row[2].(string)
+	return publicProcedureApproval{present: row[0] == true, payload: payload, digest: digest, conflicting: row[3] == true}
+}
+
+func publicProcedureRead(c adviceCandidate, lifecycle string) protocol.KnowledgeReadResult {
+	out := protocol.KnowledgeReadResult{Revision: protocol.KnowledgeRevision{KnowledgeID: c.family, Revision: c.ordinal, Scope: "global", Lifecycle: lifecycle}, SupportStatus: "unknown"}
+	if !c.publicApproval.present || c.publicApproval.conflicting || !c.isProcedure || c.id != c.family || c.ordinal != 1 || c.required != int64(0) || lifecycle != "qualified" {
+		return out
+	}
+	v, ok := decodeAdviceRevision(c.payload, c.family, "global", c.ordinal)
+	if !ok || v.Procedure == nil || v.KnowledgeKind != "procedure" {
+		return out
+	}
+	raw := c.publicApproval.payload
+	var grant protocol.ReviewAttribution
+	if protocol.DecodeLearningRequest(strings.NewReader(raw), &grant) != nil || grant != v.Review {
+		return out
+	}
+	digest, err := procedureReviewDigest(v, grant)
+	if err != nil || digest != c.publicApproval.digest {
+		return out
+	}
+	out.Revision, out.Review, out.SupportStatus = v, json.RawMessage(raw), "current"
+	return out
 }
 
 // Public reads never traverse the origin. An incomplete historical record may

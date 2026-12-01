@@ -85,6 +85,12 @@ with `codex plugin remove bigbrain@bigbrain-local`. Verify in a new session
 that its hooks are absent. Removal preserves the separately installed native
 binary, canonical database, pending drafts and frozen retry manifests.
 
+### Exported procedure drafts
+
+`bigbrain skill export` writes one `SKILL.md`. The fixed `name` and `description` frontmatter use the Agent Skills layout recognized by the packaged Codex and Claude Code integrations. The Markdown body carries the applicability, exceptions, named parameters, expected observations, hazards, verification recipe and approved source revision. A host that only reads ordinary Markdown can display the same complete document. Conditions and stop checks require evaluation in the receiving environment.
+
+Keep local exports with their project. A portable export identifies an independently approved global revision and cites its public source. The caller's values and live validation counts stay in the consuming project. A successful export is a file-generation receipt. Installation and execution are separate host actions. [Native export command](../README.md#export-a-reviewed-skill-draft)
+
 ### Open Explorer beside a desktop conversation
 
 The optional MCP server serves the project workspace beside a conversation and compact cards inside the chat. Memory review is read-only by default. Explicit model settings and installation controls are available to the panel.

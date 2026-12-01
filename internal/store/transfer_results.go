@@ -10,18 +10,32 @@ import (
 const transferInspectionLimit = 128
 
 func (s *Store) transferResults(scope, family string, revision int64) (*protocol.TransferResults, error) {
+	return s.revisionApplicationResults(scope, "global", family, revision)
+}
+
+func (s *Store) revisionApplicationResults(scope, owner, family string, revision int64) (*protocol.TransferResults, error) {
 	if project, ok := strings.CutPrefix(scope, "project:"); !ok || !protocol.ValidProjectID(project) {
 		return nil, protocol.NewError("INVALID_SCOPE", "Choose a target project for transfer results.")
 	}
+	if owner != scope && owner != "global" {
+		return nil, protocol.NewError("INVALID_SCOPE", "Choose a local or public knowledge revision for the target project.")
+	}
+	// Local events omit knowledge_scope. Local application heads written
+	// before public transfer also lack the physical knowledge_scope field.
+	eventScope := ""
+	if owner == "global" {
+		eventScope = "global"
+	}
 	result := &protocol.TransferResults{Scope: scope, State: "untested"}
-	apps, err := s.query(`MATCH (a:LearningApplication {scope:$scope,knowledge_scope:'global',knowledge_id:$family,knowledge_revision:$revision})
+	apps, err := s.query(`MATCH (a:LearningApplication {scope:$scope,knowledge_id:$family,knowledge_revision:$revision})
+WHERE coalesce(a.knowledge_scope,a.scope)=$owner
 MATCH (event:LearningApplicationEvent {id:a.current_event_id,application_id:a.application_id,scope:$scope,state:'applied'}),
       (attempt:LearningAttempt {id:a.attempt_id,scope:$scope,experience_id:a.experience_id}),
       (ep:LearningExperience {id:a.experience_id,scope:$scope}),(anchor:Memory {id:a.experience_id,scope:$scope,status:'active'})
 RETURN a.id,a.application_id,a.experience_id,a.attempt_id,event.id,event.previous_event_id,
 CASE WHEN size(event.payload)<=$bytes THEN event.payload ELSE NULL END
 ORDER BY a.application_id,a.id LIMIT $limit;`,
-		map[string]any{"scope": scope, "family": family, "revision": revision, "bytes": int64(protocol.MaxLearningBytes), "limit": int64(transferInspectionLimit + 1)})
+		map[string]any{"scope": scope, "owner": owner, "family": family, "revision": revision, "bytes": int64(protocol.MaxLearningBytes), "limit": int64(transferInspectionLimit + 1)})
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +55,7 @@ ORDER BY a.application_id,a.id LIMIT $limit;`,
 			!ok || len(payload) > protocol.MaxLearningBytes || json.Unmarshal([]byte(payload), &event) != nil ||
 			event.ContractVersion != 1 || event.Kind != "application" || event.ID != app[4] || event.Scope != scope || event.State != "applied" ||
 			event.ApplicationID != id || event.ExperienceID != episode || event.AttemptID != app[3] || stringParameter(event.PreviousEventID) != app[5] ||
-			event.KnowledgeScope != "global" || event.KnowledgeID != family || event.KnowledgeRevision != revision {
+			event.KnowledgeScope != eventScope || event.KnowledgeID != family || event.KnowledgeRevision != revision {
 			result.State = "incomplete"
 			continue
 		}

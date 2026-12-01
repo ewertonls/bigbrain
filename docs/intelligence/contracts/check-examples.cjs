@@ -78,6 +78,8 @@ for (const base of [proposal, revision]) {
   delete incomplete.steps[0].on_failure;
   rejectAt({ ...local, procedure: incomplete }, "/procedure/steps/0", "required");
 }
+accept({ ...revision, scope: "global", knowledge_kind: "procedure", procedure });
+rejectAt({ ...proposal, scope: "global", knowledge_kind: "procedure", procedure }, "/scope", "pattern");
 const foreign = target.find(r => r.id === "e-target-check");
 assert.equal(foreign.kind, "evidence");
 assert.notEqual(foreign.scope, proposal.scope);

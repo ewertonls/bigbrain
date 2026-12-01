@@ -137,7 +137,7 @@ func (s *Store) reviewedRevisionForChange(scope string, base protocol.KnowledgeB
 	var result reviewedChangeBase
 	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal})
 OPTIONAL MATCH (review:LearningReview {scope:$scope,decision:'accept'}) WHERE review.id=v.id
-RETURN v.id,v.lifecycle,v.payload,v.required_support,review.proposal_id,coalesce(v.is_procedure,false);`,
+`+publicApprovalMatch+`RETURN v.id,v.lifecycle,v.payload,v.required_support,review.proposal_id,coalesce(v.is_procedure,false)`+publicApprovalColumns+";",
 		map[string]any{"scope": scope, "family": base.KnowledgeID, "ordinal": base.ExpectedRevision})
 	if err != nil {
 		return result, err
@@ -150,7 +150,7 @@ RETURN v.id,v.lifecycle,v.payload,v.required_support,review.proposal_id,coalesce
 	result.proposal, _ = row[4].(string)
 	// Use the same payload and historical grant checks that protect advice.
 	k, err := s.adviceKnowledge(adviceCandidate{id: result.id, scope: scope, family: base.KnowledgeID,
-		ordinal: base.ExpectedRevision, payload: row[2], required: row[3], isProcedure: row[5] == true})
+		ordinal: base.ExpectedRevision, payload: row[2], required: row[3], isProcedure: row[5] == true, publicApproval: approvalColumns(row[6:])})
 	if err != nil {
 		return result, err
 	}

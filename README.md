@@ -743,6 +743,20 @@ bigbrain --db "$db" advise --project demo --task procedure-task.json
 
 The preview checks the task conditions, live support, disputes and the types of the declared inputs before offering steps. The caller gets the whole procedure when it fits. A missing input produces a conditional decision and an incompatible value or platform withholds the instructions. BigBrain returns each value alongside its template. Execution and verification belong to the caller. [Wire contract](docs/intelligence/contracts/learning-wire-v1.md#reviewed-procedures)
 
+### Export a reviewed skill draft
+
+Choose an exact procedure revision, the consuming project and an existing directory with no symlink or parent traversal in its path. The task file uses the same facts and typed `procedure_parameters` as `advise`. After checking support, conflicts, applicability and inputs, a recommendation creates a new `SKILL.md`. An existing file is preserved. A conditional or withheld result gives the reason and any missing fields.
+
+```sh
+mkdir -p drafts/release-r1
+bigbrain --json --db "$db" skill export --project demo --id "$family" --revision 1 \
+  --visibility local --task procedure-task.json --output drafts/release-r1
+```
+
+For a portable draft, review a public projection including the complete public `procedure`, grant the reviewer the `procedure` kind in `publication-policy.json`, and publish those exact fields with `knowledge publish --approve`. In the receiving project, select `--visibility portable`, the independent public family ID and its ordinal. Set `include_global` to `true` in that project's task file.
+
+The file preserves parameter placeholders, ordered steps, expected observations, stopping conditions, recovery and provenance. Equal revision content produces identical bytes across output directories. The CLI receipt contains the file's SHA-256 and observed application results for the requesting project and exact owner/ordinal. The file can be reviewed as ordinary Markdown. [Host mapping](integrations/README.md#exported-procedure-drafts)
+
 ### Apply an explicit user preference
 
 Save a declaration when the user has chosen a default. For example, this request records a project language preference for the named user. The source identifies the declaration. Supply a stable, caller-assigned user ID in later reads and briefings.

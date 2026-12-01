@@ -303,3 +303,35 @@ func TestGlobalWeightReviewRejectsProjectSelectionOutsideGit(t *testing.T) {
 		t.Fatalf("expected a JSON scope error, got %+v, err %v, stderr %q", response, err, &stderr)
 	}
 }
+
+func TestSkillExportEntryPoints(t *testing.T) {
+	for _, cmd := range [][]string{{"help", "skill"}, {"skill", "--help"}, {"help", "skill", "export"}, {"--json", "skill", "export", "--help"}} {
+		var out, stderr bytes.Buffer
+		if err := run(cmd, &out, &stderr); err != nil || !strings.Contains(out.String(), "skill export") {
+			t.Fatalf("%v: %s, %v", cmd, out.String(), err)
+		}
+	}
+	t.Chdir(t.TempDir())
+	task := `{"scope":"project:S","include_global":false,"task_id":"t","goal":"verify","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1,"procedure_parameters":{}}`
+	if err := os.WriteFile("task.json", []byte(task), 0600); err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"--db", "absent", "skill", "export", "--id", "family", "--revision", "1", "--task", "task.json", "--output", ".", "--visibility", "local"}
+	for _, tc := range []struct {
+		flags []string
+		code  string
+	}{
+		{nil, "INVALID_SCOPE"}, {[]string{"--project", "Elsewhere"}, "INVALID_SCOPE"}, {[]string{"--project", "S", "--visibility", "portable"}, "INVALID_SCOPE"},
+		{[]string{"--project", "S", "--revision", "0"}, "INVALID_REQUEST"}, {[]string{"--project", "S", "--visibility", "auto"}, "INVALID_REQUEST"},
+		{[]string{"--project", "S", "--output", "one/../outside"}, "INVALID_REQUEST"}, {[]string{"--project", "S", "--output", "absent/output"}, "INVALID_REQUEST"},
+	} {
+		_, err := execute(append(slices.Clone(base), tc.flags...), &options{})
+		var p *protocol.Error
+		if !errors.As(err, &p) || p.Code != tc.code {
+			t.Errorf("%v: got %v, want %s", tc.flags, err, tc.code)
+		}
+	}
+	if _, err := os.Stat("absent"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a rejected export created the database: %v", err)
+	}
+}

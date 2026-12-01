@@ -93,9 +93,9 @@ func validAdviceText(kind, statement, source string, recipe []string) bool {
 		validText(source, maxSourceBytes) && validProposalTexts(recipe)
 }
 
-func validStructuredAdvice(scope, kind, statement, source string, checks []string, procedure *Procedure) bool {
+func validStructuredAdvice(kind, statement, source string, checks []string, procedure *Procedure) bool {
 	if kind == "procedure" {
-		return scope != "global" && procedure != nil && procedure.ValidateGuidance(statement, checks) == nil && validText(source, maxSourceBytes)
+		return procedure != nil && procedure.ValidateGuidance(statement, checks) == nil && validText(source, maxSourceBytes)
 	}
 	return procedure == nil && validAdviceText(kind, statement, source, checks)
 }
@@ -106,7 +106,7 @@ func (v KnowledgeRevision) ValidateAdviceContent() error {
 	if v.RevertRevision != nil && (v.Scope == "global" || v.Revision < 3 || *v.RevertRevision < 1 || *v.RevertRevision >= v.Revision-1) {
 		return errors.New("a local restore must identify an ordinal earlier than the replaced head")
 	}
-	if !validStructuredAdvice(v.Scope, v.KnowledgeKind, v.Statement, v.ApprovedSource, v.VerificationRecipe, v.Procedure) {
+	if !validStructuredAdvice(v.KnowledgeKind, v.Statement, v.ApprovedSource, v.VerificationRecipe, v.Procedure) {
 		return errors.New("advice requires a reviewed kind, statement, source and verification recipe")
 	}
 	return ValidateConditions(v.AppliesWhen, v.ExcludedWhen)
@@ -366,7 +366,7 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 	switch item.Disposition {
 	case "recommended":
 		match, err := EvaluateConditions(item.AppliesWhen, item.ExcludedWhen, context)
-		if err != nil || match.State != ConditionMatch || !validStructuredAdvice(item.Scope, item.KnowledgeKind, item.Statement, item.ApprovedSource, item.VerificationRecipe, item.Procedure) {
+		if err != nil || match.State != ConditionMatch || !validStructuredAdvice(item.KnowledgeKind, item.Statement, item.ApprovedSource, item.VerificationRecipe, item.Procedure) {
 			return "", errors.New("recommendation lacks matching conditions, a source or a verification recipe")
 		}
 		n := conditionTextBytes(item.AppliesWhen)
