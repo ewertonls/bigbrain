@@ -117,6 +117,11 @@ var migrations = [][]string{
 		// Earlier writers could only cite a revision in the owning project.
 		"ALTER TABLE LearningApplication ADD knowledge_scope STRING;",
 	},
+	{
+		// These declarations are separate from generic preference memories.
+		"CREATE NODE TABLE PreferenceHead(binding STRING, preference_id STRING, scope STRING, user_id STRING, topic STRING, revision INT64, PRIMARY KEY(binding));",
+		"CREATE NODE TABLE PreferenceRevision(id STRING, preference_id STRING, scope STRING, user_id STRING, topic STRING, revision INT64, payload STRING, PRIMARY KEY(id));",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -195,6 +200,8 @@ func (s *Store) checkSchema() error {
 		"MATCH (o:LearningOutcome) RETURN o.original_utility_evidence_count LIMIT 0;",
 		"MATCH (v:LearningRevision) RETURN v.search_terms LIMIT 0;",
 		"MATCH (a:LearningApplication) RETURN a.id, a.scope, a.application_id, a.experience_id, a.attempt_id, a.knowledge_id, a.knowledge_revision, a.current_event_id, a.knowledge_scope LIMIT 0;",
+		"MATCH (h:PreferenceHead) RETURN h.binding,h.preference_id,h.scope,h.user_id,h.topic,h.revision LIMIT 0;",
+		"MATCH (v:PreferenceRevision) RETURN v.id,v.preference_id,v.scope,v.user_id,v.topic,v.revision,v.payload LIMIT 0;",
 		"MATCH (e:LearningApplicationEvent) RETURN e.id, e.scope, e.application_id, e.previous_event_id, e.state, e.payload, e.recorded_at LIMIT 0;",
 		"MATCH (h:LearningHead) RETURN h.knowledge_id, h.scope, h.revision LIMIT 0;",
 		"MATCH (r:LearningRevision) RETURN r.id, r.knowledge_id, r.scope, r.revision, r.lifecycle, r.required_support, r.payload LIMIT 0;",

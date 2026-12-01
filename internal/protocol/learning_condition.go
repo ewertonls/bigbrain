@@ -27,12 +27,18 @@ type ConditionResult struct {
 }
 
 func ValidateConditions(required Condition, excluded []Condition) error {
+	return validateConditions(&required, excluded)
+}
+
+func validateConditions(required *Condition, excluded []Condition) error {
 	if excluded == nil || len(excluded) > 16 {
 		return NewError("INVALID_REQUEST", "Supply an explicit array of up to 16 excluded conditions.")
 	}
 	budget := 64
-	if err := required.validate(1, &budget); err != nil {
-		return err
+	if required != nil {
+		if err := required.validate(1, &budget); err != nil {
+			return err
+		}
 	}
 	for _, condition := range excluded {
 		if err := condition.validate(1, &budget); err != nil {
@@ -136,15 +142,22 @@ func scalarValues[T string | bool](items []T) []any {
 // EvaluateConditions validates every branch before deciding eligibility. A
 // definite mismatch or matching exclusion suppresses irrelevant missing facts.
 func EvaluateConditions(required Condition, excluded []Condition, context TaskContext) (ConditionResult, error) {
-	if err := ValidateConditions(required, excluded); err != nil {
+	return evaluateConditions(&required, excluded, context)
+}
+
+func evaluateConditions(required *Condition, excluded []Condition, context TaskContext) (ConditionResult, error) {
+	if err := validateConditions(required, excluded); err != nil {
 		return ConditionResult{}, err
 	}
 	if err := context.Validate(); err != nil {
 		return ConditionResult{}, err
 	}
-	result := required.evaluate(context)
-	if result.State == ConditionMismatch {
-		return result, nil
+	result := ConditionResult{State: ConditionMatch}
+	if required != nil {
+		result = required.evaluate(context)
+		if result.State == ConditionMismatch {
+			return result, nil
+		}
 	}
 	exclusion := evaluateGroup(excluded, context, ConditionMatch)
 	switch exclusion.State {

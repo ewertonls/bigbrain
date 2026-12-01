@@ -32,6 +32,10 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "knowledge", "preview-publication"}, "knowledge preview-publication --request FILE"},
 		{[]string{"help", "knowledge", "publish"}, "knowledge publish --request FILE --approve"},
 		{[]string{"help", "advise"}, "advise --task FILE"},
+		{[]string{"help", "preference"}, "preference declare | read | delete"},
+		{[]string{"help", "preference", "declare"}, "preference declare --request FILE"},
+		{[]string{"help", "preference", "read"}, "preference read --request FILE"},
+		{[]string{"help", "preference", "delete"}, "preference delete --request FILE"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -67,6 +71,10 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 	conflict := fixture("conflict.json", `{"scope":"project:B","key":"review","supporting":{"knowledge_id":"left","revision":2},"contrary":{"knowledge_id":"right","revision":1},"outcome":"disputed","text":"Results differ.","author":"Ada","rationale":"Both reports cover the target.","source":"Review notes"}`)
 	publish := fixture("publish.json", `{"scope":"project:B","key":"release","source_snapshot":"`+strings.Repeat("a", 64)+`",`+public+`}`)
 	task := fixture("task.json", `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Verify package startup","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1}`)
+	preference := fixture("preference.json", `{"scope":"project:A","key":"declare-go","user_id":"editor","topic":"language","value":"Go","origin":"explicit_user","source":"Message 12","applies_when":null,"excluded_when":[],"expected_revision":0}`)
+	prefRead := fixture("pref-read.json", `{"scope":"global","user_id":"editor","preference_id":"p1","revision":null}`)
+	prefDelete := fixture("pref-delete.json", `{"scope":"project:B","key":"remove","user_id":"editor","preference_id":"p1","expected_revision":1}`)
+	prefNull := fixture("pref-null.json", `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Verify package startup","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1,"preference":null}`)
 	pipe := filepath.Join(root, "fifo")
 	if err := syscall.Mkfifo(pipe, 0600); err != nil {
 		t.Fatal(err)
@@ -89,6 +97,14 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 		{"unknown action", []string{"experience", "complete"}, "INVALID_REQUEST"},
 		{"advice missing task", []string{"advise", "--project", "A"}, "INVALID_REQUEST"},
 		{"advice foreign task", []string{"advise", "--project", "A", "--task", task}, "INVALID_SCOPE"},
+		{"preference scope always explicit", []string{"preference", "declare", "--request", preference}, "INVALID_SCOPE"},
+		{"preference conflicting scopes", []string{"preference", "read", "--current-project", "--global", "--request", prefRead}, "INVALID_SCOPE"},
+		{"preference wrong global scope", []string{"preference", "declare", "--global", "--request", preference}, "INVALID_SCOPE"},
+		{"preference foreign project", []string{"preference", "delete", "--current-project", "--request", prefDelete}, "INVALID_SCOPE"},
+		{"preference rejects declaration as read", []string{"preference", "read", "--project", "A", "--request", preference}, "INVALID_REQUEST"},
+		{"preference write checks pin", []string{"preference", "declare", "--current-project", "--request", preference, "--database-id", "original"}, "DATABASE_MISMATCH"},
+		{"preference global read checks pin", []string{"preference", "read", "--global", "--request", prefRead, "--database-id", "original"}, "DATABASE_MISMATCH"},
+		{"preference null is not a query", []string{"advise", "--project", "B", "--task", prefNull}, "INVALID_REQUEST"},
 		{"bundle missing episode", []string{"learning", "prepare"}, "INVALID_REQUEST"},
 		{"base missing revision", []string{"learning", "prepare", "--experience", "e", "--knowledge", "k"}, "INVALID_REQUEST"},
 		{"revision missing family", []string{"learning", "prepare", "--experience", "e", "--expected-revision", "1"}, "INVALID_REQUEST"},

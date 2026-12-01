@@ -730,6 +730,26 @@ bigbrain --json --db "$db" advise --project receiver --task receiver-task.json
 
 Use `target_kind: "application"` and the stable application ID for the result. The next briefing counts verified outcomes and assessed usefulness separately. Each category counts episodes in this project that used this public revision. Several uses in one episode can contribute to more than one category. A later correction or loss of its evidence changes the target's summary.
 
+### Apply an explicit user preference
+
+Save a declaration when the user has chosen a default. For example, this request records a project language preference for the named user. The source identifies the declaration. Supply a stable, caller-assigned user ID in later reads and briefings.
+
+```sh
+cat > preference.json <<'JSON'
+{"scope":"project:demo","key":"demo-language","user_id":"maintainer","topic":"language",
+ "value":"Go","origin":"explicit_user","source":"Maintainer's language choice for new tools",
+ "expected_revision":0,"applies_when":null,"excluded_when":[]}
+JSON
+family=$(bigbrain --json --db "$db" preference declare --project demo \
+  --database-id "$database_id" --request preference.json | jq -er '.result.id')
+jq -n --arg id "$family" '{scope:"project:demo",user_id:"maintainer",preference_id:$id,revision:1}' > read.json
+bigbrain --json --db "$db" preference read --project demo --request read.json
+```
+
+To correct the default, use a new key, the returned family ID in `preference_id`, and the current `expected_revision`. The same declaration command records the correction and retains earlier revisions. Use `revision:null` to read the head. The correction receipt also identifies its exact revision. A global declaration requires `scope:"global"` and `--global`.
+
+In the saved task for `advise`, add `"preference":{"user_id":"maintainer","topic":"language","current_instruction":"Rust"}` when the task explicitly requests Rust. The caller can also supply a `repository_constraint` for that topic. The briefing reports conflicting current instructions and constraints. With neither supplied it selects a compatible project default, then a compatible global default when `include_global` is enabled. Missing project facts yield a conditional decision. The briefing names the selected revision alongside any qualified technical guidance. [Declaration and erasure contract](docs/intelligence/contracts/learning-wire-v1.md#explicit-user-preferences)
+
 ### Publish a text lesson
 
 Review the proposal in its project's history. Supply the exact text and

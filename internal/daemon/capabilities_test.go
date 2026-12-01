@@ -92,6 +92,9 @@ func TestUnavailableCapabilityNeverPosts(t *testing.T) {
 			requireCode(t, client.Call(t.Context(), "knowledge-restore-prepare-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publication-preview-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publish-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
+			for _, op := range []string{"preference-declare-v1", "preference-read-v1", "preference-delete-v1", "task-preference-advice-v1"} {
+				requireCode(t, client.Call(t.Context(), op, nil, nil), "UNSUPPORTED_CAPABILITY")
+			}
 			err := client.Call(t.Context(), "experience-start-v1", nil, nil)
 			requireCode(t, err, "UNSUPPORTED_CAPABILITY")
 			if !strings.Contains(err.Error(), "experience-start-v1") || !strings.Contains(err.Error(), "restart") || posts.Load() != 0 {
@@ -163,6 +166,22 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 	}
 	if !slices.Contains(caps.Read, "task-transfer-advice-v1") || !slices.Contains(caps.Write, "application-transfer-record-v1") {
 		t.Fatalf("missing negotiated transfer operations: %+v", caps)
+	}
+	for _, op := range []string{"task-preference-advice-v1", "preference-read-v1"} {
+		if !slices.Contains(caps.Read, op) || slices.Contains(caps.Write, op) {
+			t.Fatalf("expected %s as a read capability: %+v", op, caps)
+		}
+	}
+	for _, op := range []string{"preference-declare-v1", "preference-delete-v1"} {
+		if !slices.Contains(caps.Write, op) || slices.Contains(caps.Read, op) {
+			t.Fatalf("expected %s as a write capability: %+v", op, caps)
+		}
+	}
+	// Both previous advice routes keep their exact wire shape, including strict rejection of new fields.
+	const withPreference = `{"scope":"project:P","include_global":false,"task_id":"build","goal":"Build it","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1,"preference":{"user_id":"editor","topic":"language"}}`
+	for _, op := range []string{"task-advice-v1", "task-transfer-advice-v1"} {
+		err := client.request(t.Context(), http.MethodPost, "/v1/"+op, strings.NewReader(withPreference), nil)
+		requireCode(t, err, "INVALID_REQUEST")
 	}
 	if !slices.Contains(caps.Read, "knowledge-notices-v1") || slices.Contains(caps.Write, "knowledge-notices-v1") {
 		t.Fatalf("expected private publication notices in read capabilities: %+v", caps)

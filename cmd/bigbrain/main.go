@@ -28,6 +28,7 @@ Commands:
   application      Record use of a reviewed revision and assess its utility.
   learning         Prepare evidence, submit candidates and record scoped reviews.
   knowledge        Inspect, revise, restore, reconcile, publish or delete reviewed knowledge.
+  preference       Declare, inspect, correct or delete a scoped user preference.
   advise           Find reviewed guidance for a declared project task.
   import           Import Markdown files from a directory.
   link             Connect memories within a scope or between a project and global.
@@ -211,7 +212,7 @@ func execute(args []string, options *options) (any, error) {
 		return helpText(flags), nil
 	case "advise":
 		return adviseCommand(options, flags, args)
-	case "evidence", "experience", "learning", "knowledge", "application":
+	case "evidence", "experience", "learning", "knowledge", "application", "preference":
 		return learningCommand(options, flags, args)
 	case "ui":
 		return uiCommand(options, args)
@@ -602,7 +603,15 @@ func helpText(flags *flag.FlagSet) string {
 	case "experience":
 		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
 	case "advise":
-		out.WriteString("Usage: bigbrain advise --task FILE [--project ID | --current-project]\n")
+		out.WriteString("Usage: bigbrain advise --task FILE [--project ID | --current-project]\n\nInclude a preference query in the saved task to resolve an explicit user default.\n")
+	case "preference":
+		out.WriteString("Usage: bigbrain preference declare | read | delete [flags]\n")
+	case "preference declare":
+		out.WriteString("Usage: bigbrain preference declare --request FILE [flags]\n\nThe first declaration returns the family ID. A correction returns its exact revision ID. Keep the saved request and key for replay.\n")
+	case "preference read":
+		out.WriteString("Usage: bigbrain preference read --request FILE [flags]\n\nInspect a declaration and its ordinal using the family or revision ID from a write receipt.\n")
+	case "preference delete":
+		out.WriteString("Usage: bigbrain preference delete --request FILE [flags]\n\nDelete the selected preference family at the saved expected revision. The receipt returns its family ID.\n")
 	case "application":
 		out.WriteString("Usage: bigbrain application record | read | outcome [flags]\n")
 	case "application read":
@@ -666,6 +675,8 @@ func helpText(flags *flag.FlagSet) string {
 		if flags.Name() == "consolidate" {
 			out.WriteString("For an external proposal, supply -text, -applies-when, -rationale, and -producer together.\n")
 		}
+	} else if strings.HasPrefix(flags.Name(), "preference ") {
+		out.WriteString("\nChoose --global, --project ID or --current-project to match the saved request.\n")
 	} else if flags.Name() == "review-weight" {
 		out.WriteString("\nChoose -global for this reviewed write.\n")
 	} else if strings.HasPrefix(flags.Name(), "experience ") || strings.HasPrefix(flags.Name(), "learning ") || strings.HasPrefix(flags.Name(), "application ") {

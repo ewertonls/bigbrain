@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bigbrain:wire:preference-declare:1",
+  "title": "Explicit preference declaration or correction",
+  "description": "The protocol also checks UTF-8 byte limits, nonblank text, supported task predicates and combined condition budgets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scope", "key", "user_id", "topic", "value", "origin", "source",
+    "applies_when", "excluded_when", "expected_revision"
+  ],
+  "properties": {
+    "scope": {"type": "string", "pattern": "^(global|project:[A-Za-z0-9][A-Za-z0-9._-]{0,127})$"},
+    "key": {"$ref": "#/$defs/shortText"},
+    "user_id": {"$ref": "#/$defs/shortText"},
+    "topic": {"$ref": "#/$defs/shortText"},
+    "value": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$"},
+    "origin": {"const": "explicit_user"},
+    "source": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "applies_when": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/condition"}]},
+    "excluded_when": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/condition"}},
+    "expected_revision": {"type": "integer", "minimum": 0},
+    "preference_id": {"$ref": "#/$defs/shortText"}
+  },
+  "if": {"properties": {"expected_revision": {"const": 0}}},
+  "then": {"not": {"required": ["preference_id"]}},
+  "else": {"required": ["preference_id"]},
+  "$defs": {
+    "shortText": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$"},
+    "condition": {"$ref": "urn:bigbrain:planning:learning-contract:1#/$defs/condition"}
+  }
+}

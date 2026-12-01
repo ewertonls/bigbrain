@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
@@ -94,13 +95,43 @@ SET h.revision=2,v.lifecycle='superseded' CREATE (:LearningRevision{id:'approved
 }
 
 func TestApplicationV16LocalReceiptAndTransition(t *testing.T) {
-	f := newApplicationFixture(t)
-	seen, err := f.db.RecordApplication(f.use)
+	path := filepath.Join(t.TempDir(), "v16.lbug")
+	db := openLearningSpikeDB(t, path)
+	for _, migration := range migrations[:16] {
+		for _, stmt := range migration {
+			spikeQuery(t, db, stmt, nil)
+		}
+	}
+	spikeQuery(t, db, "MATCH(s:BigBrainSchema) SET s.version='16';", nil)
+	const scope = "project:A"
+	eventID := "v16-event"
+	const historicalRequest = `{"application_id":"saved-use","attempt_id":"v16-attempt","context_fingerprint":"v16-facts","deviation":null,"experience_id":"v16-episode","key":"historical-use","knowledge_id":"v16-family","knowledge_revision":1,"previous_event_id":null,"recorded_at":"2026-11-30T12:00:00Z","scope":"project:A","state":"seen","transition_reason":"The operator saw the check."}`
+	var use protocol.ApplicationRecordRequest
+	if err := json.Unmarshal([]byte(historicalRequest), &use); err != nil {
+		t.Fatal(err)
+	}
+	var historicalEvent map[string]any
+	if err := json.Unmarshal([]byte(historicalRequest), &historicalEvent); err != nil {
+		t.Fatal(err)
+	}
+	delete(historicalEvent, "key")
+	historicalEvent["id"], historicalEvent["kind"], historicalEvent["contract_version"] = eventID, "application", 1
+	payload, err := protocol.CanonicalLearningJSON(historicalEvent)
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireSpikeRows(t, f.db, `MATCH(r:Receipt{key:$key}) RETURN r.operation;`, map[string]any{"key": f.use.Key}, []any{"application-record-v1"})
-	before := spikeQuery(t, f.db, `MATCH(e:LearningApplicationEvent{id:$id}) RETURN e.payload;`, map[string]any{"id": seen.ID})[0][0].(string)
+	source := recordForTest(t, db, protocol.RecordRequest{Scope: scope, Key: "original", Text: "Observed check", Source: "Trial"})
+	putAdviceFixture(t, db, scope, use.KnowledgeID, "Inspect the installed application", protocol.Condition{Field: "target.os", Op: "eq", Value: "linux"}, source.ID)
+	// Install the actual pre-v17 representation and its historical canonical
+	// receipt, independent of later declaration columns or write methods.
+	spikeQuery(t, db, `CREATE (:Memory{scope:$scope,id:$episode,status:'active'}),
+(:LearningExperience{scope:$scope,id:$episode}),(:LearningAttempt{scope:$scope,id:$attempt,experience_id:$episode}),
+(:LearningApplication {id:$pk,scope:$scope,application_id:$app,experience_id:$episode,attempt_id:$attempt,knowledge_id:$family,knowledge_revision:1,current_event_id:$event}),
+(:LearningApplicationEvent{id:$event,scope:$scope,application_id:$app,state:'seen',payload:$payload,recorded_at:$at}),
+(:Receipt{key:$key,operation:'application-record-v1',scope:$scope,result_id:$event,deleted:false,fingerprint:'d565063bfa6a261294a6f1e9d5d03b655791d7a1bc5ce06d67026923e47ad720'});`,
+		map[string]any{"scope": scope, "episode": use.ExperienceID, "attempt": use.AttemptID, "pk": applicationKey(scope, use.ApplicationID), "app": use.ApplicationID, "family": use.KnowledgeID, "event": eventID, "payload": string(payload), "at": use.RecordedAt, "key": use.Key})
+	requireSpikeRows(t, db, `MATCH(r:Receipt{key:$key}) RETURN r.operation;`, map[string]any{"key": use.Key}, []any{"application-record-v1"})
+	before := spikeQuery(t, db, `MATCH(e:LearningApplicationEvent{id:$id}) RETURN e.payload;`, map[string]any{"id": eventID})[0][0].(string)
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(before), &fields); err != nil {
 		t.Fatal(err)
@@ -108,33 +139,29 @@ func TestApplicationV16LocalReceiptAndTransition(t *testing.T) {
 	if _, added := fields["knowledge_scope"]; added {
 		t.Fatal("new field emitted in historical local event")
 	}
-	// Restore the physical v16 catalog. Until v17, every app could only
-	// point to a reviewed revision in the project which recorded the app.
-	spikeQuery(t, f.db, "ALTER TABLE LearningApplication DROP knowledge_scope;", nil)
-	spikeQuery(t, f.db, "MATCH(s:BigBrainSchema) SET s.version='16';", nil)
-	f.db.Close()
-	f.db = openTestStoreWithMaxDBSize(t, f.path, raceSafeMaxDBSize)
-	requireSpikeRows(t, f.db, `MATCH(a:LearningApplication{application_id:$id}) RETURN a.knowledge_scope;`, map[string]any{"id": f.use.ApplicationID}, []any{nil})
-	requireSpikeRows(t, f.db, `MATCH(e:LearningApplicationEvent{id:$id}) RETURN e.payload;`, map[string]any{"id": seen.ID}, []any{before})
-	seenAgain, err := f.db.RecordApplication(f.use)
-	if err != nil || !seenAgain.Replayed || seenAgain.ID != seen.ID {
+	db.Close()
+	db = openTestStoreWithMaxDBSize(t, path, raceSafeMaxDBSize)
+	requireSpikeRows(t, db, `MATCH(a:LearningApplication{application_id:$id}) RETURN a.knowledge_scope;`, map[string]any{"id": use.ApplicationID}, []any{nil})
+	requireSpikeRows(t, db, `MATCH(e:LearningApplicationEvent{id:$id}) RETURN e.payload;`, map[string]any{"id": eventID}, []any{before})
+	seenAgain, err := db.RecordApplication(use)
+	if err != nil || !seenAgain.Replayed || seenAgain.ID != eventID {
 		t.Fatalf("migrated replay: %+v %v", seenAgain, err)
 	}
-	changed := f.use
+	changed := use
 	changed.KnowledgeScope = "global"
-	_, err = f.db.RecordApplication(changed)
+	_, err = db.RecordApplication(changed)
 	requireCode(t, err, "IDEMPOTENCY_CONFLICT")
-	r := f.use
-	r.Key, r.PreviousEventID, r.State = "late-local-decision", &seen.ID, "applied"
-	if _, err := f.db.RecordApplication(r); err != nil {
+	r := use
+	r.Key, r.PreviousEventID, r.State = "late-local-decision", &eventID, "applied"
+	if _, err := db.RecordApplication(r); err != nil {
 		t.Fatal(err)
 	}
-	read, err := f.db.ReadApplication(protocol.ApplicationReadRequest{Scope: r.Scope, ApplicationID: r.ApplicationID})
+	read, err := db.ReadApplication(protocol.ApplicationReadRequest{Scope: r.Scope, ApplicationID: r.ApplicationID})
 	if err != nil || len(read.Events) != 2 {
 		t.Fatalf("history after upgrade: %+v %v", read, err)
 	}
 	for _, event := range read.Events {
-		if event.KnowledgeScope != "" || event.KnowledgeID != f.use.KnowledgeID {
+		if event.KnowledgeScope != "" || event.KnowledgeID != use.KnowledgeID {
 			t.Fatalf("legacy event changed owner: %+v", event)
 		}
 	}

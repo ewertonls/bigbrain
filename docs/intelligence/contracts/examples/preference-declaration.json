@@ -1,0 +1,14 @@
+{
+  "scope": "project:trial",
+  "key": "default-language-1",
+  "user_id": "editor",
+  "topic": "language",
+  "value": "Go",
+  "origin": "explicit_user",
+  "source": "User message 14 about the default implementation language",
+  "applies_when": null,
+  "excluded_when": [
+    {"field": "deployment.mode", "op": "eq", "value": "embedded"}
+  ],
+  "expected_revision": 0
+}

@@ -868,7 +868,7 @@
         "base"
       ],
       "additionalProperties": false,
-      "$comment": "Illustrative common envelope for the initial lesson/warning loop. Procedure-specific structure and preference origin/precedence metadata must be finalized in INT-023 and INT-024; this envelope alone is not the complete contract for those capabilities."
+      "$comment": "Illustrative common envelope for the initial lesson/warning loop. INT-023 owns procedure-specific structure. See preference-declaration.schema.json and ../learning-wire-v1.md for the separate explicit-preference contract."
     },
     "knowledge_revision": {
       "type": "object",
@@ -995,7 +995,7 @@
         }
       },
       "additionalProperties": false,
-      "$comment": "Illustrative common envelope for the initial lesson/warning loop. Procedure-specific structure and preference origin/precedence metadata must be finalized in INT-023 and INT-024; this envelope alone is not the complete contract for those capabilities."
+      "$comment": "Illustrative common envelope for the initial lesson/warning loop. INT-023 owns procedure-specific structure. See preference-declaration.schema.json and ../learning-wire-v1.md for the separate explicit-preference contract."
     },
     "advice_request": {
       "type": "object",

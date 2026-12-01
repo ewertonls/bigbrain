@@ -12,6 +12,7 @@ function read(file) {
 const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
 addFormats(ajv);
 const validate = ajv.compile(read("schemas/learning-contract.schema.json"));
+const validatePreference = ajv.compile(read("schemas/preference-declaration.schema.json"));
 
 function accept(record) {
   assert.ok(validate(record), ajv.errorsText(validate.errors, { separator: "\n" }));
@@ -29,6 +30,14 @@ const origin = read("examples/relocatable-package.json");
 const request = read("examples/target-task.json");
 const target = read("examples/application-result.json");
 for (const record of [...origin, request, ...target]) accept(record);
+
+const preference = read("examples/preference-declaration.json");
+assert.ok(validatePreference(preference), ajv.errorsText(validatePreference.errors));
+assert.ok(validatePreference({ ...preference, preference_id: "preference-1", expected_revision: 1 }));
+assert.equal(validatePreference({ ...preference, preference_id: "preference-1" }), false);
+assert.equal(validatePreference({ ...preference, expected_revision: 1 }), false);
+assert.equal(validatePreference({ ...preference, origin: "agent_summary" }), false);
+assert.equal(validatePreference({ ...preference, excluded_when: null }), false);
 
 const constraints = {
   N01: ["/verification/evidence_ids", "minItems"],
@@ -64,3 +73,4 @@ accept({ ...proposal, supporting_evidence_ids: [foreign.id] });
 
 console.log(`Accepted ${origin.length} origin records, 1 request, ${target.length} target records and the wrong-scope control.`);
 console.log(`Rejected ${cases.map(c => c.id).join(", ")} at their expected constraints and the invalid timestamp at /started_at.`);
+console.log("Accepted the explicit preference declaration and correction and rejected all four malformed variants.");

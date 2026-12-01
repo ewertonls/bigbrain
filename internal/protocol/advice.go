@@ -76,13 +76,14 @@ type AdviceItem struct {
 }
 
 type TaskAdviceResult struct {
-	CoverageState      string       `json:"coverage_state"`
-	OmittedItems       int          `json:"omitted_items"`
-	Items              []AdviceItem `json:"items"`
-	Content            string       `json:"content"`
-	ContentBytes       int          `json:"content_bytes"`
-	ContextFingerprint string       `json:"context_fingerprint"`
-	Reasons            []string     `json:"reasons"`
+	CoverageState      string              `json:"coverage_state"`
+	OmittedItems       int                 `json:"omitted_items"`
+	Items              []AdviceItem        `json:"items"`
+	Content            string              `json:"content"`
+	ContentBytes       int                 `json:"content_bytes"`
+	ContextFingerprint string              `json:"context_fingerprint"`
+	Reasons            []string            `json:"reasons"`
+	Preference         *PreferenceDecision `json:"preference,omitempty"`
 }
 
 func validAdviceText(kind, statement, source string, recipe []string) bool {
@@ -207,6 +208,19 @@ func BuildTaskAdvice(r TaskAdviceRequest, items []AdviceItem, reasons []string) 
 	return out, nil
 }
 
+// AdviceSourceExcerpt keeps the original attribution in revision history and
+// bounds its UTF-8 display label in both kinds of task briefing.
+func AdviceSourceExcerpt(source string) string {
+	if len(source) <= maxAdviceSourceBytes {
+		return source
+	}
+	n := maxAdviceSourceBytes - len("…")
+	for !utf8.RuneStart(source[n]) {
+		n--
+	}
+	return source[:n] + "…"
+}
+
 func packAdviceItems(r TaskAdviceRequest, items []AdviceItem, limit int) (TaskAdviceResult, error) {
 	var out TaskAdviceResult
 	out.Items = []AdviceItem{}
@@ -242,13 +256,7 @@ func packAdviceItems(r TaskAdviceRequest, items []AdviceItem, limit int) (TaskAd
 				omit(item)
 				continue
 			}
-			if len(item.ApprovedSource) > maxAdviceSourceBytes {
-				n := maxAdviceSourceBytes - len("…")
-				for !utf8.RuneStart(item.ApprovedSource[n]) {
-					n--
-				}
-				item.ApprovedSource = item.ApprovedSource[:n] + "…"
-			}
+			item.ApprovedSource = AdviceSourceExcerpt(item.ApprovedSource)
 		}
 		remaining := limit - len(out.Content)
 		if !adviceValuesFit(remaining, []string{item.Scope, item.KnowledgeID, item.KnowledgeKind, item.Disposition},

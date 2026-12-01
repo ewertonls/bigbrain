@@ -50,6 +50,12 @@ func learningOperation(group, action string) string {
 		return "knowledge-publish-v1"
 	case "knowledge delete":
 		return "knowledge-delete-v1"
+	case "preference declare":
+		return "preference-declare-v1"
+	case "preference read":
+		return "preference-read-v1"
+	case "preference delete":
+		return "preference-delete-v1"
 	}
 	return ""
 }
@@ -79,6 +85,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	}
 	if operation == "knowledge-delete-v1" {
 		flags.BoolVar(&scope.global, "global", false, "delete a global knowledge family")
+	}
+	if group.Name() == "preference" {
+		flags.BoolVar(&scope.global, "global", false, "select global user preferences")
 	}
 	if operation == "experience-read-v1" {
 		var req protocol.ExperienceReadRequest
@@ -189,6 +198,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	if operation == "knowledge-publish-v1" && !approve {
 		return nil, invalid("Review the public fields with knowledge preview-publication, then pass --approve to publish them.")
 	}
+	if group.Name() == "preference" && scope.project == "" && !scope.current && !scope.global {
+		return nil, protocol.NewError("INVALID_SCOPE", "Choose --global, --project ID or --current-project for this preference.")
+	}
 	selected, err := scope.resolve(flags)
 	if err != nil {
 		return nil, err
@@ -196,6 +208,15 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "preference-declare-v1":
+		r := new(protocol.PreferenceDeclareRequest)
+		req, savedScope = r, &r.Scope
+	case "preference-read-v1":
+		r := new(protocol.PreferenceReadRequest)
+		req, savedScope = r, &r.Scope
+	case "preference-delete-v1":
+		r := new(protocol.PreferenceDeleteRequest)
+		req, savedScope = r, &r.Scope
 	case "knowledge-reconcile-v1":
 		r := new(protocol.KnowledgeReconcileRequest)
 		req, savedScope = r, &r.Scope
@@ -271,6 +292,11 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	}
 	if operation == "knowledge-publication-preview-v1" {
 		var result protocol.KnowledgePublicationPreviewResult
+		err = client.Call(ctx, operation, req, &result)
+		return result, err
+	}
+	if operation == "preference-read-v1" {
+		var result protocol.PreferenceRevision
 		err = client.Call(ctx, operation, req, &result)
 		return result, err
 	}

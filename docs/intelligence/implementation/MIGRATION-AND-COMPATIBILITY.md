@@ -252,3 +252,9 @@ The migration recovers dependencies from surviving qualification and assessment 
 ## Project-owned transfer applications in schema v17 (BB-0086)
 
 An application stores the target knowledge scope with its immutable family and ordinal. A null scope on pre-v17 rows identifies the private knowledge of the owning project. Existing application receipts, historical events and reads preserve their original bytes. Use `knowledge_scope:"global"` in the saved request when the target is a reviewed public revision. The CLI negotiates `application-transfer-record-v1`. Local and public decisions share the existing receipt operation and idempotency keys. Replay checks the owning project and canonical request, including after deletion. The target retains its own application history after public withdrawal. Restore a matching v16 backup to reopen the catalog with a v16 binary.
+
+## Explicit declarations in schema v18 (BB-0084)
+
+The migration adds empty preference head and revision tables. Existing raw preference memories retain their IDs, receipt hashes, search entries and history. New declarations use an exact scope, user and topic lookup. They enter a task briefing through the negotiated preference capability. Schema v17 binaries reject the upgraded catalog. A new client negotiating a preference operation with a v17 daemon receives `UNSUPPORTED_CAPABILITY`. [Preference wire contract](../contracts/learning-wire-v1.md#explicit-user-preferences)
+
+A current family requires consecutive ordinals through its head and a live declaration receipt for each revision. A damaged imported family with a missing intermediate revision yields a withheld preference decision. Erasure of that incomplete history fails before committing a deletion receipt. This prevents a later retry from appearing to replay a successfully erased revision. The graph checks identities and counts before transferring bounded values to the Go reader.
