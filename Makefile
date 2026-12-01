@@ -12,12 +12,16 @@ export CGO_LDFLAGS := "-L$(ladybug_dir)"
 build: setup
 	go build $(go_flags) -o build/bigbrain ./cmd/bigbrain
 
+macos_deployment_target := 13.3
+
 .PHONY: package-macos-arm64
 package-macos-arm64: setup
 	@test "$$(uname -sm)" = "Darwin arm64"
 	mkdir -p dist/macos-arm64/bin dist/macos-arm64/lib dist/macos-arm64/licenses
-	# Match the minimum deployment version of the bundled LadybugDB library.
-	MACOSX_DEPLOYMENT_TARGET=13.3 go build -tags system_ladybug -trimpath -ldflags '-r=@executable_path/../lib' -o dist/macos-arm64/bin/bigbrain ./cmd/bigbrain
+	# Include the deployment target in Go's cache key for cgo objects.
+	MACOSX_DEPLOYMENT_TARGET=$(macos_deployment_target) \
+		CGO_CFLAGS="$$CGO_CFLAGS -mmacosx-version-min=$(macos_deployment_target)" \
+		go build -tags system_ladybug -trimpath -ldflags '-r=@executable_path/../lib' -o dist/macos-arm64/bin/bigbrain ./cmd/bigbrain
 	cp -L "$(ladybug_dir)/liblbug.0.dylib" dist/macos-arm64/lib/
 	cp spikes/ladybug/LICENSES/*.txt dist/macos-arm64/licenses/
 
