@@ -93,7 +93,7 @@ func (s *Store) revisionClaimIDs(rev protocol.KnowledgeRevision) (revisionClaims
 	params := map[string]any{"scope": rev.Scope, "family": rev.KnowledgeID, "ordinal": rev.Revision}
 	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal})
 OPTIONAL MATCH (approval:LearningReview {scope:$scope,decision:'accept'}) WHERE approval.id=v.id
-RETURN v.id,approval.proposal_id;`, params)
+RETURN v.id,approval.proposal_id,v.required_contrary;`, params)
 	if err != nil {
 		return revisionClaims{}, false, err
 	}
@@ -123,8 +123,17 @@ RETURN DISTINCT m.id ORDER BY m.id LIMIT 101;`, map[string]any{"scope": rev.Scop
 	}
 	if proposal, ok := rows[0][1].(string); ok && rev.Scope != "global" {
 		positive[proposal] = true
-		contrary, err := s.query(`MATCH (p:Memory {id:$proposal,scope:$scope})-[:Evidence {scope:$scope,kind:'contrary_evidence'}]->(m:Memory {scope:$scope,status:'active'})
-RETURN DISTINCT m.id ORDER BY m.id LIMIT 101;`, map[string]any{"scope": rev.Scope, "proposal": proposal})
+	}
+	if rev.Scope != "global" {
+		// The revision retains its own contrary observations after erasing its
+		// draft. Historical incomplete imports may still have proposal links.
+		query := `MATCH (v:LearningRevision {id:$id,scope:$scope})-[:LearningCounterevidence {scope:$scope}]->(m:Memory {scope:$scope,status:'active'}) `
+		id := revisionID
+		if proposal, ok := rows[0][1].(string); ok && rows[0][2] == nil {
+			query = `MATCH (p:Memory {id:$id,scope:$scope})-[:Evidence {scope:$scope,kind:'contrary_evidence'}]->(m:Memory {scope:$scope,status:'active'}) `
+			id = proposal
+		}
+		contrary, err := s.query(query+"RETURN DISTINCT m.id ORDER BY m.id LIMIT 101;", map[string]any{"scope": rev.Scope, "id": id})
 		if err != nil || len(contrary) > 100 {
 			return revisionClaims{}, len(contrary) > 100, err
 		}

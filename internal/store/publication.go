@@ -27,6 +27,7 @@ RETURN lesson.id;`, map[string]any{
 		if len(rows) == 0 {
 			return protocol.NewError("NOT_FOUND", "Active lesson proposal not found in the selected project.")
 		}
-		return nil
+		_, _, err = s.checkLegacyPublications("pub.id=$id", map[string]any{"id": id})
+		return err
 	})
 }

@@ -143,13 +143,20 @@ RETURN a.id;`, map[string]any{
 	})
 }
 
-func (s *Store) write(operation, scope, key, targetID string, request any, mutate func(id string) error) (protocol.WriteResult, error) {
+func writeFingerprint(request any) (string, error) {
 	payload, err := json.Marshal(request)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(payload)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func (s *Store) write(operation, scope, key, targetID string, request any, mutate func(id string) error) (protocol.WriteResult, error) {
+	fingerprint, err := writeFingerprint(request)
 	if err != nil {
 		return protocol.WriteResult{}, err
 	}
-	digest := sha256.Sum256(payload)
-	fingerprint := hex.EncodeToString(digest[:])
 	var result protocol.WriteResult
 
 	if _, err := s.query("BEGIN TRANSACTION;", nil); err != nil {

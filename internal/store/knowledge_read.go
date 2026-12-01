@@ -177,20 +177,46 @@ func publicKnowledgeRead(data, family string, ordinal int64, lifecycle string, r
 	return result, err
 }
 
+// Each local review retains the required cardinalities. Detached edges and
+// redacted proof lists cannot make the surviving subset look complete.
 func (s *Store) revisionSupportStatus(scope, id string, count any) (string, error) {
-	required, ok := count.(int64)
-	if !ok || required < 1 {
-		return "unknown", nil
-	}
-	rows, err := s.query(`MATCH (v:LearningRevision {id:$id,scope:$scope})-[link:LearningSupport {scope:$scope}]->(m:Memory {scope:$scope})
-OPTIONAL MATCH (ep:LearningExperience {scope:$scope}) WHERE ep.id=m.id
-RETURN count(DISTINCT m.id),count(DISTINCT CASE WHEN ep.id IS NULL AND m.status='active' AND NOT (m.memory_type IN ['lesson','lesson_proposal','reconciliation']) THEN m.id ELSE NULL END);`,
-		map[string]any{"scope": scope, "id": id})
-	if err != nil {
+	params := map[string]any{"scope": scope, "id": id}
+	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,id:$id})
+RETURN v.required_contrary,v.required_assessments,v.material_stale;`, params)
+	if err != nil || len(rows) != 1 {
 		return "unknown", err
 	}
-	if len(rows) == 1 && rows[0][0] == required && rows[0][1] == required {
-		return "current", nil
+	if rows[0][2] == true {
+		return "stale", nil
 	}
-	return "stale", nil
+	status := "current"
+	for _, side := range []struct {
+		edge    string
+		count   any
+		minimum int64
+	}{{"LearningSupport", count, 1}, {"LearningCounterevidence", rows[0][0], 0}} {
+		required, ok := side.count.(int64)
+		if !ok || required < side.minimum {
+			status = "unknown"
+			continue
+		}
+		matches, err := s.query(`MATCH (v:LearningRevision {id:$id,scope:$scope})-[:`+side.edge+` {scope:$scope}]->(m:Memory {scope:$scope})
+OPTIONAL MATCH (ep:LearningExperience {scope:$scope}) WHERE ep.id=m.id
+RETURN count(DISTINCT m.id),count(DISTINCT CASE WHEN ep.id IS NULL AND m.status='active' AND NOT (m.memory_type IN ['lesson','lesson_proposal','reconciliation']) THEN m.id ELSE NULL END);`, params)
+		if err != nil {
+			return "unknown", err
+		}
+		if len(matches) != 1 || matches[0][0] != required || matches[0][1] != required {
+			return "stale", nil
+		}
+	}
+	required, ok := rows[0][1].(int64)
+	if !ok || required < 0 {
+		return "unknown", nil
+	}
+	supported, err := s.materialAssessmentsCurrent(scope, id, required)
+	if err != nil || !supported {
+		return "stale", err
+	}
+	return status, nil
 }

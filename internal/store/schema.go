@@ -104,6 +104,15 @@ var migrations = [][]string{
 	{
 		"CREATE REL TABLE LearningClaim(FROM Memory TO LearningRevision, scope STRING, side STRING);",
 	},
+	{
+		"ALTER TABLE LearningRevision ADD material_stale BOOL;",
+		"ALTER TABLE LearningOutcome ADD original_verification_evidence_count INT64;",
+		"ALTER TABLE LearningRevision ADD required_contrary INT64;",
+		"ALTER TABLE LearningRevision ADD required_assessments INT64;",
+		"CREATE REL TABLE LearningCounterevidence(FROM LearningRevision TO Memory, scope STRING);",
+		"CREATE REL TABLE LearningAssessmentSupport(FROM LearningRevision TO LearningOutcome, scope STRING, verification_count INT64, utility_count INT64);",
+		"CREATE NODE TABLE LearningPublicationNotice(id STRING, publication_id STRING, scope STRING, publication_kind STRING, PRIMARY KEY(id));",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -140,6 +149,14 @@ func (s *Store) openSchema() error {
 		if version+index+1 == 13 {
 			if err := s.backfillAdviceTerms(); err != nil {
 				return protocol.NewError("DATABASE_INCOMPATIBLE", "Could not index the stored knowledge revisions: "+err.Error())
+			}
+		}
+		if version+index+1 == 16 {
+			if err := s.backfillMaterialDependencies(); err != nil {
+				return protocol.NewError("DATABASE_INCOMPATIBLE", "Could not recover local revision dependencies: "+err.Error())
+			}
+			if err := s.backfillPublicationNotices(); err != nil {
+				return protocol.NewError("DATABASE_INCOMPATIBLE", "Could not recover publication review notices: "+err.Error())
 			}
 		}
 	}
@@ -180,6 +197,11 @@ func (s *Store) checkSchema() error {
 		"MATCH (:LearningRevision)-[s:LearningSupport]->(:Memory) RETURN s.scope LIMIT 0;",
 		"MATCH (:LearningRevision)-[p:LearningPublication]->(:LearningRevision) RETURN p.scope LIMIT 0;",
 		"MATCH (:Memory)-[c:LearningClaim]->(:LearningRevision) RETURN c.scope,c.side LIMIT 0;",
+		"MATCH (v:LearningRevision) RETURN v.material_stale,v.required_contrary,v.required_assessments LIMIT 0;",
+		"MATCH (o:LearningOutcome) RETURN o.original_verification_evidence_count LIMIT 0;",
+		"MATCH (:LearningRevision)-[c:LearningCounterevidence]->(:Memory) RETURN c.scope LIMIT 0;",
+		"MATCH (:LearningRevision)-[s:LearningAssessmentSupport]->(:LearningOutcome) RETURN s.scope,s.verification_count,s.utility_count LIMIT 0;",
+		"MATCH (n:LearningPublicationNotice) RETURN n.id,n.publication_id,n.scope,n.publication_kind LIMIT 0;",
 	} {
 		if _, err := s.query(statement, nil); err != nil {
 			return protocol.NewError("DATABASE_INCOMPATIBLE", "The database is missing part of the BigBrain schema: "+err.Error())

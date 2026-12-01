@@ -94,16 +94,13 @@ func TestAdviceConflictExpandsAcrossQualifiedFamilies(t *testing.T) {
 	independent := recordForTest(t, q.db, protocol.RecordRequest{Scope: first.Scope, Key: "independent", Text: "Another observation", Source: "Trial"}).ID
 	negative := reconcileConflictFixture(t, q.db, first.Scope, "contrary-observation", q.contrary, independent, "disputed", "", false)
 	assert(first, negative)
-	// Removing the draft redacts its links; the independently retained
-	// revision still sees disputes against its own surviving support.
+	// Removing the draft redacts its links. Both sides of the review still
+	// belong to the qualified revision through their independent edges.
 	surviving := reconcileConflictFixture(t, q.db, first.Scope, "original-support", q.report, independent, "disputed", "", false)
 	if _, err := q.db.Delete(protocol.MemoryWriteRequest{Scope: first.Scope, Key: "erase-draft", ID: q.review.ProposalID}); err != nil {
 		t.Fatal(err)
 	}
-	ids, more, err := q.db.reviewConflicts(first, protocol.TaskAdviceRequest{Scope: first.Scope}, 8, forTaskAdvice)
-	if err != nil || more || !slices.ContainsFunc(ids, func(p protocol.AdviceConflict) bool { return p.ReviewID == surviving }) {
-		t.Fatalf("retained support dispute: %v, %v", ids, err)
-	}
+	assert(first, surviving, negative)
 }
 
 func TestAdviceConflictBudgetOnlyIncludesVisibleRelevantPairs(t *testing.T) {

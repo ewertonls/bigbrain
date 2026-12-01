@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -50,7 +51,7 @@ func (s *Store) QualifyKnowledge(request protocol.KnowledgeQualifyRequest) (prot
 				return err
 			}
 			revision := candidateRevision(candidate, id, 1, r.ReviewAttribution)
-			if err := s.createKnowledgeRevision(id, revision, candidate.SupportingEvidenceIDs); err != nil {
+			if err := s.createKnowledgeRevision(id, revision, candidate); err != nil {
 				return err
 			}
 		}
@@ -161,11 +162,12 @@ func candidateRevision(c *protocol.CandidateHistory, family string, ordinal int6
 		ExcludedWhen: c.ExcludedWhen, VerificationRecipe: c.VerificationRecipe, ApprovedSource: c.Producer.Source, Review: review}
 }
 
-func (s *Store) createKnowledgeRevision(id string, revision protocol.KnowledgeRevision, sources []string) error {
+func (s *Store) createKnowledgeRevision(id string, revision protocol.KnowledgeRevision, candidate *protocol.CandidateHistory) error {
 	raw, err := protocol.CanonicalLearningJSON(revision)
 	if err != nil {
 		return err
 	}
+	sources := candidate.SupportingEvidenceIDs
 	count := int64(len(sources))
 	_, err = s.query(`CREATE (:LearningRevision {id:$id,knowledge_id:$family,scope:$scope,revision:$ordinal,lifecycle:'qualified',required_support:$count,payload:$payload,
 search_terms:coalesce(CAST($terms AS STRING[]),CAST([] AS STRING[]))});`,
@@ -182,6 +184,23 @@ RETURN count(*);`, map[string]any{"id": id, "scope": revision.Scope, "ids": sour
 	}
 	if len(rows) != 1 || rows[0][0] != count {
 		return protocol.NewError("STALE_SNAPSHOT", "The complete supporting evidence must be present to qualify this candidate.")
+	}
+	assessments, err := s.materialAssessments(candidate, "")
+	if errors.Is(err, errUnknownMaterial) {
+		return protocol.NewError("STALE_SNAPSHOT", "The original assessment evidence cannot be verified. Review a new assessment first.")
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.saveMaterialDependencies(candidate, id, assessments, true); err != nil {
+		return err
+	}
+	status, err := s.revisionSupportStatus(candidate.Scope, id, count)
+	if err != nil {
+		return err
+	}
+	if status != "current" {
+		return protocol.NewError("STALE_SNAPSHOT", "The reviewed evidence must still support the complete material assessment.")
 	}
 	return nil
 }

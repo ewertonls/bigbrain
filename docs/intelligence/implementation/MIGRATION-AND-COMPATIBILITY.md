@@ -240,3 +240,11 @@ Existing text lessons and receipts keep their original representation. A recogni
 ## Exact reconciliation endpoints in schema v15 (BB-0081)
 
 `LearningClaim` links a project-owned reconciliation to each reviewed revision by its physical ID and side. Legacy reviews continue to use their original `Evidence` relationships. The new operation creates the review, both links and its receipt in one transaction. Source observations and prior ordinals remain available in history. Deleting an endpoint detaches its link. Deleting the review erases both links and tombstones its creation receipt. A binary that supports v14 can reopen its matching pre-upgrade backup.
+
+## Local material dependencies in schema v16 (BB-0082)
+
+Qualification freezes the cited supporting and contrary originals. It also binds the effective assessments of the source experience whose verification or utility evidence intersects those citations. Each bound dimension retains its original evidence count. Invalidating a source, erasing a proof or correcting the bound assessment makes the affected private revision stale. Other trials have their own execution IDs. A read checks the surviving edges, current status and effective judgments before advice can recommend the revision.
+
+An evidence change and the originating project's publication notices commit together. There is one notice per affected public artifact. The record stores the origin scope, public ID and publication kind. It survives deletion of the private evidence. Deleting the public artifact removes its notice. `knowledge notices --project ID` lists the owner's notices. Target projects continue to read the independent public revision, including its original citation and applicability.
+
+The migration recovers dependencies from surviving qualification and assessment history. Unrecoverable material yields unknown support. Known source loss yields stale support. Restoring a matching pre-upgrade database permits rollback to v15. Revision embeddings share the four-fingerprint retention policy with ordinary memories and use a separate bucket per model and scope. The current graph selects the revision. The encoder and exact current text identify a reusable vector.

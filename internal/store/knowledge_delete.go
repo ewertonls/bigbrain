@@ -1,6 +1,10 @@
 package store
 
-import "github.com/ewertonls/bigbrain/internal/protocol"
+import (
+	"log"
+
+	"github.com/ewertonls/bigbrain/internal/protocol"
+)
 
 // Delete the owned family, including its searchable text and approval records.
 // Application events retain the exact family ID and ordinal they acted upon.
@@ -12,7 +16,7 @@ func (s *Store) DeleteKnowledge(r protocol.MemoryWriteRequest) (protocol.WriteRe
 	if err != nil {
 		return protocol.WriteResult{}, err
 	}
-	return s.write("knowledge-delete-v1", r.Scope, r.Key, r.ID, body, func(id string) error {
+	result, err := s.write("knowledge-delete-v1", r.Scope, r.Key, r.ID, body, func(id string) error {
 		params := map[string]any{"id": id, "scope": r.Scope}
 		head := "MATCH (h:LearningHead {scope:$scope,knowledge_id:$id}) "
 		rows, err := s.query(head+"RETURN h.revision;", params)
@@ -21,6 +25,9 @@ func (s *Store) DeleteKnowledge(r protocol.MemoryWriteRequest) (protocol.WriteRe
 		}
 		if len(rows) == 0 {
 			return missingBundleBase()
+		}
+		if err := s.noticeKnowledgeDeletion(r.Scope, id); err != nil {
+			return err
 		}
 		revisions := "MATCH (v:LearningRevision {scope:$scope,knowledge_id:$id}) "
 		// Public revisions can have a creation receipt in their origin project.
@@ -51,4 +58,11 @@ RETURN r.key,r.operation,r.scope,r.fingerprint LIMIT 1024;`, params)
 		}
 		return nil
 	})
+	// Replay can finish cleanup after a crash or an unavailable cache.
+	if err == nil {
+		if cleanupErr := s.removeKnowledgeVector(r.Scope, r.ID); cleanupErr != nil {
+			log.Printf("Cannot remove cached knowledge embedding for %s: %v", r.Scope, cleanupErr)
+		}
+	}
+	return result, err
 }

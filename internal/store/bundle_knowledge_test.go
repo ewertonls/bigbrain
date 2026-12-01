@@ -114,7 +114,7 @@ func TestRelatedBundleRevisionBase(t *testing.T) {
 	spikeQuery(t, db, "CREATE (:LearningHead {knowledge_id:'family',scope:'project:A',revision:2});", nil)
 	for i, id := range []string{"old", "current"} {
 		params := map[string]any{"id": id, "revision": int64(i + 1), "source": source, "payload": `{"statement":"Repeat the check"}`}
-		spikeQuery(t, db, `MATCH (e:Memory {id:$source}) CREATE (v:LearningRevision {id:$id,knowledge_id:'family',scope:'project:A',revision:$revision,lifecycle:'qualified',payload:$payload,required_support:1})
+		spikeQuery(t, db, `MATCH (e:Memory {id:$source}) CREATE (v:LearningRevision {id:$id,knowledge_id:'family',scope:'project:A',revision:$revision,lifecycle:'qualified',payload:$payload,required_support:1,required_contrary:0,required_assessments:0})
 CREATE (v)-[:LearningSupport {scope:'project:A'}]->(e);`, params)
 	}
 	base := &protocol.KnowledgeBase{KnowledgeID: "family", ExpectedRevision: 2}

@@ -716,6 +716,8 @@ bigbrain --json --db "$db" knowledge read --project receiver --include-global --
 
 The public family starts at revision 1. The origin owns the link to the private revision. A receiver can evaluate the approved conditions and run the public checks after the originating project erases its material. An explicit `knowledge delete --global` withdraws the public family.
 
+When original evidence changes, run `bigbrain knowledge notices --project demo` in the approving project to see which publications need another look. Each entry identifies the public work to review. For long lists, pass the returned `next_cursor` to `--after`. A correction to an assessment used by a local revision makes that revision stale. A separate trial can supply evidence for a newly reviewed revision. The independently published copy keeps its approved content until an explicit public action.
+
 ### Publish a text lesson
 
 Review the proposal in its project's history. Supply the exact text and

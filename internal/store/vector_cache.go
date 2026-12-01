@@ -22,6 +22,9 @@ const (
 	maxVectorNamespaces = 4
 	// Legacy buckets are named "global" or "project:<id>".
 	vectorCacheRoot = "\x00vectors-v2"
+	// A valid Memory ID cannot contain NUL. Revisions share encoder
+	// retention but never participate in Memory's orphan sweep.
+	revisionVectorBucket = "\x00knowledge-heads"
 )
 
 func (s *Store) openVectorCache() error {
@@ -126,7 +129,7 @@ func (b vectorBuckets) delete(ids []string) error {
 	return b.namespaces.ForEachBucket(func(fp []byte) error { return deleteVectorIDs(b.namespaces.Bucket(fp), ids) })
 }
 
-func (s *Store) removeVector(scope, id string) error {
+func (s *Store) updateExistingVectorCache(update func(*bolt.Tx) error) error {
 	if s.cache == nil {
 		if _, err := os.Stat(s.cachePath); errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -135,15 +138,23 @@ func (s *Store) removeVector(scope, id string) error {
 			return err
 		}
 	}
-	return s.cache.Update(func(tx *bolt.Tx) error {
+	return s.cache.Update(update)
+}
+
+func (s *Store) removeVector(scope, id string) error {
+	return s.updateExistingVectorCache(func(tx *bolt.Tx) error {
 		return vectorsForScope(tx, scope).delete([]string{id})
 	})
 }
 
 func vectorKey(model *encoder, doc *indexedMemory) [sha256.Size]byte {
+	return vectorTextKey(model, doc.Text)
+}
+
+func vectorTextKey(model *encoder, text string) [sha256.Size]byte {
 	h := sha256.New()
 	h.Write(model.fingerprint[:])
-	h.Write([]byte(doc.Text))
+	h.Write([]byte(text))
 	return [sha256.Size]byte(h.Sum(nil))
 }
 
@@ -240,8 +251,8 @@ func (s *Store) indexVectors(ctx context.Context, idx *scopeIndex, model *encode
 			if bucket == nil {
 				continue
 			}
-			err := bucket.ForEach(func(k, _ []byte) error {
-				if idx.docs[string(k)] == nil {
+			err := bucket.ForEach(func(k, v []byte) error {
+				if v != nil && idx.docs[string(k)] == nil {
 					orphaned[string(k)] = struct{}{}
 				}
 				return ctx.Err()

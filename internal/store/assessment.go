@@ -192,6 +192,11 @@ func (s *Store) AssessOutcome(request protocol.OutcomeAssessRequest) (protocol.W
 		if err := s.checkAssessmentPredecessor(r); err != nil {
 			return err
 		}
+		if r.SupersedesAssessmentID != nil {
+			if err := s.noticeAssessmentChange(r.Scope, *r.SupersedesAssessmentID); err != nil {
+				return err
+			}
+		}
 		for _, refs := range [][]string{r.Verification.EvidenceIDs, r.UtilityEvidenceIDs} {
 			if err := s.checkOriginalEvidence(r.Scope, refs); err != nil {
 				return err
@@ -216,10 +221,6 @@ func (s *Store) AssessOutcome(request protocol.OutcomeAssessRequest) (protocol.W
 			return err
 		}
 		record.Verification.EvidenceIDs, record.UtilityEvidenceIDs = []string{}, []string{}
-		var utilityCount any
-		if r.TargetKind == "application" && r.Utility != "unknown" {
-			utilityCount = int64(len(r.UtilityEvidenceIDs))
-		}
 		payload, err := protocol.CanonicalLearningJSON(record)
 		if err != nil {
 			return err
@@ -228,11 +229,12 @@ func (s *Store) AssessOutcome(request protocol.OutcomeAssessRequest) (protocol.W
 supersedes_assessment_id:$previous,result:$result,verification_kind:$verification,
 verification_evidence_ids:coalesce(CAST($evidence AS STRING[]), CAST([] AS STRING[])),
 utility:$utility,utility_evidence_ids:coalesce(CAST($utilityIDs AS STRING[]), CAST([] AS STRING[])),
-original_utility_evidence_count:$utilityCount,payload:$payload,recorded_at:$at});`, map[string]any{
+original_verification_evidence_count:$verificationCount,original_utility_evidence_count:$utilityCount,payload:$payload,recorded_at:$at});`, map[string]any{
 			"id": id, "scope": r.Scope, "kind": r.TargetKind, "target": r.TargetID, "execution": r.ExecutionID,
 			"previous": stringParameter(r.SupersedesAssessmentID), "result": r.Result, "verification": r.Verification.Kind,
 			"evidence": evidenceParameter(r.Verification.EvidenceIDs), "utility": r.Utility, "utilityIDs": evidenceParameter(r.UtilityEvidenceIDs),
-			"utilityCount": utilityCount, "payload": string(payload), "at": time.Now().UTC().Format(time.RFC3339Nano),
+			"verificationCount": int64(len(r.Verification.EvidenceIDs)), "utilityCount": int64(len(r.UtilityEvidenceIDs)),
+			"payload": string(payload), "at": time.Now().UTC().Format(time.RFC3339Nano),
 		})
 		return err
 	})

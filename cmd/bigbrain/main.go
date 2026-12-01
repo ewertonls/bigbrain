@@ -610,7 +610,9 @@ func helpText(flags *flag.FlagSet) string {
 	case "learning":
 		out.WriteString("Usage: bigbrain learning prepare | submit | review [flags]\n")
 	case "knowledge":
-		out.WriteString("Usage: bigbrain knowledge read | prepare-restore | revise | reconcile | preview-publication | publish | delete [flags]\n")
+		out.WriteString("Usage: bigbrain knowledge read | notices | prepare-restore | revise | reconcile | preview-publication | publish | delete [flags]\n")
+	case "knowledge notices":
+		out.WriteString("Usage: bigbrain knowledge notices [--after ID] [--limit N] [flags]\n\nList publications whose private evidence needs review in this project.\n")
 	case "knowledge read":
 		out.WriteString("Usage: bigbrain knowledge read --id ID [--revision N] [flags]\n")
 	case "knowledge prepare-restore":

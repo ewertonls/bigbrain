@@ -53,7 +53,7 @@ func (s *Store) ReviseKnowledge(request protocol.KnowledgeReviseRequest) (protoc
 		}
 		revision := candidateRevision(candidate, r.KnowledgeID, r.ExpectedRevision+1, r.Review)
 		revision.RevertRevision = r.RevertRevision
-		if err := s.createKnowledgeRevision(id, revision, candidate.SupportingEvidenceIDs); err != nil {
+		if err := s.createKnowledgeRevision(id, revision, candidate); err != nil {
 			return err
 		}
 		// The revise contract records review attribution. Any rationale on

@@ -15,18 +15,25 @@ func (s *Store) Invalidate(r protocol.InvalidateRequest) (protocol.WriteResult, 
 		return protocol.WriteResult{}, err
 	}
 	return s.write("invalidate", r.Scope, r.Key, r.ID, r, func(id string) error {
-		status, err := s.ownedStatus(r.Scope, id)
-		if err != nil {
+		if err := s.invalidateMemory(r); err != nil {
 			return err
 		}
-		if status == "invalidated" {
-			return protocol.NewError("ALREADY_INVALIDATED", "The memory already has a recorded invalidation.")
-		}
-		_, err = s.query(`MATCH (m:Memory {id:$id, scope:$scope})
-SET m.status='invalidated', m.invalid_reason=$reason, m.invalid_source=$source, m.invalid_at=$at;`,
-			map[string]any{"id": id, "scope": r.Scope, "reason": r.Reason, "source": r.Source, "at": time.Now().UTC().Format(time.RFC3339Nano)})
-		return err
+		return s.noticeMemoryChange(r.Scope, id)
 	})
+}
+
+func (s *Store) invalidateMemory(r protocol.InvalidateRequest) error {
+	status, err := s.ownedStatus(r.Scope, r.ID)
+	if err != nil {
+		return err
+	}
+	if status == "invalidated" {
+		return protocol.NewError("ALREADY_INVALIDATED", "The memory already has a recorded invalidation.")
+	}
+	_, err = s.query(`MATCH (m:Memory {id:$id, scope:$scope})
+SET m.status='invalidated', m.invalid_reason=$reason, m.invalid_source=$source, m.invalid_at=$at;`,
+		map[string]any{"id": r.ID, "scope": r.Scope, "reason": r.Reason, "source": r.Source, "at": time.Now().UTC().Format(time.RFC3339Nano)})
+	return err
 }
 
 func (s *Store) ownedStatus(scope, id string) (string, error) {
@@ -99,6 +106,14 @@ func (s *Store) Delete(r protocol.MemoryWriteRequest) (protocol.WriteResult, err
 		return protocol.WriteResult{}, err
 	}
 	return s.write("delete", r.Scope, r.Key, r.ID, r, func(id string) error {
+		// Record private review work before removing its only derivation.
+		if r.Scope == "global" {
+			if err := s.clearPublicationNotice(id, "lesson"); err != nil {
+				return err
+			}
+		} else if err := s.noticeMemoryChange(r.Scope, id); err != nil {
+			return err
+		}
 		if err := s.deleteMemory(r.Scope, id); err != nil {
 			return err
 		}
@@ -136,6 +151,10 @@ func (s *Store) Delete(r protocol.MemoryWriteRequest) (protocol.WriteResult, err
 // Called in the same write transaction as the anchor deletion. Tombstone
 // children before removing attempts, which identify their outcome ownership.
 func (s *Store) deleteEpisode(params map[string]any) error {
+	if _, err := s.query(episodeOutcomes+` WITH o
+MATCH (v:LearningRevision {scope:$scope})-[:LearningAssessmentSupport {scope:$scope}]->(o) `+staleRevision, params); err != nil {
+		return err
+	}
 	// A later observation may cite the owning attempt as its evidence group.
 	// The observation and its write receipt survive erasure of that attempt.
 	if _, err := s.query(episodeAttempts+`MATCH (m:Memory {scope:$scope}) WHERE m.evidence_group_id=a.id SET m.evidence_group_id=NULL;`, params); err != nil {
@@ -159,7 +178,7 @@ func (s *Store) deleteEpisode(params map[string]any) error {
 				break
 			}
 		}
-		if _, err := s.query(child.match+"DELETE "+child.variable+";", params); err != nil {
+		if _, err := s.query(child.match+"DETACH DELETE "+child.variable+";", params); err != nil {
 			return err
 		}
 	}

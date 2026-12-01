@@ -159,6 +159,9 @@ func TestLearningMigrationExportImport(t *testing.T) {
 		"MATCH (p:LearningRevision {id:'portable'}), (v:LearningRevision {id:'lesson'}) CREATE (p)-[:LearningPublication {scope:'project:A'}]->(v);",
 		"CREATE (:Memory {id:'conflict',scope:'project:A',memory_type:'reconciliation',status:'active'});",
 		"MATCH (r:Memory {id:'conflict'}), (a:LearningRevision {id:'portable'}), (b:LearningRevision {id:'lesson'}) CREATE (r)-[:LearningClaim {scope:'project:A',side:'supporting'}]->(a),(r)-[:LearningClaim {scope:'project:A',side:'contrary'}]->(b);",
+		"CREATE (:Memory {id:'contrary',scope:'project:A',memory_type:'observation',status:'invalidated'});",
+		"MATCH (v:LearningRevision {id:'lesson'}), (m:Memory {id:'contrary'}), (o:LearningOutcome {id:'assessment'}) SET v.required_contrary=1,v.required_assessments=1,v.material_stale=true CREATE (v)-[:LearningCounterevidence {scope:'project:A'}]->(m),(v)-[:LearningAssessmentSupport {scope:'project:A',verification_count:1}]->(o);",
+		"CREATE (:LearningPublicationNotice {id:'project:A/knowledge_revision/portable',publication_id:'portable',scope:'project:A',publication_kind:'knowledge_revision'});",
 	} {
 		spikeQuery(t, db, statement, nil)
 	}
@@ -171,6 +174,8 @@ func TestLearningMigrationExportImport(t *testing.T) {
 			spikeQuery(t, db, "MATCH (v:LearningRevision)-[s:LearningSupport]->(e:Memory) RETURN v.knowledge_id,v.revision,v.lifecycle,v.required_support,s.scope,e.id,e.evidence_origin,e.evidence_group_id;", nil),
 			spikeQuery(t, db, "MATCH (p:LearningRevision)-[d:LearningPublication]->(v:LearningRevision) RETURN p.id,p.scope,d.scope,v.id,v.revision;", nil),
 			spikeQuery(t, db, "MATCH (r:Memory)-[c:LearningClaim]->(v:LearningRevision) RETURN r.id,c.scope,c.side,v.knowledge_id,v.revision ORDER BY c.side;", nil),
+			spikeQuery(t, db, "MATCH (m:Memory)<-[c:LearningCounterevidence]-(v:LearningRevision)-[d:LearningAssessmentSupport]->(o:LearningOutcome) RETURN m.id,c.scope,v.id,v.required_contrary,v.required_assessments,v.material_stale,d.scope,d.verification_count,d.utility_count,o.id;", nil),
+			spikeQuery(t, db, "MATCH (n:LearningPublicationNotice) RETURN n.id,n.publication_id,n.scope,n.publication_kind;", nil),
 		}
 	}
 	want := query()

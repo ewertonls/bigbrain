@@ -32,7 +32,7 @@ func putAdviceFixture(t *testing.T, db *Store, scope, id, statement string, cond
 		required = 0
 	}
 	spikeQuery(t, db, `CREATE (:LearningHead {scope:$scope,knowledge_id:$id,revision:1}),
-(:LearningRevision {id:$id,knowledge_id:$id,scope:$scope,revision:1,lifecycle:'qualified',payload:$raw,required_support:$required,search_terms:CAST($terms AS STRING[])});`, map[string]any{"scope": scope, "id": id, "raw": string(raw), "terms": adviceTerms(statement), "required": required})
+(:LearningRevision {id:$id,knowledge_id:$id,scope:$scope,revision:1,lifecycle:'qualified',payload:$raw,required_support:$required,required_contrary:0,required_assessments:0,search_terms:CAST($terms AS STRING[])});`, map[string]any{"scope": scope, "id": id, "raw": string(raw), "terms": adviceTerms(statement), "required": required})
 	if scope != "global" {
 		review := protocol.QualificationReview{ID: id, Scope: scope, Decision: "accept", Rationale: "Measured the effect", AllowedScope: scope, AllowedKinds: []string{"warning"}, ReviewerOrigin: "authorized_agent", ReviewAttribution: approval}
 		r, err := protocol.CanonicalLearningJSON(review)

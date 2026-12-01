@@ -270,9 +270,14 @@ func TestLearningScopeSpike(t *testing.T) {
 			t.Fatalf("private change altered public selection: %s != %s", got, want)
 		}
 	}
-	_, err = db.Invalidate(protocol.InvalidateRequest{
+	// Run the v8 primitive in its original catalog. The current writer also
+	// posts notices using the revision dependencies introduced in v16.
+	invalidate := protocol.InvalidateRequest{
 		MemoryWriteRequest: protocol.MemoryWriteRequest{Scope: project, ID: ids["e-load-failure"], Key: "invalidate-source"},
 		Reason:             "Fixture replaced", Source: "Local reviewer",
+	}
+	_, err = db.write("invalidate", invalidate.Scope, invalidate.Key, invalidate.ID, invalidate, func(string) error {
+		return db.invalidateMemory(invalidate)
 	})
 	if err != nil {
 		t.Fatal(err)

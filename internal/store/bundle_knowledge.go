@@ -316,29 +316,18 @@ func (s *Store) bundleRevision(scope, id string, material *relatedMaterial) (str
 	if !ok || !valid || !typed || !json.Valid([]byte(payload)) {
 		return "", nil, false, errors.New("invalid knowledge revision in database")
 	}
-	support, err := s.query(`MATCH (v:LearningRevision {scope:$scope,id:$id})-[link:LearningSupport {scope:$scope}]->(e:Memory {scope:$scope})
-RETURN DISTINCT e.id,e.status ORDER BY e.id LIMIT 257;`, params)
+	refs, more, err := s.relatedIDs(`MATCH (v:LearningRevision {scope:$scope,id:$id})-[:LearningSupport {scope:$scope}]->(e:Memory {scope:$scope})
+RETURN DISTINCT e.id ORDER BY e.id`, params)
 	if err != nil {
 		return "", nil, false, err
 	}
-	refs := make([]string, 0, min(len(support), maxRelatedRecords))
-	live := int64(0)
-	for _, source := range support[:min(len(support), maxRelatedRecords)] {
-		refs = append(refs, source[0].(string))
-		if source[1] == "active" {
-			live++
-		}
-	}
-	status := "stale"
-	switch {
-	case required <= 0 || len(support) > maxRelatedRecords:
-		status = "unknown"
-	case live == required && int64(len(refs)) == required:
-		status = "current"
+	status, err := s.revisionSupportStatus(scope, id, required)
+	if err != nil {
+		return "", nil, false, err
 	}
 	err = material.record(map[string]any{"kind": "knowledge_revision", "id": id, "scope": scope, "knowledge_id": family, "revision": r[1],
 		"lifecycle": r[2], "payload": json.RawMessage(payload), "required_support": required, "support_status": status, "supporting_evidence_ids": refs})
-	return family, refs, len(support) > maxRelatedRecords, err
+	return family, refs, more, err
 }
 
 func (s *Store) bundleReconciliation(scope, id string, material *relatedMaterial) ([]string, bool, error) {

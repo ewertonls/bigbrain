@@ -36,6 +36,8 @@ func learningOperation(group, action string) string {
 		return "knowledge-qualify-v1"
 	case "knowledge read":
 		return "knowledge-read-v1"
+	case "knowledge notices":
+		return "knowledge-notices-v1"
 	case "knowledge prepare-restore":
 		return "knowledge-restore-prepare-v1"
 	case "knowledge revise":
@@ -115,6 +117,16 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 			return parseError(flags, err)
 		}
 		return callDaemon[protocol.KnowledgeReadResult](context.Background(), path, operation, req)
+	}
+	if operation == "knowledge-notices-v1" {
+		var req protocol.PublicationNoticesRequest
+		flags.StringVar(&req.After, "after", "", "cursor returned by the previous notice page")
+		flags.IntVar(&req.Limit, "limit", protocol.DefaultQueryLimit, "maximum publications to list")
+		path, err := o.parseDataRequest(flags, args, &scope, &req.Scope, &req)
+		if err != nil {
+			return parseError(flags, err)
+		}
+		return callDaemon[protocol.PublicationNoticesResult](context.Background(), path, operation, req)
 	}
 	if operation == "knowledge-restore-prepare-v1" {
 		var req protocol.KnowledgeRestorePrepareRequest

@@ -45,17 +45,30 @@ func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, confli
 		if err != nil {
 			return protocol.TaskAdviceResult{}, err
 		}
-		for _, c := range page[:min(take, len(page))] {
-			knowledge, err := s.adviceKnowledge(c)
+		batch := page[:min(take, len(page))]
+		heads := make([]protocol.KnowledgeReadResult, len(batch))
+		for i, c := range batch {
+			heads[i], err = s.adviceKnowledge(c)
 			if err != nil {
 				return protocol.TaskAdviceResult{}, err
 			}
+		}
+		var vectors [][]float32
+		if len(goal) > 0 && len(batch) > 0 {
+			if inspected == 0 {
+				// An unavailable cache can still use the active local encoder.
+				_ = s.openVectorCache()
+			}
+			vectors = s.knowledgeVectors(heads, model)
+		}
+		for i, c := range batch {
+			knowledge := heads[i]
 			v := knowledge.Revision
 			m := adviceMatch{item: protocol.AdviceItem{KnowledgeID: c.family, Revision: c.ordinal, Scope: c.scope, KnowledgeKind: v.KnowledgeKind,
 				Statement: v.Statement, ApprovedSource: v.ApprovedSource, AppliesWhen: v.AppliesWhen, ExcludedWhen: v.ExcludedWhen, VerificationRecipe: v.VerificationRecipe}}
 			semantic := false
 			if len(goal) > 0 {
-				doc := model.encode(v.Statement)
+				doc := vectors[i]
 				if len(doc) == len(goal) {
 					var dot float64
 					for i, w := range goal {
