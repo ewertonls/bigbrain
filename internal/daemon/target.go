@@ -58,21 +58,30 @@ func databaseTarget(dir string, create bool) (target, error) {
 	return target{dir: canonical, id: id, socket: filepath.Join(socketDir, id+".sock")}, nil
 }
 
-// CheckDatabaseIdentity verifies a saved target before an auto-starting call.
-// Calling databaseTarget in connect-only mode leaves a missing directory untouched.
-func CheckDatabaseIdentity(path, expected string) error {
+// ExistingDatabaseID reads the physical identity without starting a daemon or
+// creating a missing database. Session grants can bind to a stopped database.
+func ExistingDatabaseID(path string) (string, error) {
 	t, err := databaseTarget(path, false)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return protocol.NewError("DAEMON_UNAVAILABLE", err.Error())
+		return "", protocol.NewError("DAEMON_UNAVAILABLE", err.Error())
 	}
-	if err == nil && t.id == expected {
+	if err == nil {
 		info, statErr := os.Lstat(DatabaseFile(t.dir))
 		if statErr == nil && info.Mode().IsRegular() {
-			return nil
+			return t.id, nil
 		}
 		if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-			return protocol.NewError("DAEMON_UNAVAILABLE", statErr.Error())
+			return "", protocol.NewError("DAEMON_UNAVAILABLE", statErr.Error())
 		}
+	}
+	return "", protocol.NewError("DATABASE_MISMATCH", "The selected database is unavailable at its original location.")
+}
+
+// CheckDatabaseIdentity verifies a saved target before an auto-starting call.
+func CheckDatabaseIdentity(path, expected string) error {
+	id, err := ExistingDatabaseID(path)
+	if err != nil || id == expected {
+		return err
 	}
 	return protocol.NewError("DATABASE_MISMATCH", "The selected database does not match the saved target. Retry against the original database.")
 }

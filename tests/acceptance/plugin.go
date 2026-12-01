@@ -119,6 +119,9 @@ func verifyReviewedHandoff(c cli) {
 	for range 2 {
 		decode[protocol.TaskAdviceResult](c.run("advise", "--project", "A", "--task", taskFile))
 	}
+	for _, name := range []string{"UserPromptSubmit", "TaskComplete", "Stop"} {
+		require(strings.TrimSpace(hook("session-A", name, "")) == "{}", "missing intent or verifier context was inferred from %s", name)
+	}
 	for path, before := range state {
 		after, err := os.ReadFile(path)
 		check(err)

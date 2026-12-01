@@ -43,6 +43,7 @@ test-integration: build
 	go run $(go_flags) ./tests/acceptance --integration "$(CURDIR)/build/bigbrain"
 	python3 -B tests/acceptance/explorer_learning.py "$(CURDIR)/build/bigbrain"
 	python3 -B tests/acceptance/explorer_review.py "$(CURDIR)/build/bigbrain"
+	python3 -B tests/acceptance/task_triggers.py "$(CURDIR)/build/bigbrain"
 
 evaluate-memory: build
 	go run $(go_flags) ./tests/acceptance --memory "$(CURDIR)/build/bigbrain" tests/memory/fixture.json

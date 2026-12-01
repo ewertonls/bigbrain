@@ -41,8 +41,8 @@ when present. The launcher identifies the selected pointer in its error output.
 
 From the target workspace, initialize an unbound project once with
 `"$executable" project init PROJECT_ID`. Run `"$executable" --json plugin doctor`.
-Start a local Codex session and review the plugin's SessionStart, PreCompact and
-Stop commands through `/hooks`. Configuration, host trust and a running daemon
+Start a local Codex session and review the plugin's SessionStart, UserPromptSubmit,
+PreCompact and Stop commands through `/hooks`. Configuration, host trust and a running daemon
 are independent. An explicit query can start the daemon. Automatic recall skips
 a stopped daemon. The desktop hook review is described in the
 [Codex hooks guide](https://learn.chatgpt.com/docs/hooks).
@@ -52,6 +52,37 @@ suggest durable decisions, verified findings, or reusable lessons when it
 finishes substantive work. This guidance is available without a previous handoff.
 The agent shows the proposed text, source, and destination in its reply. It
 stages and saves the proposal through checkpoint after the user approves it.
+
+### Task and result prompts
+
+In Explorer settings for the current session, enable task advice or verified-result preparation
+individually. Both default to off. The native command accepts a structured user prompt
+from the local Codex or Claude host. For task advice, start the message with the line
+`BigBrain task` and put the same JSON object used by `advise --task` on the next line.
+Ordinary prompts continue normally. The project must match the bound workspace. The response
+contains the native briefing and its context fingerprint. The requested UTF-8 budget
+includes the heading and fingerprint, up to 8,192 bytes.
+
+After recording a checked execution, use a separate prompt with the line `BigBrain result`
+and a JSON object with `scope`, `experience_id` and `assessment_id`. A complete evidence bundle
+must contain that effective, independently verified deterministic assessment. The hook returns
+the target, execution, result and source snapshot. Candidate drafting and review are explicit.
+
+Opt-ins bind to the physical BigBrain database selected for the workspace. If a different
+database occupies that path, open its Explorer and enable each desired trigger again.
+The adapter stores hashes for up to 64 eligible prompt deliveries per bound session and database. Host
+redelivery and a new prompt with the same material each suppress repeated context. The adapter
+reserves the delivery before writing its response. If the process stops at that point, the
+agent can recover with the recall skill or `bigbrain advise --current-project --task FILE`.
+Use `bigbrain learning prepare --current-project --experience ID` to retrieve a result bundle.
+These paths also work when host delivery, trust, the deadline or the session budget prevents
+automatic context. Stop and PreCompact retry at most one previously authorized handoff per
+delivery. Their occurrence provides no execution result. New handoff manifests retain the
+database identity across daemon restarts. For a pending manifest from an older build,
+inspect the intended workspace and the `database_id` from `bigbrain --json status`.
+Resume it explicitly with `bigbrain handoff save --session SESSION --id DRAFT --revision N --database-id ID`.
+The native client recovers acknowledgements from that database using the reviewed requests and their original keys.
+[Verified local host profiles](../docs/intelligence/evals/evidence/BB-0088-hosts.md)
 
 In a sandboxed Codex shell, a preview can return `DAEMON_UNAVAILABLE` with
 `connect: operation not permitted`. The error identifies the database's Unix

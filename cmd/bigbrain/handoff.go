@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"slices"
@@ -44,6 +45,53 @@ type drafts []handoffDraft
 
 func (ds drafts) index(id string) int {
 	return slices.IndexFunc(ds, func(d handoffDraft) bool { return d.ID == id })
+}
+
+func (d handoffDraft) pendingSave(b binding) bool {
+	o := d.Origin
+	return d.Manifest != nil && (d.Status == "saving" || d.Status == "partial" || d.Status == "uncertain") &&
+		o.Database == b.Database && o.Workspace == b.Workspace && o.Scope == b.Scope && o.Session == b.Session && o.Agent == b.Agent
+}
+
+// The history can contain large saved handoffs. Only retain one row at a time.
+func visitPendingSaves(ctx context.Context, path string, b binding, visit func(handoffDraft) bool) error {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	d := json.NewDecoder(f)
+	t, err := d.Token()
+	if err != nil {
+		return err
+	}
+	if t != nil { // Older empty histories may be stored as null.
+		if t != json.Delim('[') {
+			return errors.New("invalid handoff history")
+		}
+		for d.More() {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			var draft handoffDraft
+			if err := d.Decode(&draft); err != nil {
+				return err
+			}
+			if draft.pendingSave(b) && !visit(draft) {
+				return nil
+			}
+		}
+		if _, err := d.Token(); err != nil {
+			return err
+		}
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return errors.New("invalid trailing handoff history")
+	}
+	return nil
 }
 
 func validateDraft(d handoffDraft) error {
@@ -153,6 +201,16 @@ func handoffCommand(o *options, args []string) (any, error) {
 	automatic := f.Bool("automatic", false, "respect paused automatic capture when staging")
 	id := f.String("id", "", "draft ID")
 	revision := f.Int("revision", 0, "expected draft revision")
+	var databaseID string
+	if action == "save" {
+		f.Func("database-id", "confirm the database ID from status for a reviewed handoff", func(id string) error {
+			if strings.TrimSpace(id) == "" {
+				return invalid("Supply the nonempty database ID from bigbrain status.")
+			}
+			databaseID = id
+			return nil
+		})
+	}
 	if err := o.parseFlags(f, args[1:]); err != nil {
 		return parseError(f, err)
 	}
@@ -180,7 +238,7 @@ func handoffCommand(o *options, args []string) (any, error) {
 	}
 	path := b.sessionFile(dir, "drafts")
 	if action == "save" {
-		return saveHandoff(ctx, b, dir, *id, *revision, true)
+		return saveHandoffTo(ctx, b, dir, *id, *revision, true, databaseID)
 	}
 	if action == "list" {
 		ds, err := readState[drafts](path)

@@ -34,3 +34,8 @@ item names the missing facts and a next check. Inspect withheld conflicts
 before considering their claims. Use the exact recommended ID, revision and
 context fingerprint if the task actually applies the guidance. A briefing
 is a read. Recheck it if a relevant fact changes.
+
+With session task advice enabled, local hosts can deliver this packet on a
+structured user prompt headed `BigBrain task` followed by the task JSON.
+If the automatic packet is missing, use the explicit command above once the
+task is known. Match the current task and exact fingerprint before acting.

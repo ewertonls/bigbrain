@@ -32,7 +32,7 @@ The daemon and MCP reject unknown request fields. Successful daemon responses to
 
 ### Host hooks
 
-The installed manifests register SessionStart, PreCompact and Stop. The Codex schema also lists userPromptSubmit. Phase 08 uses an explicit skill/CLI call after the user supplies task intent. BB-0088 must show actual payload, timing, trust and context delivery in each supported host before enabling a trigger. [Reconciled host evidence](../README.md#reviewed-checkout)
+The local Codex and Claude plugins preserve SessionStart, PreCompact and Stop. Their opt-in UserPromptSubmit adapter uses the host's turn or prompt ID and a structured task or verified-result reference. The native selector and evidence bundle determine what reaches the next turn. The explicit skill and CLI remain available after a skipped delivery. The tested builds, trust modes and first model inputs are recorded in the [BB-0088 host evidence](../evals/evidence/BB-0088-hosts.md).
 
 ### Admission and review policy
 

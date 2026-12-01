@@ -59,6 +59,12 @@ with its returned source snapshot. Keep exceptions and a verification recipe
 with the statement. `learning review` requires the configured review grant.
 Use `--request FILE --current-project` for these writes.
 
+With verified-result preparation enabled for the session, a user prompt headed
+`BigBrain result` followed by a JSON object with `scope`, `experience_id` and
+`assessment_id` can return the checked execution and current bundle fingerprint.
+Use the explicit prepare command above to read the full bundle or recover
+when the host skips delivery. Review any candidate before qualification.
+
 For a later task that received advice, record its actual decision with
 `application record`, citing the exact revision and context fingerprint.
 Use `seen`, `skipped` or `applied` according to what occurred. Bind a later

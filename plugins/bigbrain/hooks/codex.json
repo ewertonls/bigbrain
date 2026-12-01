@@ -13,6 +13,18 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${PLUGIN_ROOT}/scripts/session-hook\"",
+            "timeout": 3,
+            "additionalContextLimit": 8192
+          }
+        ]
+      }
+    ],
     "PreCompact": [
       {
         "hooks": [

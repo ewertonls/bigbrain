@@ -314,8 +314,8 @@ func (v *viewer) bootstrap(ctx context.Context) (viewerStatus, error) {
 		status.State = "unavailable"
 	} else if client != nil {
 		status = client.Status()
-		if v.reviewWritable(b) {
-			if err := v.confirmReviewDatabase(status.DatabaseID); err != nil {
+		if v.reviewWritable(b) || (sessionReviewBinding(b) && status.DatabaseID != "") {
+			if err := v.confirmReviewDatabase(status.DatabaseID); err != nil && v.reviewWritable(b) {
 				return viewerStatus{}, err
 			}
 		}

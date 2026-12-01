@@ -1,3 +1,27 @@
+function learningAutomationFacts(data) {
+  if (!data.policy_source) return [];
+  const states = {
+    disabled: "Off",
+    database_unavailable: "Confirm the database, then reopen Settings and re-enable this trigger",
+    paused: "Paused for this session",
+    awaiting_host: "Waiting for UserPromptSubmit from this host",
+    enabled: data.task_delivery_limit_reached
+      ? "Session delivery limit reached"
+      : "Enabled on observed UserPromptSubmit",
+  };
+  return [
+    ["Session policy source", data.policy_source === "session" ? "Saved session settings" : "Built-in defaults"],
+    ["Automatic handoff staging", data.policy.paused ? "Paused" : "Allowed"],
+    ["Structured task briefing", states[data.task_intent_state]],
+    ["Verified result preparation", states[data.prepare_result_state]],
+    ["Authorized handoffs awaiting save", String(data.authorized_pending)],
+    ["Eligible for automatic retry here", String(data.retryable_pending)],
+    ["Automatic save retry", data.policy.paused ? "Paused" : "Up to " + data.hook_retry_limit + " per Stop or PreCompact"],
+    ["Manual task briefing", "bigbrain --json advise --current-project --task FILE"],
+    ["Manual result preparation", "bigbrain learning prepare --current-project --experience ID"],
+  ];
+}
+
 function retrieval(m, matches) {
   const reason = m.reason, box = section("Retrieval explanation");
   const steps = reason.steps?.length
@@ -225,6 +249,7 @@ async function mountWorkspace(api, local) {
               ["Global recall", data.policy.project_only ? "Off" : "On"],
               ["Paused", data.policy.paused ? "Yes" : "No"],
               ["Recall limit", "5 memories · 8 KiB"],
+              ...learningAutomationFacts(data),
             ]),
             element(
               "p",

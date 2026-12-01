@@ -173,7 +173,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
 test(
   'desktop overview, scoped search, graph inspector and session settings',
-  { timeoutMs: 30000 },
+  { timeoutMs: 45000 },
   async ($, on) => {
     const m = {
       id: 'm',
@@ -195,7 +195,14 @@ test(
       weight: 1,
     }
     const automation = {
-      policy: { paused: false },
+      policy: { paused: false, task_intent: false, prepare_result: false },
+      policy_source: 'default',
+      task_intent_state: 'disabled',
+      prepare_result_state: 'disabled',
+      authorized_pending: 2,
+      retryable_pending: 1,
+      hook_retry_limit: 1,
+      task_delivery_limit_reached: false,
       hooks: { 'SessionStart/startup': m.recorded_at },
       last: null,
     }
@@ -307,8 +314,18 @@ test(
           result = automation
           break
         case 'policy':
-          expect(data).toEqual({ setting: 'paused', enabled: true })
-          automation.policy.paused = true
+          expect(data.enabled).toBe(true)
+          automation.policy_source = 'session'
+          if (data.setting === 'task_intent' || data.setting === 'prepare_result') {
+            const setting = data.setting as 'task_intent' | 'prepare_result'
+            automation.policy[setting] = true
+            automation[setting === 'task_intent' ? 'task_intent_state' : 'prepare_result_state'] = 'awaiting_host'
+          } else {
+            expect(data.setting).toBe('paused')
+            automation.policy.paused = true
+            automation.retryable_pending = 0
+            automation.task_intent_state = automation.prepare_result_state = 'paused'
+          }
           result = automation
           break
         default:
@@ -370,8 +387,18 @@ test(
     expect(await ui.find({ type: 'Text', text: '[environment]' })).toBeDefined()
     await ui.press({ key: 'model-inherit' })
     expect(requests).toContain('model_edit:project:demo:undefined')
+    expect(await ui.find({ type: 'Text', text: 'Built-in defaults' })).toBeDefined()
+    await ui.press({ key: 'policy-task_intent' })
+    expect(await ui.find({ type: 'Text', text: 'Waiting for UserPromptSubmit from this host' })).toBeDefined()
+    expect(await ui.find({ key: 'policy-task_intent', text: 'On' })).toBeDefined()
+    await ui.press({ key: 'policy-prepare_result' })
+    expect(await ui.find({ key: 'policy-prepare_result', text: 'On' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Saved session settings' })).toBeDefined()
     await ui.press({ key: 'pause' })
-    expect(await ui.find({ key: 'pause', text: 'Resume recall' })).toBeDefined()
+    expect(await ui.find({ key: 'pause', text: 'Resume session automation' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Authorized handoffs awaiting save' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Eligible for automatic retry here' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'bigbrain learning prepare --current-project --experience ID' })).toBeDefined()
     expect(await ui.find({ key: 'model-use-blink', text: 'Use for project' })).toBeDefined()
     await ui.select({ key: 'scope', value: 'global' })
     expect(await ui.find({ type: 'Text', text: 'Model status unavailable' })).toBeDefined()

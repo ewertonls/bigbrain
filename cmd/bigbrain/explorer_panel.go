@@ -84,7 +84,7 @@ func serveExplorer(db, workspace, session string, review bool, in io.ReadCloser,
 		readDrafts := func(ctx context.Context, _ struct{}) (any, error) { return v.reviewCard(review) }
 		addExplorerTool(server, &v, &mcp.Tool{Name: "review_card", Title: "BigBrain handoff review", Description: "Inspect pending handoff drafts in the pinned project and session.", Meta: card}, readDrafts)
 		addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_drafts", Meta: appOnly}, readDrafts)
-		addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_automation", Meta: appOnly}, func(context.Context, struct{}) (any, error) { return v.sessionAutomation(v.binding) })
+		addExplorerTool(server, &v, &mcp.Tool{Name: "explorer_automation", Meta: appOnly}, func(ctx context.Context, _ struct{}) (any, error) { return v.sessionAutomation(ctx, v.binding) })
 		if review {
 			for _, op := range []string{"edit", "save", "dismiss"} {
 				tool := &mcp.Tool{Name: "explorer_" + op, Meta: appOnly, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false}}

@@ -2,7 +2,8 @@ async function mountAutomation(api) {
   const panel = el("last-recall"), previewText = el("preview-text");
   const size = (n) =>
     n < 1024 ? n + " B" : Number((n / 1024).toFixed(2)) + " KiB";
-  function draw({ last, policy, hooks }) {
+  function draw(data) {
+    const { last, policy, hooks } = data;
     if (!panel.isConnected) return;
     panel.replaceChildren();
     previewText.textContent = "";
@@ -57,6 +58,10 @@ async function mountAutomation(api) {
         ["compact", "After compaction", !policy.disable_compact],
         ["global", "Include global in recall", !policy.project_only],
         ["bootstrap", "Use latest reviewed handoff", !policy.disable_bootstrap],
+        ...(data.policy_source ? [
+          ["task_intent", "Brief on a structured BigBrain task prompt", policy.task_intent],
+          ["prepare_result", "Prepare on a verified BigBrain result prompt", policy.prepare_result],
+        ] : []),
       ]
     ) {
       const label = element("label"), input = element("input");
@@ -69,9 +74,10 @@ async function mountAutomation(api) {
     area.append(
       element(
         "p",
-        "Up to 5 memories · 8 KiB · Per-prompt and subagent recall off",
+        "Startup recall limit · 5 memories · 8 KiB",
       ),
     );
+    if (data.policy_source) area.append(facts(learningAutomationFacts(data)));
     const seen = Object.keys(hooks || {});
     el("hook-state").textContent =
       (seen.length

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ewertonls/bigbrain/internal/daemon"
 )
 
 func TestActivityPageIsolationAndRetention(t *testing.T) {
@@ -181,7 +183,7 @@ func TestUnacknowledgedHandoffOutcomeIsRecordedOnce(t *testing.T) {
 	dir := t.TempDir()
 	b := binding{Database: filepath.Join(dir, "stopped-db"), Scope: "project:A", Workspace: "w", Session: "same-chat"}
 	d := handoffDraft{ID: "d", Revision: 3, Origin: b, Status: "saving", Content: draftContent{Memory: proposedMemory{Text: "PRIVATE"}}}
-	d.Manifest = freeze(d)
+	d.Manifest = freeze(d, automationDatabase(t, b.Database))
 	if err := writeState(b.sessionFile(dir, "drafts"), drafts{d}); err != nil {
 		t.Fatal(err)
 	}
@@ -199,8 +201,40 @@ func TestUnacknowledgedHandoffOutcomeIsRecordedOnce(t *testing.T) {
 
 func TestActivityRecordsPartialHandoffAfterPointerTimeout(t *testing.T) {
 	dir := t.TempDir()
-	b := binding{Database: "db", Scope: "project:A", Session: "chat"}
-	d := handoffDraft{ID: "reviewed", Revision: 1, Status: "partial", Origin: b, Manifest: &frozenHandoff{IDs: []string{"acknowledged"}}}
+	b := binding{Database: filepath.Join(dir, "db"), Scope: "project:A", Session: "chat"}
+	stopped := make(chan error, 1)
+	go func() { stopped <- daemon.Serve(b.Database) }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := daemon.Shutdown(ctx, b.Database); err != nil {
+			t.Error(err)
+		}
+		select {
+		case err := <-stopped:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-ctx.Done():
+			t.Error(ctx.Err())
+		}
+	})
+	start, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var info string
+	for start.Err() == nil {
+		client, err := daemon.Connect(start, b.Database, false)
+		if err == nil && client != nil {
+			info = client.Status().DatabaseID
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if info == "" {
+		t.Fatal("original test daemon did not start")
+	}
+	d := handoffDraft{ID: "reviewed", Revision: 1, Status: "partial", Origin: b,
+		Manifest: &frozenHandoff{DatabaseID: info, IDs: []string{"acknowledged"}}}
 	if err := writeState(b.sessionFile(dir, "drafts"), drafts{d}); err != nil {
 		t.Fatal(err)
 	}
