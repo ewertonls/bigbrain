@@ -215,7 +215,9 @@ func verifyOpenFailure(c cli) {
 func pausedWrite(c cli, instrumented, phase string, args []string) (statusResult, string, <-chan invocation) {
 	gated := c
 	gated.bin = instrumented
-	marker := c.db + ".commit"
+	barrier, err := os.MkdirTemp(filepath.Dir(c.db), "barrier-")
+	check(err)
+	marker := filepath.Join(barrier, "commit")
 	gated.env = []string{
 		"BIGBRAIN_ACCEPTANCE_MARKER=" + marker,
 		"BIGBRAIN_ACCEPTANCE_PHASE=" + phase,

@@ -113,21 +113,16 @@ func (s *Store) ReadExperience(r protocol.ExperienceReadRequest) (protocol.Exper
 		return result, protocol.NewError("NOT_FOUND", "Experience not found in the selected project.")
 	}
 	payload, ok := rows[0][0].(string)
-	refs, typed := rows[0][1].([]any)
-	if !ok || !typed {
+	if !ok {
 		return result, errors.New("invalid stored experience")
 	}
 	var record protocol.ExperienceRecord
 	if err := json.Unmarshal([]byte(payload), &record); err != nil {
 		return result, err
 	}
-	record.EvidenceIDs = make([]string, 0, len(refs))
-	for _, ref := range refs {
-		id, ok := ref.(string)
-		if !ok {
-			return result, errors.New("invalid stored experience evidence ID")
-		}
-		record.EvidenceIDs = append(record.EvidenceIDs, id)
+	record.EvidenceIDs, err = storedEvidenceIDs(rows[0][1])
+	if err != nil {
+		return result, err
 	}
 	result.Experience, err = protocol.CanonicalLearningJSON(record)
 	if err != nil {
@@ -135,5 +130,6 @@ func (s *Store) ReadExperience(r protocol.ExperienceReadRequest) (protocol.Exper
 	}
 	result.EvidenceIDs = record.EvidenceIDs
 	result.Attempts, result.Assessments, result.Applications = []json.RawMessage{}, []json.RawMessage{}, []json.RawMessage{}
-	return result, nil
+	err = s.loadEpisodeHistory(r, &result)
+	return result, err
 }

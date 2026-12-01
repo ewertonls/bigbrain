@@ -17,11 +17,7 @@ func saveLearningRequest(path string, request any) string {
 
 func verifyExperienceCapture(c cli, faultBinary string) {
 	defer func() { c.run("shutdown") }()
-	evidence := protocol.EvidenceRecordRequest{
-		Scope: "project:A", Key: "check-1", Text: "Relocation launch failed.", Source: "fixture://run-1/launch",
-		Origin: "tool_result", EvidenceGroupID: "packaging-01", ObservedAt: "2026-10-01T12:00:00Z",
-		CheckReceipt: &protocol.CheckReceipt{ExecutionID: "first", CheckDescription: "Launch after relocation", ArtifactRef: "fixture://run-1/stderr"},
-	}
+	evidence := checkPackagedResource(c, "first", "2026-10-01T12:00:00Z", false)
 	ev := write(c, "evidence", "record", "--project", "A", "--request", saveLearningRequest(c.db+"-evidence.json", evidence))
 	foreign := write(c, recordArgs("private-b", "Other project", "Project B", "--project", "B")...)
 	session := "session-A"
@@ -71,5 +67,6 @@ func verifyExperienceCapture(c cli, faultBinary string) {
 	args[5] = saveLearningRequest(c.db+"-foreign.json", request)
 	expectError(c.run(args...), "NOT_FOUND")
 	queryIDs(queryText(c, "relocatable", "text", "5", "--project", "A"), saved.ID)
+	verifyExecutionAssessments(c, faultBinary, saved.ID, ev.ID)
 	shutdown(c)
 }

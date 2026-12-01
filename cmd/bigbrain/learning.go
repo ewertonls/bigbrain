@@ -17,6 +17,10 @@ func learningOperation(group, action string) string {
 		return "evidence-record-v1"
 	case "experience start":
 		return "experience-start-v1"
+	case "experience attempt":
+		return "attempt-record-v1"
+	case "experience outcome":
+		return "outcome-assess-v1"
 	case "experience read":
 		return "experience-read-v1"
 	}
@@ -80,6 +84,12 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	switch operation {
 	case "evidence-record-v1":
 		r := new(protocol.EvidenceRecordRequest)
+		req, savedScope = r, &r.Scope
+	case "attempt-record-v1":
+		r := new(protocol.AttemptRecordRequest)
+		req, savedScope = r, &r.Scope
+	case "outcome-assess-v1":
+		r := new(protocol.OutcomeAssessRequest)
 		req, savedScope = r, &r.Scope
 	case "experience-start-v1":
 		r := new(protocol.ExperienceStartRequest)

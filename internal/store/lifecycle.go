@@ -67,6 +67,10 @@ RETURN r.key, r.operation, r.scope, r.fingerprint;`, map[string]any{"id": id})
 	if err != nil {
 		return err
 	}
+	return s.tombstoneReceipts(rows)
+}
+
+func (s *Store) tombstoneReceipts(rows [][]any) error {
 	// The binding materializes the entire list in native memory on each call.
 	for batch := range slices.Chunk(rows, 1024) {
 		tombstones := make([][]string, 0, len(batch))
@@ -98,16 +102,59 @@ func (s *Store) Delete(r protocol.MemoryWriteRequest) (protocol.WriteResult, err
 		if err := s.deleteMemory(r.Scope, id); err != nil {
 			return err
 		}
-		args := map[string]any{"id": id, "scope": r.Scope}
-		if _, err := s.query("MATCH (e:LearningExperience {id:$id,scope:$scope}) DELETE e;", args); err != nil {
+		params := map[string]any{"id": id, "scope": r.Scope}
+		rows, err := s.query("MATCH (e:LearningExperience {id:$id,scope:$scope}) RETURN e.id;", params)
+		if err != nil {
 			return err
 		}
-		_, err := s.query(`MATCH (e:LearningExperience {scope:$scope}) WHERE $id IN e.evidence_ids
-UNWIND e.evidence_ids AS ref
-WITH e, collect(CAST(CASE WHEN ref=$id THEN NULL ELSE ref END AS STRING)) AS kept
-SET e.evidence_ids = coalesce(list_sort(CAST(kept AS STRING[])), CAST([] AS STRING[]));`, args)
-		return err
+		if len(rows) > 0 {
+			if err := s.deleteEpisode(params); err != nil {
+				return err
+			}
+		}
+		for _, field := range []struct{ table, column string }{
+			{"LearningExperience", "evidence_ids"}, {"LearningAttempt", "evidence_ids"},
+			{"LearningOutcome", "verification_evidence_ids"}, {"LearningOutcome", "utility_evidence_ids"},
+		} {
+			property := "n." + field.column
+			_, err := s.query("MATCH (n:"+field.table+" {scope:$scope}) WHERE $id IN "+property+
+				" UNWIND "+property+" AS ref WITH n, collect(CAST(CASE WHEN ref=$id THEN NULL ELSE ref END AS STRING)) AS kept"+
+				" SET "+property+" = coalesce(list_sort(CAST(kept AS STRING[])), CAST([] AS STRING[]));", params)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+}
+
+// Called in the same write transaction as the anchor deletion. Tombstone
+// children before removing attempts, which identify their outcome ownership.
+func (s *Store) deleteEpisode(params map[string]any) error {
+	for _, child := range []struct{ match, variable, operation string }{
+		{episodeOutcomes, "o", "outcome-assess-v1"}, {episodeAttempts, "a", "attempt-record-v1"},
+	} {
+		query := child.match + " WITH " + child.variable +
+			" MATCH (r:Receipt {scope:$scope,operation:'" + child.operation + "'}) WHERE r.result_id=" + child.variable + ".id" +
+			" RETURN r.key,r.operation,r.scope,r.fingerprint LIMIT 1024;"
+		for {
+			rows, err := s.query(query, params)
+			if err != nil {
+				return err
+			}
+			if err := s.tombstoneReceipts(rows); err != nil {
+				return err
+			}
+			if len(rows) < 1024 {
+				break
+			}
+		}
+		if _, err := s.query(child.match+"DELETE "+child.variable+";", params); err != nil {
+			return err
+		}
+	}
+	_, err := s.query("MATCH (e:LearningExperience {scope:$scope,id:$id}) DELETE e;", params)
+	return err
 }
 
 // Remove a Memory and its incident Foundation-era history inside the

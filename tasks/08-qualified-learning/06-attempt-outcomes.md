@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0073"
 title: "Record attempts, execution results and corrections through the CLI"
-status: "todo"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0071]
 ---
@@ -42,3 +42,21 @@ Existing checks to extend · [lifecycle_test.go](../../internal/store/lifecycle_
 [Design scenarios E02, E03, E05, E22](../../docs/intelligence/evals/SCENARIOS.json). [Assessments and execution identity](../../docs/intelligence/implementation/LEARNING-LOOP.md#2-record-evidence-and-result-quality) · [Domain checks](../../docs/intelligence/contracts/README.md#semantic-checks-beyond-json-schema) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
 
 [CLI and review workflow](../../docs/intelligence/implementation/INTEGRATION-AND-UX.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T22:16:42-03:00
+
+Implementation contract: a correction compares the current head of the same (scope,target kind,target ID,execution ID). History keeps every event, annotates effective and independently_verified on read, and resolves those values against the complete graph and current evidence even when a response is truncated. Existing experience attempt/outcome file commands reuse database pin, scope and saved request, and keep utility unknown for experience/attempt targets. Planned native post-commit interruption on the successful rerun.
+
+### 2026-11-30T22:18:47-03:00
+
+Store and protocol checks passed on macOS arm64, including five protocol race repetitions, scoped receipt matching, stale corrections, history truncation and deletion after reopen. The native acceptance runner now captures the actual read error and successful bytes from two separately relocated fixture packages. Final integrated checks pending.
+
+### 2026-11-30T22:19:19-03:00
+
+Verified on macOS arm64 with LadybugDB 0.17.0: make test and make test-experience passed. After SIGKILL of the original daemon following commit, a second CLI replayed the saved success; altered attempt and outcome requests returned IDEMPOTENCY_CONFLICT. Reopen preserved both original executions, the partial correction and the separate agent assertion, with one effective independently verified success. Both README shell examples ran against a new store. Focused native writer tests passed three times under -race; protocol tests passed five times.
+
+<!-- kadai:log:end -->

@@ -592,10 +592,10 @@ func helpText(flags *flag.FlagSet) string {
 	case "bigbrain":
 		out.WriteString(overview)
 	case "experience":
-		out.WriteString("Usage: bigbrain experience start | read [flags]\n")
+		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
 	case "evidence":
 		out.WriteString("Usage: bigbrain evidence record [flags]\n")
-	case "evidence record", "experience start":
+	case "evidence record", "experience start", "experience attempt", "experience outcome":
 		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and project on retry.\n", flags.Name())
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")

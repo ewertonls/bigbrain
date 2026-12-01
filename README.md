@@ -488,6 +488,31 @@ bigbrain --json --db "$db" experience read --project demo --id "$episode"
 
 A later process can repeat the same `experience start` with the saved key. Its response includes the original ID and `replayed:true`. The experience distinguishes task identity from the optional host session. The episode starts with empty attempts, assessments and applications.
 
+### Record attempts and assess executions
+
+Continue the preceding example with its saved `work`, `db`, `database_id`, `episode` and `evidence` values. Record the approach and the check that covered it. Keep the execution ID supplied by the runner.
+
+```sh
+jq -n --arg episode "$episode" --arg evidence "$evidence" '{
+  scope:"project:demo",key:"try-1",experience_id:$episode,approach:"Copy the binary",
+  evidence_ids:[$evidence],previous_attempt_id:null
+}' > "$work/try.json"
+attempt=$(bigbrain --json --db "$db" experience attempt --project demo \
+  --database-id "$database_id" --request "$work/try.json" | jq -er '.result.id')
+jq -n --arg attempt "$attempt" --arg evidence "$evidence" '{
+  scope:"project:demo",key:"assess-1",target_kind:"attempt",target_id:$attempt,
+  execution_id:"run-1",result:"failure",observed_at:"2026-11-01T10:02:00Z",
+  supersedes_assessment_id:null,utility:"unknown",utility_assessor:null,
+  utility_evidence_ids:[],utility_rationale:null,
+  verification:{kind:"deterministic_check",assessor:"release runner",
+    check_description:"Start the relocated package",evidence_ids:[$evidence]}
+}' > "$work/outcome.json"
+bigbrain --json --db "$db" experience outcome --project demo \
+  --database-id "$database_id" --request "$work/outcome.json"
+```
+
+Repeat the last command to retry a lost reply. A rerun uses a fresh execution ID. To correct an assessment, use a fresh write key and set `supersedes_assessment_id` to the current assessment of that same target and execution. Episode history retains each event and marks the effective ones. Count a verified success only when `effective`, `independently_verified` and `result == "success"` all hold.
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and
