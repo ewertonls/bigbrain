@@ -29,6 +29,53 @@
     }
   ],
   "$defs": {
+    "procedureText": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "procedure": {
+      "title": "Reviewed procedure body",
+      "description": "The enclosing knowledge record carries identity, revision and machine-evaluated prerequisites. The protocol checks UTF-8 byte limits, a 16 KiB encoded body, unique declared names and balanced {{name}} references.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameters", "steps", "source_example", "exit_checks"],
+      "properties": {
+        "parameters": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "description"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+              "type": {"enum": ["string", "boolean", "integer"]},
+              "description": {"type": "string", "minLength": 1, "maxLength": 512}
+            }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "expected_observation", "stop_when", "on_failure"],
+            "properties": {
+              "action": {"$ref": "#/$defs/procedureText"},
+              "expected_observation": {"$ref": "#/$defs/procedureText"},
+              "stop_when": {"$ref": "#/$defs/procedureText"},
+              "on_failure": {"$ref": "#/$defs/procedureText"}
+            }
+          }
+        },
+        "source_example": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "exit_checks": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"$ref": "#/$defs/procedureText"}}
+      }
+    },
+    "procedureMember": {
+      "if": {"properties": {"knowledge_kind": {"const": "procedure"}}},
+      "then": {"required": ["procedure"], "properties": {"scope": {"pattern": "^project:"}}},
+      "else": {"not": {"required": ["procedure"]}}
+    },
     "condition": {
       "oneOf": [
         {
@@ -726,7 +773,9 @@
     },
     "knowledge_proposal": {
       "type": "object",
+      "allOf": [{"$ref": "#/$defs/procedureMember"}],
       "properties": {
+        "procedure": {"$ref": "#/$defs/procedure"},
         "contract_version": {
           "const": 1
         },
@@ -868,11 +917,13 @@
         "base"
       ],
       "additionalProperties": false,
-      "$comment": "Illustrative common envelope for the initial lesson/warning loop. INT-023 owns procedure-specific structure. See preference-declaration.schema.json and ../learning-wire-v1.md for the separate explicit-preference contract."
+      "$comment": "The procedure member holds the complete ordered steps and checks for a local procedure. See preference-declaration.schema.json and ../learning-wire-v1.md for the separate explicit-preference contract."
     },
     "knowledge_revision": {
       "type": "object",
+      "allOf": [{"$ref": "#/$defs/procedureMember"}],
       "properties": {
+        "procedure": {"$ref": "#/$defs/procedure"},
         "contract_version": {
           "const": 1
         },
@@ -995,7 +1046,7 @@
         }
       },
       "additionalProperties": false,
-      "$comment": "Illustrative common envelope for the initial lesson/warning loop. INT-023 owns procedure-specific structure. See preference-declaration.schema.json and ../learning-wire-v1.md for the separate explicit-preference contract."
+      "$comment": "The procedure member holds the complete ordered steps and checks for a local procedure. See preference-declaration.schema.json and ../learning-wire-v1.md for the separate explicit-preference contract."
     },
     "advice_request": {
       "type": "object",

@@ -228,7 +228,7 @@ func (s *Store) resolvesConflict(p conflictPair, revision protocol.KnowledgeRevi
 	// Its reviewed historical conditions can explain a split without moving
 	// this reconciliation onto a later ordinal of the same family.
 	rows, err := s.query(`MATCH (v:LearningRevision {id:$id,scope:$scope})
-RETURN v.knowledge_id,v.revision,v.payload,v.required_support,v.lifecycle;`, map[string]any{"id": peer, "scope": scope})
+RETURN v.knowledge_id,v.revision,v.payload,v.required_support,v.lifecycle,coalesce(v.is_procedure,false);`, map[string]any{"id": peer, "scope": scope})
 	if err != nil || len(rows) != 1 {
 		return false, err
 	}
@@ -238,7 +238,7 @@ RETURN v.knowledge_id,v.revision,v.payload,v.required_support,v.lifecycle;`, map
 	}
 	family, _ := row[0].(string)
 	ordinal, _ := row[1].(int64)
-	k, err := s.adviceKnowledge(adviceCandidate{id: peer, family: family, ordinal: ordinal, scope: scope, payload: row[2], required: row[3]})
+	k, err := s.adviceKnowledge(adviceCandidate{id: peer, family: family, ordinal: ordinal, scope: scope, payload: row[2], required: row[3], isProcedure: row[5] == true})
 	if err != nil || k.Review == nil || k.SupportStatus != "current" {
 		return false, err
 	}

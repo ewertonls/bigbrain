@@ -9,6 +9,20 @@ import (
 )
 
 func (s *Store) SubmitLearning(request protocol.LearningSubmitRequest) (protocol.WriteResult, error) {
+	if request.KnowledgeKind == "procedure" || request.Procedure != nil {
+		return protocol.WriteResult{}, protocol.NewError("INVALID_REQUEST", "Submit structured procedures through procedure-submit-v1.")
+	}
+	return s.submitCandidate("learning-submit-v1", request)
+}
+
+func (s *Store) SubmitProcedure(request protocol.LearningSubmitRequest) (protocol.WriteResult, error) {
+	if request.KnowledgeKind != "procedure" || request.Procedure == nil {
+		return protocol.WriteResult{}, protocol.NewError("INVALID_REQUEST", "procedure-submit-v1 requires a structured procedure candidate.")
+	}
+	return s.submitCandidate("procedure-submit-v1", request)
+}
+
+func (s *Store) submitCandidate(operation string, request protocol.LearningSubmitRequest) (protocol.WriteResult, error) {
 	r, err := request.Canonical()
 	if err != nil {
 		return protocol.WriteResult{}, err
@@ -17,7 +31,7 @@ func (s *Store) SubmitLearning(request protocol.LearningSubmitRequest) (protocol
 	if err != nil {
 		return protocol.WriteResult{}, err
 	}
-	return s.write("learning-submit-v1", r.Scope, r.Key, "", body, func(id string) error {
+	return s.write(operation, r.Scope, r.Key, "", body, func(id string) error {
 		if err := s.checkCandidateSources(r); err != nil {
 			return err
 		}

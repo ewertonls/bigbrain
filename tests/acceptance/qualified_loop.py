@@ -290,6 +290,7 @@ def train(s):
 
 def qualify(s, draft):
     training, material = load(s.dir / "training.json"), load(s.dir / "bundle.json")
+    candidate = load(draft)
     proposal = s.write(
         "learning submit",
         "proposal",
@@ -298,7 +299,7 @@ def qualify(s, draft):
         base=None,
         supporting_evidence_ids=training["sources"],
         contrary_evidence_ids=[],
-        **load(draft),
+        **candidate,
     )
     before = s.advice("pending", "Relocate the installed native package", *linkage(s))
     assert not before["items"]
@@ -312,7 +313,7 @@ def qualify(s, draft):
                     "scope": s.scope,
                     "reviewer": "fixture-reviewer",
                     "reviewer_origin": "authorized_agent",
-                    "knowledge_kinds": ["warning"],
+                    "knowledge_kinds": [candidate["knowledge_kind"]],
                 }
             ],
         },

@@ -1,0 +1,22 @@
+{
+  "parameters": [
+    {"name": "artifact", "type": "string", "description": "Path to the installed executable."},
+    {"name": "line_count", "type": "integer", "description": "Expected number of output lines."}
+  ],
+  "steps": [
+    {
+      "action": "Inspect {{artifact}} in the clean installation directory.",
+      "expected_observation": "The executable exists inside that directory.",
+      "stop_when": "The file is missing or points outside the installation.",
+      "on_failure": "Record the resolved path and return to packaging."
+    },
+    {
+      "action": "Run the installed executable with its version option.",
+      "expected_observation": "It exits successfully and prints {{line_count}} lines.",
+      "stop_when": "The exit status or output length differs.",
+      "on_failure": "Retain the output and status as evidence."
+    }
+  ],
+  "source_example": "The installed orchard executable printed its version on one line in a clean directory.",
+  "exit_checks": ["Confirm the observed path, successful exit status and {{line_count}} output lines."]
+}

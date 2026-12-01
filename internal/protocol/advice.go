@@ -57,22 +57,24 @@ type AdviceConflict struct {
 }
 
 type AdviceItem struct {
-	TransferResults    *TransferResults `json:"transfer_results,omitempty"`
-	KnowledgeID        string           `json:"knowledge_id"`
-	Revision           int64            `json:"revision"`
-	Scope              string           `json:"scope"`
-	KnowledgeKind      string           `json:"knowledge_kind"`
-	Statement          string           `json:"statement,omitempty"`
-	ApprovedSource     string           `json:"approved_source,omitempty"`
-	AppliesWhen        Condition        `json:"applies_when,omitzero"`
-	ExcludedWhen       []Condition      `json:"excluded_when,omitzero"`
-	VerificationRecipe []string         `json:"verification_recipe,omitempty"`
-	Disposition        string           `json:"disposition"`
-	Reasons            []string         `json:"reasons"`
-	MissingFields      []string         `json:"missing_fields,omitempty"`
-	ConflictIDs        []string         `json:"conflict_ids,omitempty"`
-	Conflicts          []AdviceConflict `json:"conflicts,omitempty"`
-	NextCheck          string           `json:"next_check,omitempty"`
+	Procedure           *Procedure         `json:"procedure,omitempty"`
+	ProcedureParameters *ProcedureBindings `json:"procedure_parameters,omitempty"`
+	TransferResults     *TransferResults   `json:"transfer_results,omitempty"`
+	KnowledgeID         string             `json:"knowledge_id"`
+	Revision            int64              `json:"revision"`
+	Scope               string             `json:"scope"`
+	KnowledgeKind       string             `json:"knowledge_kind"`
+	Statement           string             `json:"statement,omitempty"`
+	ApprovedSource      string             `json:"approved_source,omitempty"`
+	AppliesWhen         Condition          `json:"applies_when,omitzero"`
+	ExcludedWhen        []Condition        `json:"excluded_when,omitzero"`
+	VerificationRecipe  []string           `json:"verification_recipe,omitempty"`
+	Disposition         string             `json:"disposition"`
+	Reasons             []string           `json:"reasons"`
+	MissingFields       []string           `json:"missing_fields,omitempty"`
+	ConflictIDs         []string           `json:"conflict_ids,omitempty"`
+	Conflicts           []AdviceConflict   `json:"conflicts,omitempty"`
+	NextCheck           string             `json:"next_check,omitempty"`
 }
 
 type TaskAdviceResult struct {
@@ -91,13 +93,20 @@ func validAdviceText(kind, statement, source string, recipe []string) bool {
 		validText(source, maxSourceBytes) && validProposalTexts(recipe)
 }
 
+func validStructuredAdvice(scope, kind, statement, source string, checks []string, procedure *Procedure) bool {
+	if kind == "procedure" {
+		return scope != "global" && procedure != nil && procedure.ValidateGuidance(statement, checks) == nil && validText(source, maxSourceBytes)
+	}
+	return procedure == nil && validAdviceText(kind, statement, source, checks)
+}
+
 // ValidateAdviceContent checks only the stored fields needed to render a
 // complete action. Scope, live support, approval and conflicts are store gates.
 func (v KnowledgeRevision) ValidateAdviceContent() error {
 	if v.RevertRevision != nil && (v.Scope == "global" || v.Revision < 3 || *v.RevertRevision < 1 || *v.RevertRevision >= v.Revision-1) {
 		return errors.New("a local restore must identify an ordinal earlier than the replaced head")
 	}
-	if !validAdviceText(v.KnowledgeKind, v.Statement, v.ApprovedSource, v.VerificationRecipe) {
+	if !validStructuredAdvice(v.Scope, v.KnowledgeKind, v.Statement, v.ApprovedSource, v.VerificationRecipe, v.Procedure) {
 		return errors.New("advice requires a reviewed kind, statement, source and verification recipe")
 	}
 	return ValidateConditions(v.AppliesWhen, v.ExcludedWhen)
@@ -244,7 +253,7 @@ func packAdviceItems(r TaskAdviceRequest, items []AdviceItem, limit int) (TaskAd
 			omit(item)
 			continue
 		}
-		if item.Disposition != "recommended" && item.KnowledgeKind != "lesson" && item.KnowledgeKind != "warning" {
+		if item.Disposition != "recommended" && item.KnowledgeKind != "lesson" && item.KnowledgeKind != "warning" && item.KnowledgeKind != "procedure" {
 			item.KnowledgeKind = "unknown"
 		}
 		if item.Disposition == "recommended" {
@@ -357,7 +366,7 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 	switch item.Disposition {
 	case "recommended":
 		match, err := EvaluateConditions(item.AppliesWhen, item.ExcludedWhen, context)
-		if err != nil || match.State != ConditionMatch || !validAdviceText(item.KnowledgeKind, item.Statement, item.ApprovedSource, item.VerificationRecipe) {
+		if err != nil || match.State != ConditionMatch || !validStructuredAdvice(item.Scope, item.KnowledgeKind, item.Statement, item.ApprovedSource, item.VerificationRecipe, item.Procedure) {
 			return "", errors.New("recommendation lacks matching conditions, a source or a verification recipe")
 		}
 		n := conditionTextBytes(item.AppliesWhen)
@@ -383,7 +392,20 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 		}
 		fmt.Fprintf(&b, "\n%q\nApplies when: %s\nExcluded when: %s\nVerify: %s\nSource: %q",
 			item.Statement, applies, excluded, checks, item.ApprovedSource)
+		if item.Procedure != nil {
+			if item.ProcedureParameters == nil {
+				return "", errors.New("procedure recommendation requires explicit parameter bindings")
+			}
+			block, err := renderProcedure(item.Procedure, *item.ProcedureParameters)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(block)
+		} else if item.ProcedureParameters != nil {
+			return "", errors.New("parameter bindings require a procedure")
+		}
 	case "conditional", "withheld":
+		item.Procedure, item.ProcedureParameters = nil, nil
 		// Deliver the gap or conflict without copying imperative source text
 		// into either representation. The exact revision remains inspectable.
 		item.Statement, item.ApprovedSource, item.VerificationRecipe = "", "", nil
@@ -421,6 +443,10 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 		fmt.Fprintf(&b, "\nConflicts: %s", strings.Join(item.ConflictIDs, ", "))
 	}
 	switch {
+	case slices.Contains(item.Reasons, "PARAMETER_MISSING"):
+		item.NextCheck = "Supply the missing inputs and verify the task facts before requesting this procedure again."
+	case slices.Contains(item.Reasons, "PARAMETER_MISMATCH"):
+		item.NextCheck = "Check the declared parameter types before requesting this procedure again."
 	case len(item.MissingFields) > 0:
 		item.NextCheck = "Verify the missing task facts and request advice again."
 	case slices.Contains(item.Reasons, "CONFLICT_UNRESOLVED"):

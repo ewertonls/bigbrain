@@ -92,7 +92,7 @@ func TestUnavailableCapabilityNeverPosts(t *testing.T) {
 			requireCode(t, client.Call(t.Context(), "knowledge-restore-prepare-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publication-preview-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 			requireCode(t, client.Call(t.Context(), "knowledge-publish-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
-			for _, op := range []string{"preference-declare-v1", "preference-read-v1", "preference-delete-v1", "task-preference-advice-v1"} {
+			for _, op := range []string{"preference-declare-v1", "preference-read-v1", "preference-delete-v1", "task-preference-advice-v1", "procedure-submit-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1"} {
 				requireCode(t, client.Call(t.Context(), op, nil, nil), "UNSUPPORTED_CAPABILITY")
 			}
 			err := client.Call(t.Context(), "experience-start-v1", nil, nil)
@@ -167,12 +167,12 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 	if !slices.Contains(caps.Read, "task-transfer-advice-v1") || !slices.Contains(caps.Write, "application-transfer-record-v1") {
 		t.Fatalf("missing negotiated transfer operations: %+v", caps)
 	}
-	for _, op := range []string{"task-preference-advice-v1", "preference-read-v1"} {
+	for _, op := range []string{"task-preference-advice-v1", "preference-read-v1", "task-procedure-advice-v1", "knowledge-read-structured-v1"} {
 		if !slices.Contains(caps.Read, op) || slices.Contains(caps.Write, op) {
 			t.Fatalf("expected %s as a read capability: %+v", op, caps)
 		}
 	}
-	for _, op := range []string{"preference-declare-v1", "preference-delete-v1"} {
+	for _, op := range []string{"preference-declare-v1", "preference-delete-v1", "procedure-submit-v1"} {
 		if !slices.Contains(caps.Write, op) || slices.Contains(caps.Read, op) {
 			t.Fatalf("expected %s as a write capability: %+v", op, caps)
 		}
@@ -183,6 +183,12 @@ func TestOldStatusReaderAgainstNewDaemon(t *testing.T) {
 		err := client.request(t.Context(), http.MethodPost, "/v1/"+op, strings.NewReader(withPreference), nil)
 		requireCode(t, err, "INVALID_REQUEST")
 	}
+	withProcedure := strings.TrimSuffix(withPreference, "}") + `,"procedure_parameters":{}}`
+	for _, op := range []string{"task-advice-v1", "task-transfer-advice-v1", "task-preference-advice-v1"} {
+		err := client.request(t.Context(), http.MethodPost, "/v1/"+op, strings.NewReader(withProcedure), nil)
+		requireCode(t, err, "INVALID_REQUEST")
+	}
+	requireCode(t, client.request(t.Context(), http.MethodPost, "/v1/task-procedure-advice-v1", strings.NewReader(withPreference), nil), "INVALID_REQUEST")
 	if !slices.Contains(caps.Read, "knowledge-notices-v1") || slices.Contains(caps.Write, "knowledge-notices-v1") {
 		t.Fatalf("expected private publication notices in read capabilities: %+v", caps)
 	}
@@ -281,4 +287,32 @@ func TestApplicationRoutesEnforceRequestedKnowledgeScope(t *testing.T) {
 	requireCode(t, client.Call(t.Context(), "application-transfer-record-v1", request, nil), "INVALID_SCOPE")
 	request.KnowledgeScope = "global"
 	requireCode(t, client.Call(t.Context(), "application-record-v1", request, nil), "INVALID_SCOPE")
+}
+
+func TestSubmitRoutesEnforceCandidateKind(t *testing.T) {
+	db := capabilityPeer(t, (*serverState).routes)
+	client := connectCapabilityPeer(t, db)
+	proposal := protocol.LearningSubmitRequest{Key: "k", ExperienceID: "e", KnowledgeProposal: protocol.KnowledgeProposal{
+		Scope: "project:A", KnowledgeKind: "lesson", Statement: "Verify a clean package.",
+		AppliesWhen: protocol.Condition{Field: "target.os", Op: "eq", Value: "linux"}, ExcludedWhen: []protocol.Condition{},
+		VerificationRecipe: []string{"Inspect the installed file."}, SupportingEvidenceIDs: []string{"support"}, ContraryEvidenceIDs: []string{},
+		Rationale: "The build and installed paths differ.", Limitations: []string{"One package."},
+		Producer: protocol.Producer{Agent: "author", Source: "task", PromptVersion: "1"}, SourceSnapshot: strings.Repeat("a", 64),
+	}}
+	if err := proposal.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	requireCode(t, client.Call(t.Context(), "procedure-submit-v1", proposal, nil), "INVALID_REQUEST")
+	definition, err := os.ReadFile("../../docs/intelligence/contracts/examples/procedure.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal.KnowledgeKind = "procedure"
+	if err := json.Unmarshal(definition, &proposal.Procedure); err != nil {
+		t.Fatal(err)
+	}
+	if err := proposal.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	requireCode(t, client.Call(t.Context(), "learning-submit-v1", proposal, nil), "INVALID_REQUEST")
 }

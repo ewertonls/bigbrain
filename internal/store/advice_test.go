@@ -73,7 +73,7 @@ func TestAdviceRefillScopeTiesAndReadOnly(t *testing.T) {
 		return result
 	}
 	before := counts()
-	limited, err := q.db.taskAdvice(r, 8, 16, nil)
+	limited, err := q.db.taskAdvice(r, 8, 16, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,11 +180,11 @@ func TestAdviceFindsConflictBeyondPageAndHonorsLimit(t *testing.T) {
 	putAdviceFixture(t, q.db, r.Scope, "visible", "Lithium carrier", linux, q.source)
 	putAdviceFixture(t, q.db, r.Scope, "outside-page", "Use the vendor configuration", linux, second.ID)
 	conf := reconcileConflictFixture(t, q.db, r.Scope, "new-dispute", q.source, second.ID, "disputed", "", false)
-	a, err := q.db.taskAdvice(r, 1, 16, nil)
+	a, err := q.db.taskAdvice(r, 1, 16, nil, nil)
 	if err != nil || len(a.Items) != 1 || a.Items[0].Disposition != "withheld" || !slices.Contains(a.Items[0].ConflictIDs, conf) {
 		t.Fatalf("cross-family conflict: %+v %v", a, err)
 	}
-	a, err = q.db.taskAdvice(r, 128, 0, nil)
+	a, err = q.db.taskAdvice(r, 128, 0, nil, nil)
 	if err != nil || len(a.Items) != 1 || a.Items[0].Disposition != "withheld" || !slices.Contains(a.Reasons, "CANDIDATE_BUDGET_EXHAUSTED") {
 		t.Fatalf("partial conflict expansion: %+v %v", a, err)
 	}

@@ -32,6 +32,8 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"help", "knowledge", "preview-publication"}, "knowledge preview-publication --request FILE"},
 		{[]string{"help", "knowledge", "publish"}, "knowledge publish --request FILE --approve"},
 		{[]string{"help", "advise"}, "advise --task FILE"},
+		{[]string{"help", "advise"}, "procedure_parameters"},
+		{[]string{"help", "learning", "submit"}, "knowledge_kind \"procedure\""},
 		{[]string{"help", "preference"}, "preference declare | read | delete"},
 		{[]string{"help", "preference", "declare"}, "preference declare --request FILE"},
 		{[]string{"help", "preference", "read"}, "preference read --request FILE"},
@@ -75,6 +77,9 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 	prefRead := fixture("pref-read.json", `{"scope":"global","user_id":"editor","preference_id":"p1","revision":null}`)
 	prefDelete := fixture("pref-delete.json", `{"scope":"project:B","key":"remove","user_id":"editor","preference_id":"p1","expected_revision":1}`)
 	prefNull := fixture("pref-null.json", `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Verify package startup","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1,"preference":null}`)
+	const taskPrefix = `{"scope":"project:B","include_global":false,"task_id":"build","goal":"Build the package","context":{},"context_origins":{},"max_content_bytes":8192,"max_items":1,`
+	procNull := fixture("procedure-null.json", taskPrefix+`"procedure_parameters":null}`)
+	procArray := fixture("procedure-array.json", taskPrefix+`"procedure_parameters":[]}`)
 	pipe := filepath.Join(root, "fifo")
 	if err := syscall.Mkfifo(pipe, 0600); err != nil {
 		t.Fatal(err)
@@ -105,6 +110,8 @@ func TestLearningFileScopeAndJSONErrors(t *testing.T) {
 		{"preference write checks pin", []string{"preference", "declare", "--current-project", "--request", preference, "--database-id", "original"}, "DATABASE_MISMATCH"},
 		{"preference global read checks pin", []string{"preference", "read", "--global", "--request", prefRead, "--database-id", "original"}, "DATABASE_MISMATCH"},
 		{"preference null is not a query", []string{"advise", "--project", "B", "--task", prefNull}, "INVALID_REQUEST"},
+		{"procedure parameters reject null", []string{"advise", "--project", "B", "--task", procNull}, "INVALID_REQUEST"},
+		{"procedure parameters reject arrays", []string{"advise", "--project", "B", "--task", procArray}, "INVALID_REQUEST"},
 		{"bundle missing episode", []string{"learning", "prepare"}, "INVALID_REQUEST"},
 		{"base missing revision", []string{"learning", "prepare", "--experience", "e", "--knowledge", "k"}, "INVALID_REQUEST"},
 		{"revision missing family", []string{"learning", "prepare", "--experience", "e", "--expected-revision", "1"}, "INVALID_REQUEST"},

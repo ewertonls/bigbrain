@@ -302,7 +302,10 @@ RETURN p.text,p.source,p.status,p.proposal_origin,p.proposal_producer,p.proposal
 
 func (s *Store) bundleRevision(scope, id string, material *relatedMaterial) (string, []string, bool, error) {
 	params := map[string]any{"scope": scope, "id": id}
-	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,id:$id}) RETURN v.knowledge_id,v.revision,v.lifecycle,v.payload,v.required_support;`, params)
+	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,id:$id})
+OPTIONAL MATCH (a:LearningReview {scope:$scope,id:$id})
+RETURN v.knowledge_id,v.revision,v.lifecycle,CASE WHEN size(v.payload)<=65536 THEN v.payload ELSE NULL END,v.required_support,
+coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL;`, params)
 	if err != nil {
 		return "", nil, false, err
 	}
@@ -313,7 +316,11 @@ func (s *Store) bundleRevision(scope, id string, material *relatedMaterial) (str
 	family, ok := r[0].(string)
 	payload, valid := r[3].(string)
 	required, typed := r[4].(int64)
-	if !ok || !valid || !typed || !json.Valid([]byte(payload)) {
+	var shape struct {
+		KnowledgeKind string          `json:"knowledge_kind"`
+		Procedure     json.RawMessage `json:"procedure"`
+	}
+	if !ok || !valid || !typed || json.Unmarshal([]byte(payload), &shape) != nil {
 		return "", nil, false, errors.New("invalid knowledge revision in database")
 	}
 	refs, more, err := s.relatedIDs(`MATCH (v:LearningRevision {scope:$scope,id:$id})-[:LearningSupport {scope:$scope}]->(e:Memory {scope:$scope})
@@ -321,7 +328,20 @@ RETURN DISTINCT e.id ORDER BY e.id`, params)
 	if err != nil {
 		return "", nil, false, err
 	}
-	status, err := s.revisionSupportStatus(scope, id, required)
+	var status string
+	if r[5] == true || r[6] == true || shape.Procedure != nil || shape.KnowledgeKind == "procedure" {
+		ordinal, _ := r[1].(int64)
+		k, err := s.adviceKnowledge(adviceCandidate{id: id, family: family, scope: scope, ordinal: ordinal, required: required, payload: payload, isProcedure: r[5] == true})
+		if err != nil {
+			return "", nil, false, err
+		}
+		if k.Review == nil || k.Revision.Procedure == nil {
+			return "", nil, false, protocol.NewError("REVIEW_REQUIRED", "The stored procedure requires a complete reviewed revision.")
+		}
+		status = k.SupportStatus
+	} else {
+		status, err = s.revisionSupportStatus(scope, id, required)
+	}
 	if err != nil {
 		return "", nil, false, err
 	}

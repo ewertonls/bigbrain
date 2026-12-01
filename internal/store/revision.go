@@ -59,7 +59,7 @@ func (s *Store) ReviseKnowledge(request protocol.KnowledgeReviseRequest) (protoc
 		// The revise contract records review attribution. Any rationale on
 		// the proposal belongs to its producer.
 		event := qualificationEvent(id, grant, r.Review, "accept", "", r.SourceSnapshot)
-		if err := s.saveQualificationReview(event, candidate.ID, nil, r.ProposalID != nil); err != nil {
+		if err := s.saveQualificationReview(event, candidate.ID, nil, r.ProposalID != nil, revision); err != nil {
 			return err
 		}
 		params := map[string]any{"scope": r.Scope, "family": r.KnowledgeID, "previous": r.ExpectedRevision, "next": revision.Revision, "id": head.id}
@@ -137,7 +137,7 @@ func (s *Store) reviewedRevisionForChange(scope string, base protocol.KnowledgeB
 	var result reviewedChangeBase
 	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal})
 OPTIONAL MATCH (review:LearningReview {scope:$scope,decision:'accept'}) WHERE review.id=v.id
-RETURN v.id,v.lifecycle,v.payload,v.required_support,review.proposal_id;`,
+RETURN v.id,v.lifecycle,v.payload,v.required_support,review.proposal_id,coalesce(v.is_procedure,false);`,
 		map[string]any{"scope": scope, "family": base.KnowledgeID, "ordinal": base.ExpectedRevision})
 	if err != nil {
 		return result, err
@@ -150,7 +150,7 @@ RETURN v.id,v.lifecycle,v.payload,v.required_support,review.proposal_id;`,
 	result.proposal, _ = row[4].(string)
 	// Use the same payload and historical grant checks that protect advice.
 	k, err := s.adviceKnowledge(adviceCandidate{id: result.id, scope: scope, family: base.KnowledgeID,
-		ordinal: base.ExpectedRevision, payload: row[2], required: row[3]})
+		ordinal: base.ExpectedRevision, payload: row[2], required: row[3], isProcedure: row[5] == true})
 	if err != nil {
 		return result, err
 	}

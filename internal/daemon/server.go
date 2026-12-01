@@ -180,8 +180,10 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"experience-read-v1", operation(s, s.database.ReadExperience)},
 		learningRoute{"learning-prepare-v1", operation(s, s.database.PrepareLearning)},
 		learningRoute{"learning-submit-v1", operation(s, s.database.SubmitLearning)},
+		learningRoute{"procedure-submit-v1", operation(s, s.database.SubmitProcedure)},
 		learningRoute{"knowledge-qualify-v1", operation(s, s.database.QualifyKnowledge)},
-		learningRoute{"knowledge-read-v1", operation(s, s.database.ReadKnowledge)},
+		learningRoute{"knowledge-read-v1", operation(s, s.readLegacyKnowledge)},
+		learningRoute{"knowledge-read-structured-v1", operation(s, s.database.ReadKnowledge)},
 		learningRoute{"knowledge-notices-v1", operation(s, s.database.PublicationNotices)},
 		learningRoute{"knowledge-restore-prepare-v1", operation(s, s.database.PrepareRestore)},
 		learningRoute{"knowledge-revise-v1", operation(s, s.database.ReviseKnowledge)},
@@ -193,6 +195,7 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"preference-read-v1", operation(s, s.database.ReadPreference)},
 		learningRoute{"preference-delete-v1", operation(s, s.database.DeletePreference)},
 		learningRoute{"task-preference-advice-v1", operation(s, s.database.PreferenceAdvice)},
+		learningRoute{"task-procedure-advice-v1", operation(s, s.database.ProcedureAdvice)},
 		learningRoute{"task-advice-v1", operation(s, s.database.TaskAdviceV1)},
 		learningRoute{"task-transfer-advice-v1", operation(s, s.database.TaskAdvice)},
 		learningRoute{"attempt-record-v1", operation(s, s.database.RecordAttempt)},
@@ -212,6 +215,14 @@ func (s *serverState) applicationRoute(knowledgeScope string) http.HandlerFunc {
 	})
 }
 
+func (s *serverState) readLegacyKnowledge(r protocol.KnowledgeReadRequest) (protocol.KnowledgeReadResult, error) {
+	result, err := s.database.ReadKnowledge(r)
+	if err == nil && (result.Revision.KnowledgeKind == "procedure" || result.Revision.Procedure != nil) {
+		return protocol.KnowledgeReadResult{}, protocol.NewError("UNSUPPORTED_CAPABILITY", "Upgrade the client to inspect the complete procedure with knowledge-read-structured-v1.")
+	}
+	return result, err
+}
+
 type learningRoute struct {
 	name    string
 	handler http.HandlerFunc
@@ -221,13 +232,13 @@ type learningRoute struct {
 // capability available on this build.
 func learningAccess(name string) string {
 	switch name {
-	case "experience-read-v1", "application-read-v1", "learning-prepare-v1", "knowledge-read-v1", "knowledge-restore-prepare-v1",
+	case "experience-read-v1", "application-read-v1", "learning-prepare-v1", "knowledge-read-v1", "knowledge-read-structured-v1", "knowledge-restore-prepare-v1",
 		"knowledge-publication-preview-v1", "knowledge-notices-v1", "task-advice-v1", "task-transfer-advice-v1",
-		"preference-read-v1", "task-preference-advice-v1":
+		"preference-read-v1", "task-preference-advice-v1", "task-procedure-advice-v1":
 		return "read"
 	case "evidence-record-v1", "experience-start-v1", "attempt-record-v1", "outcome-assess-v1", "learning-submit-v1",
 		"knowledge-qualify-v1", "application-record-v1", "application-transfer-record-v1", "knowledge-revise-v1", "knowledge-reconcile-v1", "knowledge-publish-v1", "knowledge-delete-v1",
-		"preference-declare-v1", "preference-delete-v1":
+		"preference-declare-v1", "preference-delete-v1", "procedure-submit-v1":
 		return "write"
 	}
 	return ""

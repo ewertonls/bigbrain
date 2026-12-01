@@ -13,20 +13,16 @@ type adviceMatch struct {
 }
 
 func (s *Store) TaskAdvice(r protocol.TaskAdviceRequest) (protocol.TaskAdviceResult, error) {
-	var transfers map[string]*protocol.TransferResults
-	if r.IncludeGlobal {
-		transfers = make(map[string]*protocol.TransferResults)
-	}
-	return s.taskAdvice(r, adviceInspectionLimit, adviceConflictLimit, transfers)
+	return s.adviceWithInputs(r, nil, nil)
 }
 
 // TaskAdviceV1 preserves the briefing bytes negotiated by clients predating
 // project-owned transfer results, including the original public item budget.
 func (s *Store) TaskAdviceV1(r protocol.TaskAdviceRequest) (protocol.TaskAdviceResult, error) {
-	return s.taskAdvice(r, adviceInspectionLimit, adviceConflictLimit, nil)
+	return s.taskAdvice(r, adviceInspectionLimit, adviceConflictLimit, nil, nil)
 }
 
-func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, conflictLimit int, transfers map[string]*protocol.TransferResults) (protocol.TaskAdviceResult, error) {
+func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, conflictLimit int, transfers map[string]*protocol.TransferResults, bindings *protocol.ProcedureBindings) (protocol.TaskAdviceResult, error) {
 	// Validate the request and minimum packet before accessing a database or
 	// loading an optional model.
 	if _, err := protocol.BuildTaskAdvice(r, nil, nil); err != nil {
@@ -51,7 +47,7 @@ func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, confli
 	var recommendations int
 	for inspected := 0; inspected < inspectionLimit; {
 		take := min(adviceBatchSize, inspectionLimit-inspected)
-		page, err := s.advicePage(r, terms, inspected, take+1)
+		page, err := s.advicePage(r, terms, inspected, take+1, bindings != nil)
 		if err != nil {
 			return protocol.TaskAdviceResult{}, err
 		}
@@ -116,6 +112,9 @@ func (s *Store) taskAdvice(r protocol.TaskAdviceRequest, inspectionLimit, confli
 				return protocol.TaskAdviceResult{}, err
 			}
 			limited = limited || partial
+			if v.Procedure != nil && m.item.Disposition != "withheld" {
+				gateProcedure(v.Procedure, bindings, &m.item)
+			}
 			if m.item.Disposition == "recommended" {
 				recommendations++
 			}

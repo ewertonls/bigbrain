@@ -69,23 +69,5 @@ func (s *Store) PreferenceAdvice(r protocol.PreferenceAdviceRequest) (protocol.T
 	if err := r.Validate(); err != nil {
 		return empty, err
 	}
-	d, err := s.preferenceDecision(r)
-	if err != nil {
-		return empty, err
-	}
-	// Reserve the requested topic as a whole before selecting technical advice.
-	// The ordinary selector retains its full gate, ranking and omission logic.
-	task := r.TaskAdviceRequest
-	task.MaxContentBytes -= len(d.BriefingLine()) + 2
-	if task.MaxContentBytes < len("No guidance.") {
-		return empty, protocol.NewError("BUDGET_TOO_SMALL", "Increase max_content_bytes to fit the preference decision and task guidance.")
-	}
-	result, err := s.TaskAdvice(task)
-	if err != nil {
-		return empty, err
-	}
-	if err := result.AttachPreference(*r.Preference, d); err != nil {
-		return empty, err
-	}
-	return result, nil
+	return s.adviceWithInputs(r.TaskAdviceRequest, r.Preference, nil)
 }

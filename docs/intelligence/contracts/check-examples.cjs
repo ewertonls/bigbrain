@@ -12,6 +12,7 @@ function read(file) {
 const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
 addFormats(ajv);
 const validate = ajv.compile(read("schemas/learning-contract.schema.json"));
+const validateProcedure = ajv.compile(read("schemas/procedure.schema.json"));
 const validatePreference = ajv.compile(read("schemas/preference-declaration.schema.json"));
 
 function accept(record) {
@@ -66,6 +67,17 @@ rejectAt({ ...restored, scope: "global" }, "/scope", "pattern");
 // The store spike resolves these fixture aliases to real memory IDs and
 // exercises the scope check. Both records are structurally valid in isolation.
 const proposal = origin.find(r => r.kind === "knowledge_proposal");
+const procedure = read("examples/procedure.json");
+assert.ok(validateProcedure(procedure), ajv.errorsText(validateProcedure.errors));
+for (const base of [proposal, revision]) {
+  const local = { ...base, scope: "project:trial", knowledge_kind: "procedure" };
+  accept({ ...local, procedure });
+  rejectAt(local, "", "required");
+  rejectAt({ ...local, procedure, knowledge_kind: "lesson" }, "", "not");
+  const incomplete = structuredClone(procedure);
+  delete incomplete.steps[0].on_failure;
+  rejectAt({ ...local, procedure: incomplete }, "/procedure/steps/0", "required");
+}
 const foreign = target.find(r => r.id === "e-target-check");
 assert.equal(foreign.kind, "evidence");
 assert.notEqual(foreign.scope, proposal.scope);
@@ -74,3 +86,4 @@ accept({ ...proposal, supporting_evidence_ids: [foreign.id] });
 console.log(`Accepted ${origin.length} origin records, 1 request, ${target.length} target records and the wrong-scope control.`);
 console.log(`Rejected ${cases.map(c => c.id).join(", ")} at their expected constraints and the invalid timestamp at /started_at.`);
 console.log("Accepted the explicit preference declaration and correction and rejected all four malformed variants.");
+console.log("Accepted the structured procedure in a proposal and revision and rejected incomplete and misplaced procedure bodies.");

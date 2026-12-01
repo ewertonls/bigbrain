@@ -206,7 +206,7 @@ CREATE (:Receipt {key: $key, operation: $operation, scope: $scope, fingerprint: 
 	switch operation {
 	case "publish":
 		delete(s.indexes, "global")
-	case "record", "invalidate", "delete", "consolidate", "reconcile", "evidence-record-v1", "experience-start-v1", "learning-submit-v1", "knowledge-reconcile-v1":
+	case "record", "invalidate", "delete", "consolidate", "reconcile", "evidence-record-v1", "experience-start-v1", "learning-submit-v1", "procedure-submit-v1", "knowledge-reconcile-v1":
 		delete(s.indexes, scope)
 	}
 	if operation == "invalidate" || operation == "delete" {

@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -40,6 +42,7 @@ func (s *Store) QualifyKnowledge(request protocol.KnowledgeQualifyRequest) (prot
 		if candidate.SourceSnapshot != r.SourceSnapshot {
 			return protocol.NewError("STALE_SNAPSHOT", "Use the candidate's recorded source snapshot.")
 		}
+		var revision protocol.KnowledgeRevision
 		if r.Decision == "accept" {
 			if current != nil || candidate.Base != nil {
 				return protocol.NewError("REVIEW_REQUIRED", "First qualification requires an unreviewed candidate without a revision base.")
@@ -50,13 +53,13 @@ func (s *Store) QualifyKnowledge(request protocol.KnowledgeQualifyRequest) (prot
 			if _, err := s.query("CREATE (:LearningHead {knowledge_id:$id,scope:$scope,revision:1});", map[string]any{"id": id, "scope": r.Scope}); err != nil {
 				return err
 			}
-			revision := candidateRevision(candidate, id, 1, r.ReviewAttribution)
+			revision = candidateRevision(candidate, id, 1, r.ReviewAttribution)
 			if err := s.createKnowledgeRevision(id, revision, candidate); err != nil {
 				return err
 			}
 		}
 		event := qualificationEvent(id, grant, r.ReviewAttribution, r.Decision, r.Rationale, r.SourceSnapshot)
-		return s.saveQualificationReview(event, candidate.ID, current, true)
+		return s.saveQualificationReview(event, candidate.ID, current, true, revision)
 	})
 }
 
@@ -66,16 +69,42 @@ func qualificationEvent(id string, grant reviewGrant, review protocol.ReviewAttr
 		ReviewerOrigin: grant.ReviewerOrigin, AllowedKinds: grant.KnowledgeKinds}
 }
 
-func (s *Store) saveQualificationReview(event protocol.QualificationReview, proposal string, previous any, advanceCandidate bool) error {
+// Hash each bounded canonical record independently. Fixed-width digests bind
+// the revision first, then the original approval before any graph references
+// are resolved or redacted.
+func procedureReviewDigest(v protocol.KnowledgeRevision, approval protocol.QualificationReview) (string, error) {
+	revision, err := protocol.CanonicalLearningJSON(v)
+	if err != nil {
+		return "", err
+	}
+	review, err := protocol.CanonicalLearningJSON(approval)
+	if err != nil {
+		return "", err
+	}
+	left, right := sha256.Sum256(revision), sha256.Sum256(review)
+	hash := sha256.New()
+	hash.Write(left[:])
+	hash.Write(right[:])
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func (s *Store) saveQualificationReview(event protocol.QualificationReview, proposal string, previous any, advanceCandidate bool, revision protocol.KnowledgeRevision) error {
 	// Graph-owned proposal and predecessor references can be redacted on
 	// deletion. Preserve the grant and decision in the immutable payload.
 	payload, err := protocol.CanonicalLearningJSON(event)
 	if err != nil {
 		return err
 	}
-	_, err = s.query(`CREATE (:LearningReview {id:$id,scope:$scope,proposal_id:$proposal,previous_id:$previous,decision:$decision,payload:$payload,recorded_at:$at});`,
+	var digest any
+	if revision.Procedure != nil {
+		digest, err = procedureReviewDigest(revision, event)
+		if err != nil {
+			return err
+		}
+	}
+	_, err = s.query(`CREATE (:LearningReview {id:$id,scope:$scope,proposal_id:$proposal,previous_id:$previous,decision:$decision,payload:$payload,recorded_at:$at,procedure_digest:$digest});`,
 		map[string]any{"id": event.ID, "scope": event.Scope, "proposal": proposal, "decision": event.Decision,
-			"at": time.Now().UTC().Format(time.RFC3339Nano), "payload": string(payload), "previous": previous})
+			"at": time.Now().UTC().Format(time.RFC3339Nano), "payload": string(payload), "previous": previous, "digest": digest})
 	if err != nil || !advanceCandidate {
 		return err
 	}
@@ -159,7 +188,7 @@ RETURN review.id LIMIT 1;`, map[string]any{"scope": c.Scope, "claims": claims, "
 func candidateRevision(c *protocol.CandidateHistory, family string, ordinal int64, review protocol.ReviewAttribution) protocol.KnowledgeRevision {
 	return protocol.KnowledgeRevision{ContractVersion: 1, Kind: "knowledge_revision", KnowledgeID: family, Revision: ordinal,
 		Scope: c.Scope, KnowledgeKind: c.KnowledgeKind, Lifecycle: "qualified", Statement: c.Statement, AppliesWhen: c.AppliesWhen,
-		ExcludedWhen: c.ExcludedWhen, VerificationRecipe: c.VerificationRecipe, ApprovedSource: c.Producer.Source, Review: review}
+		ExcludedWhen: c.ExcludedWhen, VerificationRecipe: c.VerificationRecipe, Procedure: c.Procedure, ApprovedSource: c.Producer.Source, Review: review}
 }
 
 func (s *Store) createKnowledgeRevision(id string, revision protocol.KnowledgeRevision, candidate *protocol.CandidateHistory) error {
@@ -170,9 +199,9 @@ func (s *Store) createKnowledgeRevision(id string, revision protocol.KnowledgeRe
 	sources := candidate.SupportingEvidenceIDs
 	count := int64(len(sources))
 	_, err = s.query(`CREATE (:LearningRevision {id:$id,knowledge_id:$family,scope:$scope,revision:$ordinal,lifecycle:'qualified',required_support:$count,payload:$payload,
-search_terms:coalesce(CAST($terms AS STRING[]),CAST([] AS STRING[]))});`,
+is_procedure:$procedure,search_terms:coalesce(CAST($terms AS STRING[]),CAST([] AS STRING[]))});`,
 		map[string]any{"id": id, "family": revision.KnowledgeID, "scope": revision.Scope, "ordinal": revision.Revision,
-			"count": count, "payload": string(raw), "terms": evidenceParameter(adviceTerms(revision.Statement))})
+			"count": count, "payload": string(raw), "procedure": revision.Procedure != nil, "terms": evidenceParameter(adviceTerms(revision.Statement))})
 	if err != nil {
 		return err
 	}

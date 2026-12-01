@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
@@ -118,7 +119,11 @@ func (s *Store) candidateHistory(scope, id string, allReviews bool) (*protocol.C
 	params := map[string]any{"scope": scope, "id": id}
 	rows, err := s.query(`MATCH (p:Memory {scope:$scope,id:$id,memory_type:'lesson_proposal',proposal_origin:'structured'})
 OPTIONAL MATCH (e:LearningExperience {scope:$scope}) WHERE e.id=p.candidate_experience_id
-RETURN p.candidate_payload,e.id,p.candidate_support_count,p.candidate_contrary_count,p.status,p.candidate_review_id;`, params)
+OPTIONAL MATCH (receipt:Receipt {scope:$scope,operation:'procedure-submit-v1',deleted:false}) WHERE receipt.result_id=p.id
+RETURN CASE WHEN size(p.candidate_payload)<=65536 THEN p.candidate_payload ELSE NULL END,
+e.id,p.candidate_support_count,p.candidate_contrary_count,p.status,p.candidate_review_id,
+CASE WHEN size(receipt.key)<=256 THEN receipt.key ELSE NULL END,
+CASE WHEN size(receipt.fingerprint)=64 THEN receipt.fingerprint ELSE NULL END LIMIT 2;`, params)
 	if err != nil {
 		return nil, err
 	}
@@ -140,6 +145,15 @@ RETURN p.candidate_payload,e.id,p.candidate_support_count,p.candidate_contrary_c
 	if actual.ID != id || actual.Kind != "knowledge_proposal" || actual.Scope != scope || actual.ContractVersion != 1 {
 		return nil, errors.New("invalid stored candidate identity")
 	}
+	procedure := actual.KnowledgeKind == "procedure"
+	if procedure != (actual.Procedure != nil) || procedure != (r[6] != nil) {
+		return nil, protocol.NewError("REVIEW_REQUIRED", "The procedure candidate and its submission receipt must agree.")
+	}
+	if procedure {
+		if protocol.DecodeLearningRequest(strings.NewReader(payload), &actual.KnowledgeProposalRecord) != nil || actual.Procedure.Validate() != nil {
+			return nil, protocol.NewError("REVIEW_REQUIRED", "The stored procedure must contain complete, validated steps.")
+		}
+	}
 	if episode, ok := r[1].(string); ok {
 		actual.ExperienceID = &episode
 	}
@@ -157,6 +171,19 @@ RETURN p.candidate_payload,e.id,p.candidate_support_count,p.candidate_contrary_c
 			return nil, errors.New("stored candidate has unexpected citation edges")
 		}
 		*side.ids = ids
+	}
+	if procedure && actual.ExperienceID != nil && int64(len(actual.SupportingEvidenceIDs)) == support && int64(len(actual.ContraryEvidenceIDs)) == contrary {
+		// Citation edges may be redacted. When the originals survive, compare
+		// the whole immutable submission before it can be reviewed or restored.
+		submission := protocol.LearningSubmitRequest{KnowledgeProposal: actual.KnowledgeProposal, Key: r[6].(string), ExperienceID: *actual.ExperienceID}
+		body, err := protocol.CanonicalLearningJSON(submission)
+		if err != nil {
+			return nil, err
+		}
+		hash, err := writeFingerprint(body)
+		if err != nil || r[7] != hash {
+			return nil, protocol.NewError("REVIEW_REQUIRED", "The stored procedure must match its original submission.")
+		}
 	}
 	if head, ok := r[5].(string); ok {
 		if err := s.readCandidateReviews(actual, head, allReviews); err != nil {

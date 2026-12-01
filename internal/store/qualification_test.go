@@ -42,7 +42,11 @@ func newQualificationFixture(t *testing.T, customize func(*protocol.LearningSubm
 	if customize != nil {
 		customize(&q.proposal)
 	}
-	p, err := q.db.SubmitLearning(q.proposal)
+	submit := q.db.SubmitLearning
+	if q.proposal.KnowledgeKind == "procedure" {
+		submit = q.db.SubmitProcedure
+	}
+	p, err := submit(q.proposal)
 	if err != nil {
 		t.Fatal(err)
 	}

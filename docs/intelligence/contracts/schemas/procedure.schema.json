@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bigbrain:wire:procedure:1",
+  "title": "Reviewed procedure body",
+  "$ref": "urn:bigbrain:planning:learning-contract:1#/$defs/procedure"
+}

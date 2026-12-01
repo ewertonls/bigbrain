@@ -54,6 +54,7 @@ type adviceCandidate struct {
 	id, family, scope string
 	ordinal, overlap  int64
 	payload, required any
+	isProcedure       bool
 }
 
 func decodeAdviceRevision(raw any, family, scope string, ordinal int64) (protocol.KnowledgeRevision, bool) {
@@ -62,6 +63,12 @@ func decodeAdviceRevision(raw any, family, scope string, ordinal int64) (protoco
 	if ok && len(text) <= protocol.MaxLearningBytes && json.Unmarshal([]byte(text), &v) == nil && family != "" && ordinal > 0 &&
 		v.KnowledgeID == family && v.Scope == scope && v.Revision == ordinal &&
 		v.ContractVersion == 1 && v.Kind == "knowledge_revision" && v.Lifecycle == "qualified" && v.ValidateAdviceContent() == nil {
+		if v.Procedure != nil {
+			var exact protocol.KnowledgeRevision
+			if protocol.DecodeLearningRequest(strings.NewReader(text), &exact) != nil {
+				return protocol.KnowledgeRevision{Scope: scope, KnowledgeID: family, Revision: ordinal}, false
+			}
+		}
 		if _, err := v.Review.Canonical(); err == nil {
 			return v, true
 		}
@@ -73,6 +80,9 @@ func decodeAdviceRevision(raw any, family, scope string, ordinal int64) (protoco
 // Native query errors remain errors for the whole operation.
 func (s *Store) adviceKnowledge(c adviceCandidate) (protocol.KnowledgeReadResult, error) {
 	v, ok := decodeAdviceRevision(c.payload, c.family, c.scope, c.ordinal)
+	if ok && (v.Procedure != nil) != c.isProcedure {
+		return protocol.KnowledgeReadResult{Revision: protocol.KnowledgeRevision{Scope: c.scope, KnowledgeID: c.family, Revision: c.ordinal}}, nil
+	}
 	k := protocol.KnowledgeReadResult{Revision: v}
 	if !ok {
 		return k, nil
@@ -86,9 +96,15 @@ func (s *Store) adviceKnowledge(c adviceCandidate) (protocol.KnowledgeReadResult
 		}
 		return k, nil
 	}
-	rows, err := s.query("MATCH (review:LearningReview {scope:$scope,id:$id,decision:'accept'}) RETURN review.payload;", map[string]any{"id": c.id, "scope": c.scope})
+	rows, err := s.query(`MATCH (review:LearningReview {scope:$scope,id:$id,decision:'accept'})
+RETURN CASE WHEN size(review.payload)<=65536 THEN review.payload ELSE NULL END,
+CASE WHEN size(review.procedure_digest)=64 THEN review.procedure_digest ELSE NULL END,
+review.procedure_digest IS NOT NULL;`, map[string]any{"id": c.id, "scope": c.scope})
 	if err != nil || len(rows) != 1 {
 		return k, err
+	}
+	if rows[0][2] != c.isProcedure {
+		return k, nil
 	}
 	payload, _ := rows[0][0].(string)
 	var grant protocol.QualificationReview
@@ -96,13 +112,25 @@ func (s *Store) adviceKnowledge(c adviceCandidate) (protocol.KnowledgeReadResult
 		grant.Decision != "accept" || (grant.ReviewerOrigin != "human" && grant.ReviewerOrigin != "authorized_agent") || !slices.Contains(grant.AllowedKinds, v.KnowledgeKind) {
 		return k, nil
 	}
+	if c.isProcedure {
+		// Reject missing/unknown approval fields as well as a well-formed
+		// replacement of either side of the original acceptance.
+		if protocol.DecodeLearningRequest(strings.NewReader(payload), &grant) != nil {
+			return k, nil
+		}
+		digest, err := procedureReviewDigest(v, grant)
+		if err != nil || digest != rows[0][1] {
+			return k, nil
+		}
+	}
 	k.Review = json.RawMessage(payload)
 	k.SupportStatus, err = s.revisionSupportStatus(c.scope, c.id, c.required)
 	return k, err
 }
 
-func (s *Store) advicePage(r protocol.TaskAdviceRequest, terms []string, skip, limit int) ([]adviceCandidate, error) {
+func (s *Store) advicePage(r protocol.TaskAdviceRequest, terms []string, skip, limit int, procedures bool) ([]adviceCandidate, error) {
 	params := scopeParameters(r.Scope, r.IncludeGlobal)
+	params["procedures"] = procedures
 	// The native binding cannot encode an empty list. An empty string is
 	// never a term emitted by words(), so it contributes zero overlaps.
 	if len(terms) == 0 {
@@ -114,17 +142,17 @@ func (s *Store) advicePage(r protocol.TaskAdviceRequest, terms []string, skip, l
 	// rows for semantic matches or a directly supporting local observation.
 	rows, err := s.query(`MATCH (v:LearningRevision {lifecycle:'qualified'}),(h:LearningHead)
 WHERE v.scope IN [$scope,$extraScope] AND h.scope=v.scope AND h.knowledge_id=v.knowledge_id AND h.revision=v.revision
-AND v.search_terms IS NOT NULL AND (v.scope='global' OR EXISTS {
+AND ($procedures OR NOT coalesce(v.is_procedure,false)) AND v.search_terms IS NOT NULL AND (v.scope='global' OR EXISTS {
  MATCH (review:LearningReview {scope:$scope,decision:'accept'}) WHERE review.id=v.id })
 RETURN v.id,v.knowledge_id,v.scope,v.revision,
-size(v.search_terms)+size(CAST($terms AS STRING[]))-list_unique(list_concat(v.search_terms,CAST($terms AS STRING[]))) AS overlap,v.payload,v.required_support
+size(v.search_terms)+size(CAST($terms AS STRING[]))-list_unique(list_concat(v.search_terms,CAST($terms AS STRING[]))) AS overlap,CASE WHEN size(v.payload)<=65536 THEN v.payload ELSE NULL END,v.required_support,coalesce(v.is_procedure,false)
 ORDER BY overlap DESC,v.knowledge_id,v.revision SKIP $skip LIMIT $limit;`, params)
 	if err != nil {
 		return nil, err
 	}
 	page := make([]adviceCandidate, len(rows))
 	for i, row := range rows {
-		page[i] = adviceCandidate{id: row[0].(string), family: row[1].(string), scope: row[2].(string), ordinal: row[3].(int64), overlap: row[4].(int64), payload: row[5], required: row[6]}
+		page[i] = adviceCandidate{id: row[0].(string), family: row[1].(string), scope: row[2].(string), ordinal: row[3].(int64), overlap: row[4].(int64), payload: row[5], required: row[6], isProcedure: row[7] == true}
 	}
 	return page, nil
 }

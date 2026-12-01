@@ -730,6 +730,19 @@ bigbrain --json --db "$db" advise --project receiver --task receiver-task.json
 
 Use `target_kind: "application"` and the stable application ID for the result. The next briefing counts verified outcomes and assessed usefulness separately. Each category counts episodes in this project that used this public revision. Several uses in one episode can contribute to more than one category. A later correction or loss of its evidence changes the target's summary.
 
+### Preview a reviewed procedure
+
+A procedure adds named inputs and ordered checks to a reviewed knowledge revision. Prepare an experience and submit a candidate with `knowledge_kind:"procedure"`, a `procedure` object and the usual snapshot, evidence, applicability and exclusions. Each step specifies an action, the expected observation, when to stop and what to do on failure. Its source example and exit checks are part of the reviewed content. [Example procedure](docs/intelligence/contracts/examples/procedure.json)
+
+Use `learning review` with a standing grant for this project and the `procedure` kind. Read the complete revision with `knowledge read`. To request procedures with other guidance, add `procedure_parameters` to the saved task file for `advise`. Use an empty object to see which inputs are missing.
+
+```sh
+jq '.procedure_parameters = {"artifact":"bin/orchard","line_count":1}' task.json > procedure-task.json
+bigbrain --db "$db" advise --project demo --task procedure-task.json
+```
+
+The preview checks the task conditions, live support, disputes and the types of the declared inputs before offering steps. The caller gets the whole procedure when it fits. A missing input produces a conditional decision and an incompatible value or platform withholds the instructions. BigBrain returns each value alongside its template. Execution and verification belong to the caller. [Wire contract](docs/intelligence/contracts/learning-wire-v1.md#reviewed-procedures)
+
 ### Apply an explicit user preference
 
 Save a declaration when the user has chosen a default. For example, this request records a project language preference for the named user. The source identifies the declaration. Supply a stable, caller-assigned user ID in later reads and briefings.

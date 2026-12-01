@@ -1,10 +1,5 @@
 package protocol
 
-import (
-	"strings"
-	"unicode"
-)
-
 const maxPreferenceValueBytes = 512
 
 // A new family has expected revision zero and receives a server-generated ID.
@@ -27,9 +22,9 @@ func (r PreferenceDeclareRequest) Validate() error {
 	if err := validateScope(r.Scope); err != nil {
 		return err
 	}
-	if !preferenceText(r.Key, 256) || r.ExpectedRevision < 0 ||
+	if !validPlainText(r.Key, 256) || r.ExpectedRevision < 0 ||
 		(r.ExpectedRevision == 0) != (r.PreferenceID == "") ||
-		r.PreferenceID != "" && !preferenceText(r.PreferenceID, 256) {
+		r.PreferenceID != "" && !validPlainText(r.PreferenceID, 256) {
 		return NewError("INVALID_REQUEST", "Supply a key, expected_revision zero for creation, or a preference ID and positive expected_revision for correction.")
 	}
 	if err := validatePreferenceFields(r.UserID, r.Topic, r.Value, r.Origin, r.Source); err != nil {
@@ -59,7 +54,7 @@ func (r PreferenceRevision) Validate() error {
 	if err := validateScope(r.Scope); err != nil {
 		return err
 	}
-	if !preferenceText(r.ID, 256) || r.Revision < 1 {
+	if !validPlainText(r.ID, 256) || r.Revision < 1 {
 		return NewError("INVALID_REQUEST", "A preference revision requires a valid family ID and a positive ordinal.")
 	}
 	if err := validatePreferenceFields(r.UserID, r.Topic, r.Value, r.Origin, r.Source); err != nil {
@@ -72,12 +67,8 @@ func (r PreferenceRevision) Evaluate(context TaskContext) (ConditionResult, erro
 	return evaluateConditions(r.AppliesWhen, r.ExcludedWhen, context)
 }
 
-func preferenceText(s string, limit int) bool {
-	return validText(s, limit) && strings.IndexFunc(s, unicode.IsControl) < 0
-}
-
 func validatePreferenceFields(userID, topic, value, origin, source string) error {
-	if !preferenceText(userID, 256) || !preferenceText(topic, 256) || !preferenceText(value, maxPreferenceValueBytes) ||
+	if !validPlainText(userID, 256) || !validPlainText(topic, 256) || !validPlainText(value, maxPreferenceValueBytes) ||
 		origin != "explicit_user" || !validText(source, maxSourceBytes) {
 		return NewError("INVALID_REQUEST", "Supply a user ID, topic, explicit_user origin, declaration source and plain preference value of up to 512 bytes.")
 	}
@@ -95,7 +86,7 @@ func (r PreferenceReadRequest) Validate() error {
 	if err := validateScope(r.Scope); err != nil {
 		return err
 	}
-	if !preferenceText(r.UserID, 256) || !preferenceText(r.PreferenceID, 256) || r.Revision != nil && *r.Revision < 1 {
+	if !validPlainText(r.UserID, 256) || !validPlainText(r.PreferenceID, 256) || r.Revision != nil && *r.Revision < 1 {
 		return NewError("INVALID_REQUEST", "Supply a user ID, preference ID and a positive revision or null for the current head.")
 	}
 	return nil
@@ -113,8 +104,8 @@ func (r PreferenceDeleteRequest) Validate() error {
 	if err := validateScope(r.Scope); err != nil {
 		return err
 	}
-	if !preferenceText(r.UserID, 256) || !preferenceText(r.Key, 256) ||
-		!preferenceText(r.PreferenceID, 256) || r.ExpectedRevision < 1 {
+	if !validPlainText(r.UserID, 256) || !validPlainText(r.Key, 256) ||
+		!validPlainText(r.PreferenceID, 256) || r.ExpectedRevision < 1 {
 		return NewError("INVALID_REQUEST", "Supply a user ID, key, preference ID and a positive expected_revision to delete.")
 	}
 	return nil
@@ -128,11 +119,11 @@ type PreferenceQuery struct {
 }
 
 func (q PreferenceQuery) Validate() error {
-	if !preferenceText(q.UserID, 256) || !preferenceText(q.Topic, 256) {
+	if !validPlainText(q.UserID, 256) || !validPlainText(q.Topic, 256) {
 		return NewError("INVALID_REQUEST", "Select a user ID and topic for this preference query.")
 	}
-	if q.CurrentInstruction != "" && !preferenceText(q.CurrentInstruction, maxPreferenceValueBytes) ||
-		q.RepositoryConstraint != "" && !preferenceText(q.RepositoryConstraint, maxPreferenceValueBytes) {
+	if q.CurrentInstruction != "" && !validPlainText(q.CurrentInstruction, maxPreferenceValueBytes) ||
+		q.RepositoryConstraint != "" && !validPlainText(q.RepositoryConstraint, maxPreferenceValueBytes) {
 		return NewError("INVALID_REQUEST", "A current instruction or repository constraint must be a plain value of up to 512 bytes.")
 	}
 	return nil

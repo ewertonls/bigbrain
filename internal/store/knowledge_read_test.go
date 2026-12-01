@@ -227,6 +227,15 @@ func TestReadLegacyGlobalKnowledgeUsesPublicProjection(t *testing.T) {
 		t.Fatalf("legacy knowledge invented review: %+v, %v", got, err)
 	}
 
+	// A public read of an oversized import retains its scoped identity and
+	// unknown status without transferring the payload to the Go process.
+	spikeQuery(t, db, "MATCH (v:LearningRevision {id:'shared'}) SET v.payload=$raw;", map[string]any{"raw": string(bytes.Repeat([]byte("x"), protocol.MaxLearningBytes+1))})
+	oversized, err := db.ReadKnowledge(r)
+	if err != nil || oversized.SupportStatus != "unknown" || oversized.Revision.KnowledgeID != "shared" ||
+		oversized.Revision.Statement != "" || oversized.Review != nil {
+		t.Fatalf("unexpected projection for oversized public import: %+v, %v", oversized, err)
+	}
+
 	// Importers can encounter a public row with a malformed open JSON
 	// operand or with a payload that still belongs to a private project.
 	for _, scope := range []string{"global", "project:A"} {

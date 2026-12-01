@@ -7,6 +7,7 @@ import "regexp"
 type KnowledgeProposal struct {
 	Scope                 string         `json:"scope"`
 	KnowledgeKind         string         `json:"knowledge_kind"`
+	Procedure             *Procedure     `json:"procedure,omitempty"`
 	Statement             string         `json:"statement"`
 	AppliesWhen           Condition      `json:"applies_when"`
 	ExcludedWhen          []Condition    `json:"excluded_when"`
@@ -52,8 +53,20 @@ func (r LearningSubmitRequest) Canonical() (LearningSubmitRequest, error) {
 			return r, err
 		}
 	}
-	if r.KnowledgeKind != "lesson" && r.KnowledgeKind != "warning" {
-		return r, NewError("INVALID_REQUEST", "A structured candidate must be a lesson or warning.")
+	switch r.KnowledgeKind {
+	case "procedure":
+		if r.Procedure == nil {
+			return r, NewError("INVALID_REQUEST", "A procedure candidate requires a structured procedure body.")
+		}
+		if err := r.Procedure.ValidateGuidance(r.Statement, r.VerificationRecipe); err != nil {
+			return r, err
+		}
+	case "lesson", "warning":
+		if r.Procedure != nil {
+			return r, NewError("INVALID_REQUEST", "Only a procedure candidate can declare a procedure body.")
+		}
+	default:
+		return r, NewError("INVALID_REQUEST", "A structured candidate must be a lesson, warning or procedure.")
 	}
 	if !validLearningText(r.Statement) || !validLearningText(r.Rationale) {
 		return r, NewError("INVALID_REQUEST", "Supply a bounded statement and its observable rationale.")

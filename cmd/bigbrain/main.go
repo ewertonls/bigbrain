@@ -505,6 +505,9 @@ func callDaemon[R any](ctx context.Context, path, operation string, request any)
 	}
 	client, err := daemon.Connect(ctx, path, true)
 	if err == nil {
+		if operation == "knowledge-read-v1" && client.SupportsLearning("knowledge-read-structured-v1") {
+			operation = "knowledge-read-structured-v1"
+		}
 		err = client.Call(ctx, operation, request, &result)
 	}
 	return result, err
@@ -603,7 +606,7 @@ func helpText(flags *flag.FlagSet) string {
 	case "experience":
 		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
 	case "advise":
-		out.WriteString("Usage: bigbrain advise --task FILE [--project ID | --current-project]\n\nInclude a preference query in the saved task to resolve an explicit user default.\n")
+		out.WriteString("Usage: bigbrain advise --task FILE [--project ID | --current-project]\n\nInclude a preference query to resolve an explicit user default. Include procedure_parameters to preview reviewed steps and checks. Use {} when no parameter values are available.\n")
 	case "preference":
 		out.WriteString("Usage: bigbrain preference declare | read | delete [flags]\n")
 	case "preference declare":
@@ -638,6 +641,9 @@ func helpText(flags *flag.FlagSet) string {
 		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and scope on retry.\n", flags.Name())
 		if flags.Name() == "application record" {
 			out.WriteString("For a published revision, set knowledge_scope to \"global\" in the target project's saved request.\n")
+		}
+		if flags.Name() == "learning submit" {
+			out.WriteString("Use knowledge_kind \"procedure\" with its structured procedure in the saved proposal. Review the returned proposal ID with learning review.\n")
 		}
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")

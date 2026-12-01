@@ -7,6 +7,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -187,6 +188,10 @@ func validateScope(scope string) error {
 func validText(value string, maxBytes int) bool {
 	return len(value) <= maxBytes && strings.TrimSpace(value) != "" &&
 		utf8.ValidString(value) && !strings.ContainsRune(value, 0)
+}
+
+func validPlainText(s string, limit int) bool {
+	return validText(s, limit) && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
 func (r RecordRequest) Validate() error {

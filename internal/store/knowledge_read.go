@@ -105,7 +105,11 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 		ordinal = *r.Revision
 	}
 	params = map[string]any{"scope": scope, "id": r.KnowledgeID, "revision": ordinal}
-	rows, err = s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$id,revision:$revision}) RETURN v.id,v.lifecycle,v.payload,v.required_support;`, params)
+	rows, err = s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$id,revision:$revision})
+OPTIONAL MATCH (a:LearningReview {scope:$scope}) WHERE a.id=v.id
+RETURN v.id,v.lifecycle,CASE WHEN size(v.payload)<=65536 THEN v.payload
+ WHEN v.scope='global' AND v.payload IS NOT NULL THEN '' ELSE NULL END,v.required_support,
+coalesce(v.is_procedure,false),a.procedure_digest IS NOT NULL LIMIT 2;`, params)
 	if err != nil {
 		return result, err
 	}
@@ -119,17 +123,36 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 	if !okID || !okState || !okData {
 		return result, errors.New("invalid stored knowledge revision")
 	}
+	result = protocol.KnowledgeReadResult{Revision: protocol.KnowledgeRevision{KnowledgeID: r.KnowledgeID, Scope: scope, Revision: ordinal, Lifecycle: lifecycle}, SupportStatus: "unknown"}
 	if scope == "global" {
+		if row[4] == true || row[5] == true {
+			return result, nil
+		}
 		return publicKnowledgeRead(data, r.KnowledgeID, ordinal, lifecycle, row[3])
 	}
-	if err := json.Unmarshal([]byte(data), &result.Revision); err != nil {
+	var v protocol.KnowledgeRevision
+	if err := json.Unmarshal([]byte(data), &v); err != nil {
 		return result, err
+	}
+	// A specialized revision needs its exact wire shape, a matching physical
+	// marker and a recorded grant for this kind. Never return partial steps.
+	if row[4] == true || row[5] == true || v.Procedure != nil || v.KnowledgeKind == "procedure" {
+		if row[4] != true || row[5] != true || v.Procedure == nil || lifecycle != "qualified" && lifecycle != "superseded" {
+			return result, nil
+		}
+		k, err := s.adviceKnowledge(adviceCandidate{id: id, family: r.KnowledgeID, scope: scope, ordinal: ordinal,
+			payload: data, required: row[3], isProcedure: true})
+		if err != nil || k.Review == nil {
+			return result, err
+		}
+		result = k
+	} else {
+		result.Revision = v
 	}
 	// Older physical revisions may have only a partial payload. Retain the
 	// actual graph identity and lifecycle, without adding a grant or evidence.
 	result.Revision.KnowledgeID, result.Revision.Revision = r.KnowledgeID, ordinal
 	result.Revision.Scope, result.Revision.Lifecycle = scope, lifecycle
-	result.SupportStatus = "unknown"
 	review, _, err := s.qualificationReview(scope, id)
 	if err != nil || review == nil {
 		return result, err
@@ -141,7 +164,9 @@ func (s *Store) ReadKnowledge(r protocol.KnowledgeReadRequest) (protocol.Knowled
 	if err != nil {
 		return result, err
 	}
-	result.SupportStatus, err = s.revisionSupportStatus(scope, id, row[3])
+	if result.Revision.Procedure == nil {
+		result.SupportStatus, err = s.revisionSupportStatus(scope, id, row[3])
+	}
 	return result, err
 }
 
@@ -161,7 +186,7 @@ func publicKnowledgeRead(data, family string, ordinal int64, lifecycle string, r
 	if _, err := v.Review.Canonical(); err != nil {
 		return result, nil
 	}
-	if v.KnowledgeKind != "lesson" && v.KnowledgeKind != "warning" {
+	if v.Procedure != nil || v.KnowledgeKind != "lesson" && v.KnowledgeKind != "warning" {
 		return result, nil
 	}
 	if v.ValidateAdviceContent() == nil {

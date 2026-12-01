@@ -20,15 +20,15 @@ type reviewGrant struct {
 // The OS account controlling the database owns this file. The request names
 // an existing grant for attribution; it cannot assign itself scope or kinds.
 func (s *Store) assistedGrant(scope, reviewer, version, kind string) (reviewGrant, error) {
-	return configuredReviewGrant(s.reviewPolicyPath, scope, reviewer, version, kind)
+	return configuredReviewGrant(s.reviewPolicyPath, scope, reviewer, version, kind, true)
 }
 
 func (s *Store) publicationGrant(scope, reviewer, version, kind string) (reviewGrant, error) {
 	path := filepath.Join(filepath.Dir(s.reviewPolicyPath), "publication-policy.json")
-	return configuredReviewGrant(path, scope, reviewer, version, kind)
+	return configuredReviewGrant(path, scope, reviewer, version, kind, false)
 }
 
-func configuredReviewGrant(path, scope, reviewer, version, kind string) (reviewGrant, error) {
+func configuredReviewGrant(path, scope, reviewer, version, kind string, allowProcedure bool) (reviewGrant, error) {
 	var none reviewGrant
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
@@ -59,7 +59,7 @@ func configuredReviewGrant(path, scope, reviewer, version, kind string) (reviewG
 		}
 		slices.Sort(g.KnowledgeKinds)
 		for j, k := range g.KnowledgeKinds {
-			if (k != "lesson" && k != "warning") || (j > 0 && k == g.KnowledgeKinds[j-1]) {
+			if (k != "lesson" && k != "warning" && !(allowProcedure && k == "procedure")) || (j > 0 && k == g.KnowledgeKinds[j-1]) {
 				return none, invalid
 			}
 		}

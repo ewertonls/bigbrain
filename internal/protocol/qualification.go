@@ -83,6 +83,7 @@ type KnowledgeRevision struct {
 	Revision           int64             `json:"revision"`
 	Scope              string            `json:"scope"`
 	KnowledgeKind      string            `json:"knowledge_kind"`
+	Procedure          *Procedure        `json:"procedure,omitempty"`
 	Lifecycle          string            `json:"lifecycle"`
 	Statement          string            `json:"statement"`
 	AppliesWhen        Condition         `json:"applies_when"`

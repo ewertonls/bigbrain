@@ -99,6 +99,10 @@ func (c *Client) Status() protocol.StatusResult {
 	return status
 }
 
+func (c *Client) SupportsLearning(operation string) bool {
+	return supportsLearning(c.status.Capabilities, operation)
+}
+
 func (c *Client) Call(ctx context.Context, op string, request, result any) error {
 	if op == "" || strings.ContainsAny(op, "/?#%") {
 		return protocol.NewError("INVALID_REQUEST", "Expected a single BigBrain operation name.")
@@ -106,7 +110,7 @@ func (c *Client) Call(ctx context.Context, op string, request, result any) error
 	if c.status.State == "draining" && op != "shutdown" {
 		return shuttingDownError()
 	}
-	if strings.HasSuffix(op, "-v1") && !supportsLearning(c.status.Capabilities, op) {
+	if strings.HasSuffix(op, "-v1") && !c.SupportsLearning(op) {
 		return protocol.NewError("UNSUPPORTED_CAPABILITY", fmt.Sprintf("Operation %s is unavailable. Upgrade BigBrain and restart the selected daemon. Retry with the saved request and key.", op))
 	}
 	// Earlier daemons advertised assessment of experiences and attempts only.
