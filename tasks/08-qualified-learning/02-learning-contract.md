@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0067"
 title: "Prove the storage and wire contracts for the first learning loop"
-status: "in_progress"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0065, BB-0012, BB-0014]
 ---
@@ -43,3 +43,18 @@ Existing checks to extend · [migration_test.go](../../internal/store/migration_
 [Design scenarios E02, E03, E12, E20](../../docs/intelligence/evals/SCENARIOS.json). [Domain checks](../../docs/intelligence/contracts/README.md#semantic-checks-beyond-json-schema) · [Capability handshake and migration](../../docs/intelligence/implementation/MIGRATION-AND-COMPATIBILITY.md#2-capability-handshake-before-new-operations) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
 
 [Data boundaries and invariants](../../docs/intelligence/architecture/TARGET-ARCHITECTURE.md#4-minimal-data-boundaries) · [Decision rationale](../../docs/intelligence/architecture/DECISIONS.md#storage-representation) · [Record schema](../../docs/intelligence/contracts/schemas/learning-contract.schema.json) · [Negative fixtures](../../docs/intelligence/contracts/examples/invalid-examples.json).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T21:52:01-03:00
+
+Verified on macOS arm64 with Go 1.27.4, LadybugDB/go-ladybug 0.17.0 and baseline `518bc98`. The [decision and reproduction](../../docs/intelligence/architecture/LEARNING-STORAGE-AND-WIRE.md) and [wire contract](../../docs/intelligence/contracts/learning-wire-v1.md) pin typed identity/head/support, canonical bounded JSON, per-operation capabilities, state transitions and the public allowlist.
+
+A disposable v8 database replayed the frozen key as D1 across reopen. Pre-commit interruption left no new object or receipt. Two callers expecting revision 1 produced one revision 2 and one STALE_REVISION. After deletion and reopen, exact creates returned RESOURCE_DELETED, altered requests conflicted, and the delete acknowledgment replayed. Invalidating or deleting one of two private sources removed local eligibility. The target's public fingerprint and replayed publication ID survived. Explicit public deletion then tombstoned the origin-scoped publication receipt.
+
+Ran the full internal/store, internal/daemon and internal/protocol Go suites. All passed. All four spike tests passed in five repetitions with the race detector. Node 24.16.0, Ajv 8.20.0 and ajv-formats 3.0.1 accepted all 15 design records, rejected N01–N05 and the timestamp control, and accepted a structurally valid foreign reference that the store rejected. Production schema v8 and deployed operations are unchanged. The production upgrade and handshake belong to BB-0069.
+
+
+<!-- kadai:log:end -->

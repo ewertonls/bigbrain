@@ -27,7 +27,7 @@ Use new domain operations for new semantics. Keep existing `record`, `query`, `c
 
 Current request decoders call `DisallowUnknownFields` in both the daemon and MCP adapter. New fields in old operation payloads therefore fail against an old server. In contrast, `Client.request` decodes successful result bodies using `json.Unmarshal`, which tolerates additional response fields. This supports an additive capability report in `/status`. [Daemon](https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/daemon/server.go) · [Client](https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/daemon/client.go) · [MCP](https://github.com/ewertonls/bigbrain/blob/4baf1c02472d497e6cd87ef82991387d99bb06f3/internal/mcp/server.go)
 
-**Recommended design:** retain the v1 envelope for additive independent operations and add a versioned list/map of supported domain capabilities to status. Names such as `experience.v1`, `task_advice.v1` and `learning_review.v1` are illustrative. Freeze them in the protocol task, including their exact input schema and result/error shapes.
+BB-0067 retained the v1 envelope and selected `capabilities.read` and `capabilities.write` lists on status. Each name identifies one implemented, versioned operation. BB-0069 owns production negotiation and migration. [Operation names, limits and error shapes](../contracts/learning-wire-v1.md)
 
 Rules:
 

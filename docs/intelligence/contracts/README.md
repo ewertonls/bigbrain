@@ -1,6 +1,6 @@
 # Proposed contracts and worked example
 
-These JSON files are **design contracts**, not requests supported by the current BigBrain binary. `contract_version: 1` versions this package's examples independently of BigBrain's existing protocol `version: 1`. Exact command and endpoint names must be settled after inspecting the implementation checkout.
+These JSON files are **design records**. `contract_version: 1` versions the examples independently of BigBrain's protocol `version: 1`. BB-0067 maps record fields to requests, caller correlations and engine-assigned IDs. The implementing tasks deliver the CLI commands. [First-loop wire contract](learning-wire-v1.md) · [Storage decision and fixture checks](../architecture/LEARNING-STORAGE-AND-WIRE.md)
 
 The authoritative design vocabulary is:
 

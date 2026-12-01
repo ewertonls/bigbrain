@@ -24,11 +24,11 @@ D01–D15 record the rationale for the target architecture. The table gives the 
 
 ### Storage representation
 
-Choose native typed side tables versus canonical JSON payloads plus indexed metadata using a small real LadybugDB migration prototype. Acceptance is atomic creation and replay, stable scope lookup, revision conflict handling and deletion behavior. Do not benchmark ten database designs or introduce another database.
+BB-0067 selected typed identity, scope, head and material support, with bounded canonical JSON for descriptive fields. A disposable v8 database verified rollback, replay, one-winner revision updates, scoped support and independent public copies. [Decision, object map and reproduction](LEARNING-STORAGE-AND-WIRE.md)
 
 ### Protocol evolution
 
-The daemon and MCP reject unknown request fields. Successful daemon responses tolerate added fields. Use an additive capability report on read-only status and new operation names when payload hashes change. Missing capabilities identify a legacy daemon. BB-0067 freezes the exact capability names, errors and limits. BB-0069 verifies old/new client pairs, instance identity and unchanged receipts. [Compatibility rules](../implementation/MIGRATION-AND-COMPATIBILITY.md#2-capability-handshake-before-new-operations)
+The daemon and MCP reject unknown request fields. Successful daemon responses tolerate added fields. BB-0067 specifies read and write capability lists on status, distinct operation names and a 65,536-byte learning request ceiling. BB-0069 implements negotiation and verifies the old/new client pairs. [First-loop wire contract](../contracts/learning-wire-v1.md) · [Compatibility rules](../implementation/MIGRATION-AND-COMPATIBILITY.md#2-capability-handshake-before-new-operations)
 
 ### Host hooks
 
