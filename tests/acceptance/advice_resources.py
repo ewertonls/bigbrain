@@ -15,7 +15,6 @@ import tempfile
 import time
 from types import SimpleNamespace
 
-from explorer_learning import viewer
 
 SCOPE = "project:A"
 GOALS = (
@@ -294,10 +293,6 @@ class Study:
             )
         if self.meta["qualified_heads"] > 128:
             assert "CANDIDATE_BUDGET_EXHAUSTED" in result["incompatible"]["reasons"]
-        with viewer(self.session, self.dir) as (_, api):
-            assert api("policy", {"setting": "task_intent", "enabled": True})["policy"][
-                "task_intent"
-            ]
         for limit in (8192, 760):
             request = task(limit, budget=limit)
             wall, text = self.hook(request)

@@ -45,20 +45,23 @@ type resultTrigger struct {
 
 func taskPromptContext(ctx context.Context, b binding, dir string, policy sessionPolicy, e hookEvent) string {
 	header, body, ok := strings.Cut(e.Prompt, "\n")
-	task := header == "BigBrain task" && policy.TaskIntent
-	result := header == "BigBrain result" && policy.PrepareResult
-	if !ok || (!task && !result) || policy.TriggerDatabase == "" {
+	task := header == "BigBrain task"
+	if !ok || !task && header != "BigBrain result" {
 		return ""
 	}
 
+	databaseID, err := daemon.ExistingDatabaseID(b.Database)
+	if err != nil {
+		return ""
+	}
 	event := e.promptIdentity()
-	path := b.taskDeliveries(dir, policy.TriggerDatabase)
+	path := b.taskDeliveries(dir, databaseID)
 	seen, err := readState[[]taskDelivery](path)
 	if err != nil || deliveryClosed(seen, event) {
 		return ""
 	}
 	client, err := daemon.Connect(ctx, b.Database, false)
-	if err != nil || client == nil || client.Status().DatabaseID != policy.TriggerDatabase {
+	if err != nil || client == nil || client.Status().DatabaseID != databaseID {
 		return ""
 	}
 
@@ -79,7 +82,7 @@ func taskPromptContext(ctx context.Context, b binding, dir string, policy sessio
 		if err != nil || current != policy {
 			return errSkip
 		}
-		if err := daemon.CheckDatabaseIdentity(b.Database, policy.TriggerDatabase); err != nil {
+		if err := daemon.CheckDatabaseIdentity(b.Database, databaseID); err != nil {
 			return err
 		}
 		// All reservations for this session pass through the same policy lock.

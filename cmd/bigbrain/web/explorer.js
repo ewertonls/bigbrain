@@ -1,19 +1,17 @@
 function learningAutomationFacts(data) {
   if (!data.policy_source) return [];
   const states = {
-    disabled: "Off",
-    database_unavailable: "Confirm the database, then reopen Settings and re-enable this trigger",
+    database_unavailable: "Workspace database unavailable",
     paused: "Paused for this session",
     awaiting_host: "Waiting for UserPromptSubmit from this host",
     enabled: data.task_delivery_limit_reached
       ? "Session delivery limit reached"
-      : "Enabled on observed UserPromptSubmit",
+      : "UserPromptSubmit observed",
   };
   return [
     ["Session policy source", data.policy_source === "session" ? "Saved session settings" : "Built-in defaults"],
     ["Automatic handoff staging", data.policy.paused ? "Paused" : "Allowed"],
-    ["Structured task briefing", states[data.task_intent_state]],
-    ["Verified result preparation", states[data.prepare_result_state]],
+    ["Structured BigBrain prompts", states[data.prompt_hook_state]],
     ["Authorized handoffs awaiting save", String(data.authorized_pending)],
     ["Eligible for automatic retry here", String(data.retryable_pending)],
     ["Automatic save retry", data.policy.paused ? "Paused" : "Up to " + data.hook_retry_limit + " per Stop or PreCompact"],
@@ -232,13 +230,13 @@ async function mountWorkspace(api, local) {
           page.append(
             element(
               "p",
-              "Open bigbrain ui --session SESSION to manage recall and hook settings.",
+              "Open Explorer in a local chat to manage recall and hook settings for that session.",
               "empty",
             ),
           );
-        } else if (local) {
+        } else if (local || status.session_policy_writable) {
           page.append(el("automation-template").content.cloneNode(true));
-          await mountAutomation(api);
+          await mountAutomation(api, local ? undefined : status.binding.session_id);
         } else {
           const data = await api("automation", {});
           if (!current()) return;

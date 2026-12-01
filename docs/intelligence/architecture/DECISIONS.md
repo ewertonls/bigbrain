@@ -32,7 +32,7 @@ The daemon and MCP reject unknown request fields. Successful daemon responses to
 
 ### Host hooks
 
-The local Codex and Claude plugins preserve SessionStart, PreCompact and Stop. Their opt-in UserPromptSubmit adapter uses the host's turn or prompt ID and a structured task or verified-result reference. The native selector and evidence bundle determine what reaches the next turn. The explicit skill and CLI remain available after a skipped delivery. The tested builds, trust modes and first model inputs are recorded in the [BB-0088 host evidence](../evals/evidence/BB-0088-hosts.md).
+The local Codex and Claude plugins preserve SessionStart, PreCompact and Stop. Their authorized UserPromptSubmit hook uses the host's turn or prompt ID and an explicit structured task or verified-result reference. The native selector and evidence bundle determine what reaches the next turn. The explicit skill and CLI remain available after a skipped delivery. The tested builds, trust modes and first model inputs for the original adapter are recorded in the [BB-0088 host evidence](../evals/evidence/BB-0088-hosts.md).
 
 ### Admission and review policy
 

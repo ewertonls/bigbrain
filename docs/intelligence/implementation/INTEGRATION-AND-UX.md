@@ -69,7 +69,7 @@ A task-aware automatic trigger requires a verified host capability. The portable
 
 ## 4. Task briefing flow
 
-**Entry points:** explicit task-advice CLI, agent skill, Overview “Prepare briefing,” or a supported opt-in task trigger.
+**Entry points:** explicit task-advice CLI, agent skill, Overview “Prepare briefing,” or a structured task prompt through an authorized host hook.
 
 | Region | Content and behavior |
 | --- | --- |

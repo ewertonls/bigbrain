@@ -38,45 +38,36 @@ func TestAutomationEffectiveSessionPolicy(t *testing.T) {
 		r := httptest.NewRequest("POST", "/api/policy", strings.NewReader(body))
 		return v.automation(t.Context(), b, r)
 	}
-	check := func(source, intent, result string, pending int, exhausted bool) {
+	check := func(source, prompt string, pending int, exhausted bool) {
 		t.Helper()
 		out, err := v.sessionAutomation(t.Context(), b)
 		if err != nil {
 			t.Fatal(err)
 		}
 		got := out.(map[string]any)
-		for k, want := range map[string]any{"policy_source": source, "task_intent_state": intent,
-			"prepare_result_state": result, "authorized_pending": pending, "hook_retry_limit": 1,
+		for k, want := range map[string]any{"policy_source": source, "prompt_hook_state": prompt,
+			"authorized_pending": pending, "hook_retry_limit": 1,
 			"task_delivery_limit_reached": exhausted} {
 			if got[k] != want {
 				t.Fatalf("%s = %v, want %v", k, got[k], want)
 			}
 		}
 	}
-	check("default", "disabled", "disabled", 0, false)
-	for _, body := range []string{`{"setting":"paused"}`, `{"setting":"task_intent","enabled":true,"enabled":false}`,
+	check("default", "awaiting_host", 0, false)
+	for _, body := range []string{`{"setting":"paused"}`, `{"setting":"paused","enabled":true,"enabled":false}`,
+		`{"setting":"task_intent","enabled":true}`, `{"setting":"prepare_result","enabled":true}`,
 		`{"setting":"other","enabled":true}`, `{"setting":"paused","enabled":true,"scope":"project:elsewhere"}`} {
 		if _, err := policy(body); err == nil {
 			t.Fatalf("policy accepted %s", body)
 		}
 	}
-	check("default", "disabled", "disabled", 0, false)
-	if err := writeState(b.sessionFile(v.dir, "policy"), map[string]bool{"disable_bootstrap": true}); err != nil {
+	check("default", "awaiting_host", 0, false)
+	if err := writeState(b.sessionFile(v.dir, "policy"), map[string]any{
+		"disable_bootstrap": true, "task_intent": false, "prepare_result": false, "trigger_database_id": "legacy",
+	}); err != nil {
 		t.Fatal(err)
 	}
-	check("session", "disabled", "disabled", 0, false)
-	if err := writeState(b.sessionFile(v.dir, "policy"), sessionPolicy{TaskIntent: true, PrepareResult: true}); err != nil {
-		t.Fatal(err)
-	}
-	check("session", "database_unavailable", "database_unavailable", 0, false)
-	for _, setting := range []string{"task_intent", "prepare_result"} {
-		if _, err := policy(`{"setting":"` + setting + `","enabled":true}`); err != nil {
-			t.Fatal(err)
-		}
-		if setting == "task_intent" {
-			check("session", "awaiting_host", "disabled", 0, false)
-		}
-	}
+	check("session", "awaiting_host", 0, false)
 	other := b
 	other.Agent = "child"
 	now := time.Now().UTC()
@@ -88,9 +79,9 @@ func TestAutomationEffectiveSessionPolicy(t *testing.T) {
 	}
 	set(other.sessionFile(v.dir, "hooks"), observedHooks{"UserPromptSubmit": now})
 	set(b.sessionFile(v.dir, "hooks"), observedHooks{"Stop": now})
-	check("session", "awaiting_host", "awaiting_host", 0, false)
+	check("session", "awaiting_host", 0, false)
 	set(b.sessionFile(v.dir, "hooks"), observedHooks{"UserPromptSubmit": now})
-	check("session", "enabled", "enabled", 0, false)
+	check("session", "enabled", 0, false)
 	if _, err := policy(`{"setting":"paused","enabled":true}`); err != nil {
 		t.Fatal(err)
 	}
@@ -101,11 +92,7 @@ func TestAutomationEffectiveSessionPolicy(t *testing.T) {
 	ds = append(ds, handoffDraft{Origin: b, Status: "partial"}, handoffDraft{Origin: other, Status: "partial", Manifest: &frozenHandoff{}})
 	set(b.sessionFile(v.dir, "drafts"), ds)
 	set(b.taskDeliveries(v.dir, id), make([]taskDelivery, maxTaskDeliveries))
-	check("session", "paused", "paused", 3, true)
-	if _, err := policy(`{"setting":"prepare_result","enabled":false}`); err != nil {
-		t.Fatal(err)
-	}
-	check("session", "paused", "disabled", 3, true)
+	check("session", "paused", 3, true)
 	ds[0].Manifest.DatabaseID = id
 	ds[1].Manifest.DatabaseID = "replaced"
 	set(b.sessionFile(v.dir, "drafts"), ds)
@@ -124,7 +111,7 @@ func TestAutomationEffectiveSessionPolicy(t *testing.T) {
 	}
 }
 
-func TestAutomationReauthorizeIndividualTriggersAfterDatabaseReplacement(t *testing.T) {
+func TestAutomationDeliveryBudgetFollowsPhysicalDatabase(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "db")
 	v := &viewer{dir: t.TempDir()}
 	b := binding{Scope: "project:a", Session: "s", Database: db}
@@ -137,42 +124,37 @@ func TestAutomationReauthorizeIndividualTriggersAfterDatabaseReplacement(t *test
 		req := httptest.NewRequest("POST", "/api/policy", strings.NewReader(string(data)))
 		return v.automation(t.Context(), b, req)
 	}
-	for _, setting := range []string{"task_intent", "prepare_result"} {
-		if _, err := policy(setting, true); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if err := writeState(b.taskDeliveries(v.dir, first), make([]taskDelivery, maxTaskDeliveries)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(db, db+"-old"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := policy("paused", true); err != nil {
-		t.Fatalf("could not pause while database was absent: %v", err)
-	}
-	second := automationDatabase(t, db)
-	for _, view := range []*viewer{v, {dir: v.dir}} {
-		status, err := view.sessionAutomation(t.Context(), b)
+	check := func(hook string, exhausted bool) {
+		t.Helper()
+		status, err := v.sessionAutomation(t.Context(), b)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := status.(map[string]any)
-		if s["task_intent_state"] != "database_unavailable" || s["prepare_result_state"] != "database_unavailable" || s["task_delivery_limit_reached"] != false {
-			t.Fatalf("replaced database inherited session state: %+v", s)
+		if s["prompt_hook_state"] != hook || s["task_delivery_limit_reached"] != exhausted {
+			t.Fatalf("prompt state = %v and limit reached = %v, want %s and %v", s["prompt_hook_state"], s["task_delivery_limit_reached"], hook, exhausted)
 		}
 	}
-	if _, err := policy("task_intent", true); err == nil {
-		t.Fatal("viewer for previous database authorized replacement")
-	}
-	v = &viewer{dir: v.dir}
-	if _, err := policy("task_intent", true); err != nil {
+	check("awaiting_host", true)
+	if err := os.Rename(db, db+"-old"); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := readState[sessionPolicy](b.sessionFile(v.dir, "policy"))
-	if err != nil || saved.TriggerDatabase != second || !saved.TaskIntent || saved.PrepareResult || !saved.Paused {
-		t.Fatalf("reauthorize one trigger: %+v %v", saved, err)
+	check("database_unavailable", false)
+	if _, err := policy("paused", true); err != nil {
+		t.Fatalf("could not pause while database was absent: %v", err)
 	}
+	second := automationDatabase(t, db)
+	if first == second {
+		t.Fatal("fixture did not replace the physical database")
+	}
+	check("paused", false)
+	if _, err := policy("paused", false); err != nil {
+		t.Fatal(err)
+	}
+	check("awaiting_host", false)
 }
 
 func TestAutomationBindsVisibilityAndValidatesHistory(t *testing.T) {
@@ -209,7 +191,7 @@ func TestAutomationBindsVisibilityAndValidatesHistory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(workspace, localProjectFile), []byte("changed\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	r = httptest.NewRequest("POST", "/api/policy", strings.NewReader(`{"setting":"task_intent","enabled":true}`))
+	r = httptest.NewRequest("POST", "/api/policy", strings.NewReader(`{"setting":"paused","enabled":true}`))
 	if _, err := v.api(t.Context(), r); err == nil {
 		t.Fatal("accepted policy after project identity changed")
 	}

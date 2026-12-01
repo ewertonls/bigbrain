@@ -56,12 +56,12 @@ func verifyExplorerPanel(c cli) {
 	defer session.Close()
 	list, err := session.ListTools(ctx, nil)
 	check(err)
-	require(len(list.Tools) == 14+len(learningTools), "panel registered unexpected tools: %v", list.Tools)
+	require(len(list.Tools) == 19+len(learningTools), "panel registered unexpected tools: %v", list.Tools)
 	var uri string
 	for _, tool := range list.Tools {
-		write := tool.Name == "explorer_model_edit" || tool.Name == "explorer_model_install" || tool.Name == "explorer_model_cancel"
+		write := tool.Name == "explorer_model_edit" || tool.Name == "explorer_model_install" || tool.Name == "explorer_model_cancel" || tool.Name == "explorer_policy"
 		require(tool.Annotations != nil && tool.Annotations.ReadOnlyHint != write, "unexpected write annotation for %s", tool.Name)
-		if strings.HasPrefix(tool.Name, "explorer_model_") || tool.Name == "explorer_activity" || slices.Contains(learningTools, tool.Name) {
+		if strings.HasPrefix(tool.Name, "explorer_model_") || tool.Name == "explorer_activity" || tool.Name == "explorer_policy" || slices.Contains(learningTools, tool.Name) {
 			meta, err := json.Marshal(tool.Meta)
 			check(err)
 			require(strings.Contains(string(meta), `"visibility":["app"]`), "model tool exposed outside the app: %s", tool.Name)
@@ -83,7 +83,7 @@ func verifyExplorerPanel(c cli) {
 	resource, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
 	check(err)
 	require(len(resource.Contents) == 1 && resource.Contents[0].MIMEType == "text/html;profile=mcp-app" && strings.Contains(resource.Contents[0].Text, "Knowledge network"), "missing bundled Explorer")
-	for _, previous := range []string{"ui://bigbrain/explorer-v2.html", "ui://bigbrain/card-v1.html"} {
+	for _, previous := range []string{"ui://bigbrain/explorer-v3.html", "ui://bigbrain/explorer-v2.html", "ui://bigbrain/card-v1.html"} {
 		resource, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: previous})
 		check(err)
 		require(len(resource.Contents) == 1 && resource.Contents[0].URI == previous, "old conversation resource unavailable")
@@ -94,6 +94,7 @@ func verifyExplorerPanel(c cli) {
 		return r
 	}
 	require(!call("explorer", map[string]any{}).IsError, "desktop entrypoint rejected empty input")
+	verifyExplorerSessionBinding(ctx, session)
 	require(call("explorer_model_edit", map[string]any{"scope": "project:B", "action": "inherit"}).IsError, "allowed another project's model edit")
 	require(!call("explorer_model_status", map[string]any{"scope": "project:A"}).IsError, "model status unavailable")
 	q := protocol.QueryRequest{Scope: "project:A", ID: id, Limit: 1}
@@ -179,6 +180,56 @@ func verifyExplorerPanel(c cli) {
 	require(call("explorer_query", q).IsError, "panel followed a changed project binding")
 	require(call("explorer_experiences", map[string]any{"scope": "project:B"}).IsError, "experience list followed a changed binding")
 	require(browse("project:B").IsError, "automatic Explorer followed a changed project binding")
+}
+
+func verifyExplorerSessionBinding(ctx context.Context, client *mcp.ClientSession) {
+	first, second := "chat-first", "chat-second"
+	call := func(thread, tool string, args any) *mcp.CallToolResult {
+		r, err := client.CallTool(ctx, &mcp.CallToolParams{Name: tool, Meta: mcp.Meta{"threadId": thread}, Arguments: args})
+		check(err)
+		return r
+	}
+	for _, thread := range []string{first, second, first, ""} {
+		r := call(thread, "explorer", struct{}{})
+		var opened struct {
+			Binding struct {
+				SessionID string `json:"session_id"`
+			}
+			Writable bool `json:"session_policy_writable"`
+		}
+		raw, err := json.Marshal(r.Meta["bigbrain"])
+		check(err)
+		check(json.Unmarshal(raw, &opened))
+		require(!r.IsError && opened.Binding.SessionID == thread && opened.Writable == (thread != ""), "panel bound the wrong session: %s", raw)
+	}
+	read := func(thread string) (bool, bool) {
+		r := call(thread, "explorer_automation", struct{}{})
+		var state struct {
+			Policy struct {
+				Paused           bool `json:"paused"`
+				DisableBootstrap bool `json:"disable_bootstrap"`
+			}
+		}
+		raw, err := json.Marshal(r.Meta["bigbrain"])
+		check(err)
+		check(json.Unmarshal(raw, &state))
+		require(!r.IsError, "panel could not read automation: %s", raw)
+		return state.Policy.Paused, state.Policy.DisableBootstrap
+	}
+	change := func(thread, expected, setting string, enabled bool) *mcp.CallToolResult {
+		return call(thread, "explorer_policy", map[string]any{"session_id": expected, "setting": setting, "enabled": enabled})
+	}
+
+	require(change(second, first, "paused", true).IsError, "stale panel changed another chat's policy")
+	require(change("", first, "paused", true).IsError, "session argument authorized a policy without host metadata")
+	require(!change(first, first, "paused", true).IsError, "first chat could not pause its automation")
+	paused, bootstrapDisabled := read(second)
+	require(!paused && !bootstrapDisabled, "second chat inherited the first chat's policy")
+	require(!change(second, second, "bootstrap", false).IsError, "second chat could not disable handoff bootstrap")
+	paused, bootstrapDisabled = read(first)
+	require(paused && !bootstrapDisabled, "second chat changed the first chat's policy")
+	paused, bootstrapDisabled = read(second)
+	require(!paused && bootstrapDisabled, "second chat did not retain its own policy")
 }
 
 func verifyPanelReviewBatch(c cli, call func(string, any) *mcp.CallToolResult) {

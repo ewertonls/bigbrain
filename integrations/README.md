@@ -55,9 +55,8 @@ stages and saves the proposal through checkpoint after the user approves it.
 
 ### Task and result prompts
 
-In Explorer settings for the current session, enable task advice or verified-result preparation
-individually. Both default to off. The native command accepts a structured user prompt
-from the local Codex or Claude host. For task advice, start the message with the line
+Once the host authorizes the `UserPromptSubmit` hook, a structured prompt requests task advice
+or verified-result preparation. For task advice, start the message with the line
 `BigBrain task` and put the same JSON object used by `advise --task` on the next line.
 Ordinary prompts continue normally. The project must match the bound workspace. The response
 contains the native briefing and its context fingerprint. The requested UTF-8 budget
@@ -68,9 +67,9 @@ and a JSON object with `scope`, `experience_id` and `assessment_id`. A complete 
 must contain that effective, independently verified deterministic assessment. The hook returns
 the target, execution, result and source snapshot. Candidate drafting and review are explicit.
 
-Opt-ins bind to the physical BigBrain database selected for the workspace. If a different
-database occupies that path, open its Explorer and enable each desired trigger again.
-The adapter stores hashes for up to 64 eligible prompt deliveries per bound session and database. Host
+The adapter checks the physical identity of the running workspace database before reading and
+again before reserving a delivery. It stores hashes for up to 64 eligible prompt deliveries
+per session and physical database. Host
 redelivery and a new prompt with the same material each suppress repeated context. The adapter
 reserves the delivery before writing its response. If the process stops at that point, the
 agent can recover with the recall skill or `bigbrain advise --current-project --task FILE`.
@@ -143,7 +142,9 @@ codex mcp add bigbrain-explorer -- "$executable" mcp --explorer-workspace .
 ```
 
 For a separate database, insert `--db /absolute/path/to/db` before `mcp`.
-Each chat resolves its own project. In a new repository, run
+Each local chat resolves its own project and supplies its session ID to the panel.
+The session settings follow that chat, including when multiple
+chats share a project. In a new repository, run
 `bigbrain project init PROJECT_ID` and reopen the panel. An unbound workspace opens global model settings. To pin one workspace across
 all chats, replace the dot with its absolute path. The scope selector displays
 the resolved project name.
@@ -174,11 +175,11 @@ Counts with a trailing `+` are lower bounds from a bounded page.
 
 Ask Codex to “show a BigBrain context preview for Unix sockets” to invoke
 `recall_card` with a search term. A preview uses the existing context budget
-without updating the receipt. To inspect a real receipt or staged drafts, pin
-a session by adding `--explorer-session SESSION_ID` after the workspace path
-in the registration. Use the same database, workspace, helper state directory
-and session as the CLI. This registration remains pinned even if you change
-chats. Use a separate registration or restart with the new session when needed.
+without updating the receipt. In Codex the real receipt and staged drafts follow
+the current chat. An explicit `--explorer-session SESSION_ID` pins the registration
+to one session for manual clients or a fixed review workspace. A pinned
+registration keeps showing that session across chats. Use the same database,
+workspace, and helper state directory as the CLI.
 
 - Ask “show the latest BigBrain recall receipt” to invoke `recall_card`
   without search text. It shows only emitted IDs, the exact UTF-8 byte count

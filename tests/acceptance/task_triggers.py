@@ -1,4 +1,4 @@
-"""Exercise opt-in host events against native advice and verifier-backed outcomes."""
+"""Exercise explicit host prompts against native advice and verifier-backed outcomes."""
 
 import argparse
 import json
@@ -171,7 +171,7 @@ def prepared(s, episode):
     return s.call("learning", "prepare", "--current-project", "--experience", episode)
 
 
-def outcomes(s, api, episode):
+def outcomes(s, episode):
     timeline = inspected(s, episode)
     verified = next(
         row for row in timeline["assessments"] if row["execution_id"] == "fixed"
@@ -179,12 +179,6 @@ def outcomes(s, api, episode):
     assert verified["effective"] and verified["independently_verified"]
     body = {"scope": s.scope, "experience_id": episode, "assessment_id": verified["id"]}
     event = s.event(marked("result", body))
-    assert s.hook(event) == {}, "result preparation was enabled without opt-in"
-    policy = api("policy", {"setting": "prepare_result", "enabled": True})
-    assert (
-        policy["policy"]["prepare_result"]
-        and policy["prepare_result_state"] == "enabled"
-    )
     assert s.hook(s.event(marked("result", body), "Stop")) == {}
     assert s.hook(s.event(marked("result", dict(body, experience_id="missing")))) == {}
 
@@ -257,16 +251,10 @@ def verify(s, api):
     defaults = api("automation", {})
     assert (
         defaults["policy_source"] == "default"
-        and defaults["task_intent_state"] == "disabled"
-    )
-    assert (
-        defaults["prepare_result_state"] == "disabled"
+        and defaults["prompt_hook_state"] == "awaiting_host"
         and defaults["authorized_pending"] == 0
+        and defaults["hook_retry_limit"] == 1
     )
-    assert s.hook(event) == {}, "task briefing was enabled without opt-in"
-    policy = api("policy", {"setting": "task_intent", "enabled": True})
-    assert policy["policy"]["task_intent"] and policy["policy_source"] == "session"
-    assert policy["authorized_pending"] == 0 and policy["hook_retry_limit"] == 1
     for invalid in [
         s.event("Please relocate the installed package"),
         {key: value for key, value in event.items() if key != "turn_id"},
@@ -275,11 +263,12 @@ def verify(s, api):
         s.event(marked("task", dict(request, scope="project:other"))),
         s.event(marked("task", dict(request, task_id=""))),
         s.event(marked("task", {k: v for k, v in request.items() if k != "task_id"})),
-        s.event(marked("task", request), session_id="unbound"),
+        s.event(marked("task", request), session_id=""),
     ]:
         assert s.hook(invalid) == {}, invalid
     initial = s.compare_task(request)
     assert initial["items"] == []
+    assert api("automation", {})["policy_source"] == "default"
 
     fixture = Path(__file__).with_name("relocation-warning.json")
     qualify(s, fixture)
@@ -370,20 +359,15 @@ def verify(s, api):
     s.concurrent(interrupted, task_context(s.explicit(retry, hook_budget=True)))
     assert inspected(s, episode) == before and prepared(s, episode) == original
 
-    outcomes(s, api, episode)
+    outcomes(s, episode)
+    assert api("automation", {})["prompt_hook_state"] == "enabled"
     paused_state = api("policy", {"setting": "paused", "enabled": True})
-    assert (
-        paused_state["task_intent_state"]
-        == paused_state["prepare_result_state"]
-        == "paused"
-    )
+    assert paused_state["prompt_hook_state"] == "paused"
     paused = dict(changed, task_id="paused")
     assert s.hook(s.event(marked("task", paused))) == {}
     assert s.explicit(paused)["items"][0]["disposition"] == "recommended"
     api("policy", {"setting": "paused", "enabled": False})
-    api("policy", {"setting": "task_intent", "enabled": False})
-    assert s.hook(s.event(marked("task", paused))) == {}
-    api("policy", {"setting": "task_intent", "enabled": True})
+    s.compare_task(paused)
     stopped = dict(changed, task_id="stopped")
     s.call("shutdown")
     assert s.hook(s.event(marked("task", stopped))) == {}
@@ -407,7 +391,6 @@ def verify(s, api):
 
 def saturate(s):
     with viewer(s, s.dir) as (_, api):
-        api("policy", {"setting": "task_intent", "enabled": True})
         facts = {"build.linkage": "dynamic-native", "target.os": "linux"}
         origins = {
             k: {"origin": "user_statement", "source": "capacity fixture"} for k in facts
@@ -546,20 +529,27 @@ def exercise_pending_handoffs(s, marker):
 
 
 def replaced_database(source, destination):
-    # The fresh source session authorizes its own database. The replacement
-    # already contains the qualified revision and checked execution from verify().
-    with viewer(source, source.dir) as (_, api):
-        for setting in ("task_intent", "prepare_result"):
-            api("policy", {"setting": setting, "enabled": True})
+    def checked_result(session):
+        episode = load(session.dir / "training.json")["episode"]
+        checked = next(
+            outcome
+            for outcome in inspected(session, episode)["assessments"]
+            if outcome["execution_id"] == "fixed" and outcome["effective"]
+        )
+        return {
+            "scope": session.scope,
+            "experience_id": episode,
+            "assessment_id": checked["id"],
+        }
+
+    train(source)
+    original_result = checked_result(source)
+    replacement_result = checked_result(destination)
+    original_event = source.event(marked("result", original_result))
+    assert source.hook(original_event)["hookSpecificOutput"]["additionalContext"]
     marker = "OriginalBankHandoffMarker"
     exercise_pending_handoffs(source, marker)
 
-    episode = load(destination.dir / "training.json")["episode"]
-    checked = next(
-        o
-        for o in inspected(destination, episode)["assessments"]
-        if o["execution_id"] == "fixed" and o["effective"]
-    )
     source.call("shutdown")
     destination.call("shutdown")
     original = source.db.with_name("original-db")
@@ -578,43 +568,28 @@ def replaced_database(source, destination):
             == destination.database_id
             != source.database_id
         )
-        result = {
-            "scope": source.scope,
-            "experience_id": episode,
-            "assessment_id": checked["id"],
-        }
-        crossed = {
-            "task advice": bool(source.hook(source.event(marked("task", request)))),
-            "verified outcome": bool(
-                source.hook(source.event(marked("result", result)))
-            ),
-        }
+        assert source.hook(original_event) == {}
+        assert source.hook(source.event(marked("result", original_result))) == {}
         for event_name in ("PreCompact", "Stop"):
             assert source.hook(source.event("", event_name)) == {}
         matches = source.call(
             "query", "--current-project", "--text", marker, "--mode", "text"
         )["matches"]
-        crossed["handoff write"] = any(m["text"] == marker for m in matches)
-        assert not any(crossed.values()), crossed
-        with viewer(source, source.dir) as (_, api):
-            disabled = api("automation", {})
-            assert (
-                disabled["task_intent_state"]
-                == disabled["prepare_result_state"]
-                == "database_unavailable"
-            )
-            fresh = api("policy", {"setting": "task_intent", "enabled": True})
-            assert (
-                fresh["policy"]["task_intent"] and not fresh["policy"]["prepare_result"]
-            )
+        assert all(memory["text"] != marker for memory in matches)
         source.compare_task(request)
-        assert source.hook(source.event(marked("result", result))) == {}
+        renewed = source.hook(source.event(marked("result", replacement_result)))
+        text = renewed["hookSpecificOutput"]["additionalContext"]
+        header, payload = text.split("\n", 1)
+        assert header == "BigBrain verified result"
+        assert (
+            json.loads(payload)["assessment_id"] == replacement_result["assessment_id"]
+        )
     finally:
         source.call("shutdown")
         source.db.rename(destination.db)
         original.rename(source.db)
     print(
-        "Replacement database received no previous handoff and exposed no task or verified result through an earlier opt-in."
+        "Replacement database evaluated new prompts against its own evidence and rejected the old result and handoff."
     )
 
 

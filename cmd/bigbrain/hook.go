@@ -14,14 +14,11 @@ import (
 )
 
 type sessionPolicy struct {
-	Paused           bool   `json:"paused"`
-	DisableStartup   bool   `json:"disable_startup"`
-	DisableCompact   bool   `json:"disable_compact"`
-	ProjectOnly      bool   `json:"project_only"`
-	DisableBootstrap bool   `json:"disable_bootstrap"`
-	TaskIntent       bool   `json:"task_intent"`
-	PrepareResult    bool   `json:"prepare_result"`
-	TriggerDatabase  string `json:"trigger_database_id,omitempty"`
+	Paused           bool `json:"paused"`
+	DisableStartup   bool `json:"disable_startup"`
+	DisableCompact   bool `json:"disable_compact"`
+	ProjectOnly      bool `json:"project_only"`
+	DisableBootstrap bool `json:"disable_bootstrap"`
 }
 
 type hookEvent struct {

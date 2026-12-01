@@ -492,8 +492,6 @@ def prepare_native(root, binary):
 
 
 def verify_package(host, argv, env, work, record, training, server, version):
-    from explorer_learning import viewer
-
     def execute(command, prompt):
         server.inputs.clear()
         count = len(record.read_text().splitlines()) if record.exists() else 0
@@ -514,87 +512,66 @@ def verify_package(host, argv, env, work, record, training, server, version):
         assert visible_roles(messages, prompt)
         return event, messages, round((when - event["end_ns"]) / 1e6, 1)
 
-    # The host creates a real session. Its first task arrives before opt-in.
-    first, initial, _ = execute(argv, training["prompt"])
-    sid = first["payload"]["session_id"]
-    assert first["response"] == {} and not visible_roles(
-        initial, training["expected"]["hookSpecificOutput"]["additionalContext"]
-    )
+    task = execute(argv, training["prompt"])
+    sid = task[0]["payload"]["session_id"]
     session = training["session"]
-    original_name = session.name
-    session.name = sid
-    try:
-        with viewer(session, work) as (_, api):
-            for setting in ("task_intent", "prepare_result"):
-                policy = api("policy", {"setting": setting, "enabled": True})
-                assert policy["policy_source"] == "session" and policy["policy"][setting]
+    prompt = training["result_prompt"]
+    if host == "codex":
+        resumed = [
+            argv[0], "exec", "resume", "--dangerously-bypass-hook-trust",
+            "--skip-git-repo-check", "--json", sid, prompt,
+        ]
+    else:
+        resumed = [*argv[:-2], "--resume", sid, "--", prompt]
+    result = execute(resumed, prompt)
 
-        def resumed(prompt):
-            if host == "codex":
-                return [
-                    argv[0],
-                    "exec",
-                    "resume",
-                    "--dangerously-bypass-hook-trust",
-                    "--skip-git-repo-check",
-                    "--json",
-                    sid,
-                    prompt,
-                ]
-            return [*argv[:-2], "--resume", sid, "--", prompt]
-
-        metrics = []
-        for kind, prompt in (("task", training["prompt"]), ("result", training["result_prompt"])):
-            e, actual, lag = execute(resumed(prompt), prompt)
-            assert e["payload"]["session_id"] == sid
-            additional = e["response"].get("hookSpecificOutput", {}).get("additionalContext", "")
-            if kind == "task":
-                assert e["response"] == training["expected"], (
-                    host,
-                    e["response"],
-                    training["expected"],
-                )
-            else:
-                prefix = "BigBrain verified result\n"
-                assert (
-                    additional.startswith(prefix)
-                    and json.loads(additional[len(prefix) :]) == training["resulting"]
-                ), (host, additional)
-            assert visible_roles(actual, additional), (host, kind)
-            metrics.append(
-                {
-                    "kind": kind,
-                    "context_bytes": len(additional.encode()),
-                    "hook_ms": round((e["end_ns"] - e["start_ns"]) / 1e6, 1),
-                    "end_to_request_ms": lag,
-                    "context_roles": visible_roles(actual, additional),
-                }
-            )
-        assert (
-            session.call(
-                "experience",
-                "inspect",
-                "--current-project",
-                "--id",
-                training["resulting"]["experience_id"],
-            )
-            == training["timeline"]
+    metrics = []
+    for kind, (event, actual, lag) in (("task", task), ("result", result)):
+        assert event["payload"]["session_id"] == sid
+        additional = event["response"].get("hookSpecificOutput", {}).get("additionalContext", "")
+        if kind == "task":
+            assert event["response"] == training["expected"], (host, event["response"], training["expected"])
+        else:
+            prefix = "BigBrain verified result\n"
+            assert (
+                additional.startswith(prefix)
+                and json.loads(additional[len(prefix) :]) == training["resulting"]
+            ), (host, additional)
+        roles = visible_roles(actual, additional)
+        assert roles, (host, kind)
+        metrics.append(
+            {
+                "kind": kind,
+                "context_bytes": len(additional.encode()),
+                "hook_ms": round((event["end_ns"] - event["start_ns"]) / 1e6, 1),
+                "end_to_request_ms": lag,
+                "context_roles": roles,
+            }
         )
-        print(
-            json.dumps(
-                {
-                    "host": host,
-                    "version": version,
-                    "mode": "packaged",
-                    "default_policy": "disabled",
-                    "session_id": sid,
-                    "turns": metrics,
-                }
-            ),
-            flush=True,
+    assert (
+        session.call(
+            "experience",
+            "inspect",
+            "--current-project",
+            "--id",
+            training["resulting"]["experience_id"],
         )
-    finally:
-        session.name = original_name
+        == training["timeline"]
+    )
+    assert not list(Path(session.env["BIGBRAIN_CODEX_STATE"]).glob("policy-*.json"))
+    print(
+        json.dumps(
+            {
+                "host": host,
+                "version": version,
+                "mode": "packaged",
+                "session_policy": "default",
+                "session_id": sid,
+                "turns": metrics,
+            }
+        ),
+        flush=True,
+    )
 
 
 def main():

@@ -411,16 +411,13 @@ export function draw($, event, p, run, reopen) {
       if (p.automation.policy_source) {
         const s = p.automation
         const states = {
-          disabled: 'Off', paused: 'Paused for this session',
-          database_unavailable: 'Confirm the database, then reopen Settings and re-enable this trigger',
+          paused: 'Paused for this session', database_unavailable: 'Workspace database unavailable',
           awaiting_host: 'Waiting for UserPromptSubmit from this host',
-          enabled: s.task_delivery_limit_reached ? 'Session delivery limit reached' : 'Enabled on observed UserPromptSubmit',
+          enabled: s.task_delivery_limit_reached ? 'Session delivery limit reached' : 'UserPromptSubmit observed',
         }
-        switches.push(['task_intent', 'Brief on a structured BigBrain task prompt', policy.task_intent],
-          ['prepare_result', 'Prepare on a verified BigBrain result prompt', policy.prepare_result])
         body.push(fact('Session policy source', s.policy_source === 'session' ? 'Saved session settings' : 'Built-in defaults'),
           fact('Automatic handoff staging', policy.paused ? 'Paused' : 'Allowed'),
-          fact('Structured task briefing', states[s.task_intent_state]), fact('Verified result preparation', states[s.prepare_result_state]),
+          fact('Structured BigBrain prompts', states[s.prompt_hook_state]),
           fact('Authorized handoffs awaiting save', String(s.authorized_pending)),
           fact('Eligible for automatic retry here', String(s.retryable_pending)),
           fact('Automatic save retry', policy.paused ? 'Paused' : 'Up to ' + s.hook_retry_limit + ' per Stop or PreCompact'),

@@ -195,10 +195,9 @@ test(
       weight: 1,
     }
     const automation = {
-      policy: { paused: false, task_intent: false, prepare_result: false },
+      policy: { paused: false },
       policy_source: 'default',
-      task_intent_state: 'disabled',
-      prepare_result_state: 'disabled',
+      prompt_hook_state: 'awaiting_host',
       authorized_pending: 2,
       retryable_pending: 1,
       hook_retry_limit: 1,
@@ -316,16 +315,10 @@ test(
         case 'policy':
           expect(data.enabled).toBe(true)
           automation.policy_source = 'session'
-          if (data.setting === 'task_intent' || data.setting === 'prepare_result') {
-            const setting = data.setting as 'task_intent' | 'prepare_result'
-            automation.policy[setting] = true
-            automation[setting === 'task_intent' ? 'task_intent_state' : 'prepare_result_state'] = 'awaiting_host'
-          } else {
-            expect(data.setting).toBe('paused')
-            automation.policy.paused = true
-            automation.retryable_pending = 0
-            automation.task_intent_state = automation.prepare_result_state = 'paused'
-          }
+          expect(data.setting).toBe('paused')
+          automation.policy.paused = true
+          automation.retryable_pending = 0
+          automation.prompt_hook_state = 'paused'
           result = automation
           break
         default:
@@ -388,14 +381,12 @@ test(
     await ui.press({ key: 'model-inherit' })
     expect(requests).toContain('model_edit:project:demo:undefined')
     expect(await ui.find({ type: 'Text', text: 'Built-in defaults' })).toBeDefined()
-    await ui.press({ key: 'policy-task_intent' })
     expect(await ui.find({ type: 'Text', text: 'Waiting for UserPromptSubmit from this host' })).toBeDefined()
-    expect(await ui.find({ key: 'policy-task_intent', text: 'On' })).toBeDefined()
-    await ui.press({ key: 'policy-prepare_result' })
-    expect(await ui.find({ key: 'policy-prepare_result', text: 'On' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'Saved session settings' })).toBeDefined()
+    expect(await ui.find({ key: 'policy-task_intent' })).toBeUndefined()
+    expect(await ui.find({ key: 'policy-prepare_result' })).toBeUndefined()
     await ui.press({ key: 'pause' })
     expect(await ui.find({ key: 'pause', text: 'Resume session automation' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Saved session settings' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Authorized handoffs awaiting save' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Eligible for automatic retry here' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'bigbrain learning prepare --current-project --experience ID' })).toBeDefined()
