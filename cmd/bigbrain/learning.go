@@ -20,7 +20,11 @@ func learningOperation(group, action string) string {
 		return "experience-start-v1"
 	case "experience attempt":
 		return "attempt-record-v1"
-	case "experience outcome":
+	case "application record":
+		return "application-record-v1"
+	case "application read":
+		return "application-read-v1"
+	case "experience outcome", "application outcome":
 		return "outcome-assess-v1"
 	case "experience read":
 		return "experience-read-v1"
@@ -67,6 +71,16 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 			return parseError(flags, err)
 		}
 		return callDaemon[protocol.ExperienceReadResult](context.Background(), path, operation, req)
+	}
+	if operation == "application-read-v1" {
+		var req protocol.ApplicationReadRequest
+		flags.StringVar(&req.ApplicationID, "id", "", "stable application ID")
+		flags.StringVar(&req.EventID, "event", "", "exact application event ID")
+		path, err := o.parseDataRequest(flags, args, &scope, &req.Scope, &req)
+		if err != nil {
+			return parseError(flags, err)
+		}
+		return callDaemon[protocol.ApplicationReadResult](context.Background(), path, operation, req)
 	}
 	if operation == "knowledge-read-v1" {
 		var req protocol.KnowledgeReadRequest
@@ -137,6 +151,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	var req interface{ Validate() error }
 	var savedScope *string
 	switch operation {
+	case "application-record-v1":
+		r := new(protocol.ApplicationRecordRequest)
+		req, savedScope = r, &r.Scope
 	case "knowledge-qualify-v1":
 		r := new(protocol.KnowledgeQualifyRequest)
 		req, savedScope = r, &r.Scope
@@ -160,6 +177,9 @@ func learningCommand(o *options, group *flag.FlagSet, args []string) (any, error
 	}
 	if err := readLearningFile(*file, req); err != nil {
 		return nil, err
+	}
+	if group.Name() == "application" && action == "outcome" && req.(*protocol.OutcomeAssessRequest).TargetKind != "application" {
+		return nil, invalid("Set target_kind to application and target_id to the stable application ID.")
 	}
 	if *savedScope != selected {
 		return nil, protocol.NewError("INVALID_SCOPE", "The saved scope differs from the selected scope. Select the original project or explicit global evidence scope.")

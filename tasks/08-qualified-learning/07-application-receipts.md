@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0077"
 title: "Record exact-revision applications and their assessed usefulness"
-status: "todo"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0073, BB-0076, BB-0029]
 ---
@@ -44,3 +44,25 @@ Existing checks to extend · [feedback_test.go](../../internal/store/feedback_te
 [Design scenarios E02, E03, E11, E22](../../docs/intelligence/evals/SCENARIOS.json). [Application transitions](../../docs/intelligence/implementation/LEARNING-LOOP.md#7-apply-guidance-to-another-task) · [Domain checks](../../docs/intelligence/contracts/README.md#semantic-checks-beyond-json-schema) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
 
 [Data boundaries and invariants](../../docs/intelligence/architecture/TARGET-ARCHITECTURE.md#9-outcomes-and-support) · [CLI and review workflow](../../docs/intelligence/implementation/INTEGRATION-AND-UX.md).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T22:39:40-03:00
+
+The adapter saves one scoped application_id before delivery and a distinct write key per transition. The writer binds that ID to the episode, attempt and exact revision. Episode history will expose all events and mark the current one per identity; outcome verification and utility attribution are checked independently. Native acceptance will race two CLI processes and interrupt an acknowledged-lost write after commit.
+
+### 2026-11-30T22:42:17-03:00
+
+First native two-client race, after-commit interruption, restart and repository suite passed. Independent review found three gaps: an immutable attempt could not bind later observations, removing one of several utility citations could leave effective attribution, and superseded assessments consumed the synthesis budget. Implement explicit correlation of late observations by scoped server-issued attempt ID, retain original proof count without erased IDs, and filter material outcomes before their byte cap; then rerun the actual apply-before-check workflow.
+
+### 2026-11-30T22:45:19-03:00
+
+Post-application native check and scoped point reads passed. Tested bounded history with >1 MiB of corrections/exposures, two projects reusing one application ID and partial source removal. Genuine v11 binary built from 89ff001 rejected the v12 database before episode deletion; v12 restored the old qualification receipt and application history. The README now compiles its own cc fixture after macOS killed a relocated copy of the system executable. Native example confirmed verified success and unknown utility.
+
+### 2026-11-30T22:46:13-03:00
+
+Closure on macOS arm64 / LadybugDB 0.17.0: make test, test-experience, test-learning and test-integration passed. go vet, protocol race x5, scoped native race x3, and exact v11-to-v12 compatibility passed. The final erase regression removes only the scoped late attempt correlation while preserving original evidence and receipts across reopen. Independent findings and runnable CLI example rechecked.
+
+<!-- kadai:log:end -->

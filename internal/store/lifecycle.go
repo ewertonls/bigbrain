@@ -136,8 +136,13 @@ func (s *Store) Delete(r protocol.MemoryWriteRequest) (protocol.WriteResult, err
 // Called in the same write transaction as the anchor deletion. Tombstone
 // children before removing attempts, which identify their outcome ownership.
 func (s *Store) deleteEpisode(params map[string]any) error {
+	// A later observation may cite the owning attempt as its evidence group.
+	// The observation and its write receipt survive erasure of that attempt.
+	if _, err := s.query(episodeAttempts+`MATCH (m:Memory {scope:$scope}) WHERE m.evidence_group_id=a.id SET m.evidence_group_id=NULL;`, params); err != nil {
+		return err
+	}
 	for _, child := range []struct{ match, variable, operation string }{
-		{episodeOutcomes, "o", "outcome-assess-v1"}, {episodeAttempts, "a", "attempt-record-v1"},
+		{episodeOutcomes, "o", "outcome-assess-v1"}, {episodeApplicationEvents, "ev", "application-record-v1"}, {episodeAttempts, "a", "attempt-record-v1"},
 	} {
 		query := child.match + " WITH " + child.variable +
 			" MATCH (r:Receipt {scope:$scope,operation:'" + child.operation + "'}) WHERE r.result_id=" + child.variable + ".id" +
@@ -157,6 +162,9 @@ func (s *Store) deleteEpisode(params map[string]any) error {
 		if _, err := s.query(child.match+"DELETE "+child.variable+";", params); err != nil {
 			return err
 		}
+	}
+	if _, err := s.query(episodeApplications+"DELETE app;", params); err != nil {
+		return err
 	}
 	_, err := s.query("MATCH (p:Memory {scope:$scope,candidate_experience_id:$id}) SET p.candidate_experience_id=NULL;", params)
 	if err != nil {

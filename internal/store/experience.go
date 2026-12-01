@@ -102,6 +102,10 @@ evidence_ids:coalesce(CAST($evidence AS STRING[]), CAST([] AS STRING[])), payloa
 }
 
 func (s *Store) ReadExperience(r protocol.ExperienceReadRequest) (protocol.ExperienceReadResult, error) {
+	return s.readExperience(r, false)
+}
+
+func (s *Store) readExperience(r protocol.ExperienceReadRequest, forBundle bool) (protocol.ExperienceReadResult, error) {
 	var result protocol.ExperienceReadResult
 	if err := r.Validate(); err != nil {
 		return result, err
@@ -132,6 +136,6 @@ func (s *Store) ReadExperience(r protocol.ExperienceReadRequest) (protocol.Exper
 	}
 	result.EvidenceIDs = record.EvidenceIDs
 	result.Attempts, result.Assessments, result.Applications = []json.RawMessage{}, []json.RawMessage{}, []json.RawMessage{}
-	err = s.loadEpisodeHistory(r, &result)
+	err = s.loadEpisodeHistory(r, &result, forBundle)
 	return result, err
 }

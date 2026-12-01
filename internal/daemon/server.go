@@ -183,6 +183,8 @@ func (s *serverState) routes() http.Handler {
 		learningRoute{"knowledge-qualify-v1", operation(s, s.database.QualifyKnowledge)},
 		learningRoute{"knowledge-read-v1", operation(s, s.database.ReadKnowledge)},
 		learningRoute{"attempt-record-v1", operation(s, s.database.RecordAttempt)},
+		learningRoute{"application-record-v1", operation(s, s.database.RecordApplication)},
+		learningRoute{"application-read-v1", operation(s, s.database.ReadApplication)},
 		learningRoute{"outcome-assess-v1", operation(s, s.database.AssessOutcome)},
 	)
 }
@@ -196,7 +198,7 @@ type learningRoute struct {
 // capability available on this build.
 func learningAccess(name string) string {
 	switch name {
-	case "experience-read-v1", "learning-prepare-v1", "knowledge-read-v1", "task-advice-v1":
+	case "experience-read-v1", "application-read-v1", "learning-prepare-v1", "knowledge-read-v1", "task-advice-v1":
 		return "read"
 	case "evidence-record-v1", "experience-start-v1", "attempt-record-v1", "outcome-assess-v1", "learning-submit-v1",
 		"knowledge-qualify-v1", "application-record-v1", "knowledge-revise-v1", "knowledge-publish-v1", "knowledge-delete-v1":

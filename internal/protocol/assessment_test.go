@@ -136,7 +136,7 @@ func TestAssessmentResultAndVerificationAreIndependent(t *testing.T) {
 	if err := json.Unmarshal(requestBody, &input); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"effective", "independently_verified"} {
+	for _, k := range []string{"effective", "independently_verified", "effective_utility"} {
 		input[k] = true
 		b, err := json.Marshal(input)
 		if err != nil {
@@ -146,6 +146,39 @@ func TestAssessmentResultAndVerificationAreIndependent(t *testing.T) {
 			t.Fatalf("write accepted %s", k)
 		}
 		delete(input, k)
+	}
+}
+
+func TestApplicationOutcomeUtilityHasSeparateAttribution(t *testing.T) {
+	r := outcomeFixture()
+	r.TargetKind, r.TargetID = "application", "stable-application"
+	r.UtilityEvidenceIDs = []string{}
+	if err := r.Validate(); err != nil {
+		t.Fatalf("unknown utility on a successful execution: %v", err)
+	}
+	for _, utility := range []string{"helpful", "harmful", "neutral"} {
+		r.Utility = utility
+		r.UtilityAssessor = new("Operator who evaluated the applied check")
+		r.UtilityRationale = new("Compared the work required with and without the check.")
+		r.UtilityEvidenceIDs = []string{"u2", "u1"}
+		canonical, err := r.Canonical()
+		if err != nil || canonical.Utility != utility || canonical.Result != "success" ||
+			!slices.Equal(canonical.UtilityEvidenceIDs, []string{"u1", "u2"}) || !slices.Equal(canonical.Verification.EvidenceIDs, []string{"e1", "e2"}) {
+			t.Fatalf("independent %s assessment: %+v, %v", utility, canonical, err)
+		}
+		for _, edit := range []func(*OutcomeAssessRequest){
+			func(r *OutcomeAssessRequest) { r.UtilityAssessor = nil },
+			func(r *OutcomeAssessRequest) { r.UtilityRationale = nil },
+			func(r *OutcomeAssessRequest) { r.UtilityEvidenceIDs = []string{} },
+			func(r *OutcomeAssessRequest) { r.TargetKind = "experience" },
+			func(r *OutcomeAssessRequest) { r.Utility = "probably_helpful" },
+		} {
+			bad := canonical
+			edit(&bad)
+			if err := bad.Validate(); err == nil {
+				t.Fatalf("accepted unattributed or invalid utility: %+v", bad)
+			}
+		}
 	}
 }
 

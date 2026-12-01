@@ -25,6 +25,7 @@ Commands:
   record           Store a memory with its source.
   evidence         Record a sourced observation from a saved request.
   experience       Start or inspect a project task experience.
+  application      Record use of a reviewed revision and assess its utility.
   learning         Prepare evidence, submit candidates and record scoped reviews.
   knowledge        Inspect a reviewed knowledge revision.
   import           Import Markdown files from a directory.
@@ -205,7 +206,7 @@ func execute(args []string, options *options) (any, error) {
 	switch command {
 	case "help":
 		return helpText(flags), nil
-	case "evidence", "experience", "learning", "knowledge":
+	case "evidence", "experience", "learning", "knowledge", "application":
 		return learningCommand(options, flags, args)
 	case "ui":
 		return uiCommand(options, args)
@@ -595,6 +596,10 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString(overview)
 	case "experience":
 		out.WriteString("Usage: bigbrain experience start | read | attempt | outcome [flags]\n")
+	case "application":
+		out.WriteString("Usage: bigbrain application record | read | outcome [flags]\n")
+	case "application read":
+		out.WriteString("Usage: bigbrain application read --id ID | --event ID [flags]\n")
 	case "learning":
 		out.WriteString("Usage: bigbrain learning prepare | submit | review [flags]\n")
 	case "knowledge":
@@ -605,7 +610,7 @@ func helpText(flags *flag.FlagSet) string {
 		out.WriteString("Usage: bigbrain learning prepare --experience ID [--knowledge ID --expected-revision N] [flags]\n")
 	case "evidence":
 		out.WriteString("Usage: bigbrain evidence record [flags]\n")
-	case "evidence record", "experience start", "experience attempt", "experience outcome", "learning submit", "learning review":
+	case "evidence record", "experience start", "experience attempt", "experience outcome", "application record", "application outcome", "learning submit", "learning review":
 		fmt.Fprintf(&out, "Usage: bigbrain %s --request FILE [flags]\n\nKeep the exact JSON request and its key for replay. Use the same --db and project on retry.\n", flags.Name())
 	case "project":
 		out.WriteString("Usage: bigbrain project [flags] init ID\n")
@@ -645,7 +650,7 @@ func helpText(flags *flag.FlagSet) string {
 		}
 	} else if flags.Name() == "review-weight" {
 		out.WriteString("\nChoose -global for this reviewed write.\n")
-	} else if strings.HasPrefix(flags.Name(), "experience ") || strings.HasPrefix(flags.Name(), "learning ") {
+	} else if strings.HasPrefix(flags.Name(), "experience ") || strings.HasPrefix(flags.Name(), "learning ") || strings.HasPrefix(flags.Name(), "application ") {
 		out.WriteString("\nUse the configured project by default, or select --project ID.\n")
 	} else if flags.Lookup("project") != nil && !strings.HasPrefix(flags.Name(), "model ") {
 		out.WriteString("\nUse the configured project by default. Select a scope with -project ID, -current-project, or -global.\n")

@@ -1,7 +1,9 @@
 package store
 
 import (
+	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
@@ -166,4 +168,96 @@ RETURN o.result,o.supersedes_assessment_id ORDER BY o.result;`, map[string]any{"
 	requireSpikeRows(t, db, "MATCH (o:LearningOutcome {id:$id}) RETURN o.result,o.execution_id;", map[string]any{"id": lastResult.ID}, []any{"success", "run-2"})
 	requireSpikeRows(t, db, "MATCH (o:LearningOutcome {scope:$scope,target_kind:'experience',target_id:$id}) RETURN o.execution_id,o.result,o.supersedes_assessment_id ORDER BY o.execution_id;",
 		map[string]any{"scope": scope, "id": exp}, []any{"run-1", "failure", nil}, []any{"run-2", "success", nil})
+}
+
+func TestAssessmentPostApplicationEvidenceAndPartialLoss(t *testing.T) {
+	for _, removal := range []string{"invalidate", "delete"} {
+		t.Run(removal, func(t *testing.T) {
+			f := newApplicationFixture(t)
+			newAttempt := func(key string) string {
+				t.Helper()
+				att, err := f.db.RecordAttempt(protocol.AttemptRecordRequest{Scope: f.use.Scope, Key: key, ExperienceID: f.use.ExperienceID, Approach: "Run an additional validation", EvidenceIDs: []string{}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return att.ID
+			}
+			att := newAttempt("empty-attempt")
+			sibling := newAttempt("other-empty-attempt")
+			apply := f.use
+			apply.AttemptID, apply.State, apply.Key = att, "applied", "observed-use"
+			if _, err := f.db.RecordApplication(apply); err != nil {
+				t.Fatal(err)
+			}
+			const check = "Check the installed package"
+			observed := func(key, origin, group string, receipt bool) string {
+				t.Helper()
+				req := protocol.EvidenceRecordRequest{Scope: apply.Scope, Key: key, Text: key, Source: "Post-use report", Origin: origin, EvidenceGroupID: group, ObservedAt: "2026-11-30T15:20:00Z"}
+				if receipt {
+					req.CheckReceipt = &protocol.CheckReceipt{ExecutionID: "trial", CheckDescription: check, ArtifactRef: "checks/actual"}
+				}
+				ev, err := f.db.RecordEvidence(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return ev.ID
+			}
+			verified := observed("Package ran successfully", "tool_result", att, true)
+			utilityOne := observed("The first dependency check duplicated work", "user_statement", att, false)
+			utilityTwo := observed("Overlapping checks delayed the run", "tool_result", att, false)
+			siblingReport := observed("Output from another attempt", "tool_result", sibling, true)
+			out := protocol.OutcomeAssessRequest{Key: "new-observations", Scope: apply.Scope, TargetKind: "application", TargetID: apply.ApplicationID, Result: "success", ExecutionID: "trial", ObservedAt: "2026-11-30T15:30:00Z",
+				Verification: protocol.Verification{Kind: "deterministic_check", Assessor: "Runner", CheckDescription: check, EvidenceIDs: []string{verified}}, Utility: "harmful", UtilityAssessor: new("Reviewer"), UtilityRationale: new("The extra checks delayed release"),
+				UtilityEvidenceIDs: []string{utilityOne, utilityTwo}}
+			for _, dimension := range []string{"verification", "utility"} {
+				bad := out
+				if dimension == "verification" {
+					bad.Verification.EvidenceIDs = []string{siblingReport}
+				} else {
+					bad.UtilityEvidenceIDs = []string{utilityOne, siblingReport}
+				}
+				_, err := f.db.AssessOutcome(bad)
+				requireCode(t, err, "INVALID_REQUEST")
+			}
+			written, err := f.db.AssessOutcome(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := func() protocol.OutcomeReadRecord {
+				t.Helper()
+				h, err := f.db.ReadExperience(protocol.ExperienceReadRequest{Scope: apply.Scope, ID: apply.ExperienceID})
+				if err != nil || h.Truncated || len(h.Assessments) != 1 {
+					t.Fatalf("missing outcome: %+v, %v", h, err)
+				}
+				var o protocol.OutcomeReadRecord
+				if err := json.Unmarshal(h.Assessments[0], &o); err != nil {
+					t.Fatal(err)
+				}
+				return o
+			}
+			if o := read(); o.EffectiveUtility != "harmful" || !o.IndependentlyVerified {
+				t.Fatalf("live post-use sources not attributed: %+v", o)
+			}
+			change := protocol.MemoryWriteRequest{Scope: apply.Scope, Key: "withdraw", ID: utilityTwo}
+			if removal == "delete" {
+				_, err = f.db.Delete(change)
+			} else {
+				_, err = f.db.Invalidate(protocol.InvalidateRequest{MemoryWriteRequest: change, Reason: "Misattributed", Source: "Operator"})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			o := read()
+			if o.Utility != "harmful" || o.EffectiveUtility != "unknown" || !o.IndependentlyVerified || o.Result != "success" {
+				t.Fatalf("loss of one material source: %+v", o)
+			}
+			requireSpikeRows(t, f.db, "MATCH (o:LearningOutcome {id:$id}) RETURN o.original_utility_evidence_count;", map[string]any{"id": written.ID}, []any{int64(2)})
+			if removal == "delete" && slices.Contains(o.UtilityEvidenceIDs, utilityTwo) {
+				t.Fatal("erased citation survives in outcome")
+			}
+			if got, err := f.db.AssessOutcome(out); err != nil || got != (protocol.WriteResult{ID: written.ID, Replayed: true}) {
+				t.Fatalf("replay after source withdrawal: %+v, %v", got, err)
+			}
+		})
+	}
 }

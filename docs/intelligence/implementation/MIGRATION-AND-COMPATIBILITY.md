@@ -208,3 +208,9 @@ Schema v11 adds `LearningReview` and a nullable review head on the project propo
 Deleting the candidate removes unaccepted reviews and tombstones their receipts. An accepted revision retains its reviewed content, grant and receipt, and its decision loses the deleted proposal ID. Invalidating or deleting a supporting observation changes the revision's live support status. Knowledge reads can still inspect the reviewed content.
 
 [Migration fixtures](../../../internal/store/learning_migration_test.go) · [Capability matrix](../../../internal/daemon/capabilities_test.go)
+
+## Application attribution in schema v12 (BB-0077)
+
+The v9 catalog reserved application identities and events. Schema v12 enables their writers and adds a nullable original utility evidence count to each assessment. Earlier assessments keep their historical payloads and fingerprints. A project application can cite previously attached attempt evidence or a subsequent observation explicitly grouped under its attempt ID. Deletion detaches erased references. Readers compare the surviving proof with its original cardinality before reporting effective utility.
+
+A v11 writer omits application events and their assessments from episode deletion. Its schema check rejects the v12 catalog, protecting those records and their tombstones. Restore a stopped pre-upgrade backup to roll back.

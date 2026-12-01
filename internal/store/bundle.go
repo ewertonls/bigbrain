@@ -23,7 +23,7 @@ func (s *Store) prepareLearning(r protocol.LearningPrepareRequest, excludeCandid
 	if err := r.Validate(); err != nil {
 		return result, err
 	}
-	history, err := s.ReadExperience(protocol.ExperienceReadRequest{Scope: r.Scope, ID: r.ExperienceID})
+	history, err := s.readExperience(protocol.ExperienceReadRequest{Scope: r.Scope, ID: r.ExperienceID}, true)
 	if err != nil {
 		return result, err
 	}
@@ -74,6 +74,7 @@ func (s *Store) prepareLearning(r protocol.LearningPrepareRequest, excludeCandid
 			addRefs(o.UtilityEvidenceIDs)
 		}
 	}
+	records = append(records, history.Applications...)
 
 	ids := slices.Sorted(maps.Keys(refs))
 	truncated := history.Truncated

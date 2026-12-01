@@ -88,6 +88,11 @@ var migrations = [][]string{
 		"ALTER TABLE Memory ADD candidate_review_id STRING;",
 		"CREATE NODE TABLE LearningReview(id STRING, scope STRING, proposal_id STRING, previous_id STRING, decision STRING, payload STRING, recorded_at STRING, PRIMARY KEY(id));",
 	},
+	{
+		// An older writer cannot safely delete an episode owning applications.
+		// Keep the cardinality of the proof after erased source IDs are detached.
+		"ALTER TABLE LearningOutcome ADD original_utility_evidence_count INT64;",
+	},
 }
 
 func (s *Store) openSchema() error {
@@ -150,6 +155,7 @@ func (s *Store) checkSchema() error {
 		"MATCH (e:LearningExperience) RETURN e.id, e.scope, e.task_id, e.host_session_id, e.evidence_ids, e.payload, e.recorded_at LIMIT 0;",
 		"MATCH (a:LearningAttempt) RETURN a.id, a.scope, a.experience_id, a.previous_attempt_id, a.evidence_ids, a.payload, a.recorded_at LIMIT 0;",
 		"MATCH (o:LearningOutcome) RETURN o.id, o.scope, o.target_kind, o.target_id, o.execution_id, o.supersedes_assessment_id, o.result, o.verification_kind, o.verification_evidence_ids, o.utility, o.utility_evidence_ids, o.payload, o.recorded_at LIMIT 0;",
+		"MATCH (o:LearningOutcome) RETURN o.original_utility_evidence_count LIMIT 0;",
 		"MATCH (a:LearningApplication) RETURN a.id, a.scope, a.application_id, a.experience_id, a.attempt_id, a.knowledge_id, a.knowledge_revision, a.current_event_id LIMIT 0;",
 		"MATCH (e:LearningApplicationEvent) RETURN e.id, e.scope, e.application_id, e.previous_event_id, e.state, e.payload, e.recorded_at LIMIT 0;",
 		"MATCH (h:LearningHead) RETURN h.knowledge_id, h.scope, h.revision LIMIT 0;",

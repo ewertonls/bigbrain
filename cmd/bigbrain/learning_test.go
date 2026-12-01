@@ -22,6 +22,8 @@ func TestLearningCommandHelp(t *testing.T) {
 		{[]string{"--json", "help", "experience", "start"}, "experience start --request FILE"},
 		{[]string{"experience", "--json", "read", "-h"}, "experience read [flags]"},
 		{[]string{"help", "learning", "prepare"}, "learning prepare --experience ID"},
+		{[]string{"help", "application", "record"}, "application record --request FILE"},
+		{[]string{"help", "application", "outcome"}, "application outcome --request FILE"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

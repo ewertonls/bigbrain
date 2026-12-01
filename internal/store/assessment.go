@@ -107,6 +107,12 @@ func (s *Store) assessmentProof(scope, targetKind, targetID, executionID string,
 	case "experience":
 		query = cited + "(owner:LearningExperience {scope:$scope,id:$target})" + attached +
 			" UNION " + cited + "(owner:LearningAttempt {scope:$scope,experience_id:$target})" + attached
+	case "application":
+		query = cited + `(app:LearningApplication {scope:$scope,application_id:$target}),
+(event:LearningApplicationEvent {scope:$scope,application_id:$target,state:'applied'}), (owner:LearningAttempt {scope:$scope})
+WHERE event.id=app.current_event_id AND owner.id=app.attempt_id AND owner.experience_id=app.experience_id
+AND (e.id IN owner.evidence_ids OR e.evidence_group_id=owner.id)
+RETURN DISTINCT e.id,e.evidence_origin,e.check_receipt`
 	default:
 		return false, nil
 	}
@@ -178,14 +184,21 @@ func (s *Store) AssessOutcome(request protocol.OutcomeAssessRequest) (protocol.W
 		return protocol.WriteResult{}, err
 	}
 	return s.write("outcome-assess-v1", r.Scope, r.Key, "", body, func(id string) error {
-		if err := s.requireAssessmentTarget(r.Scope, r.TargetKind, r.TargetID); err != nil {
-			return err
+		if r.TargetKind != "application" {
+			if err := s.requireAssessmentTarget(r.Scope, r.TargetKind, r.TargetID); err != nil {
+				return err
+			}
 		}
 		if err := s.checkAssessmentPredecessor(r); err != nil {
 			return err
 		}
 		for _, refs := range [][]string{r.Verification.EvidenceIDs, r.UtilityEvidenceIDs} {
 			if err := s.checkOriginalEvidence(r.Scope, refs); err != nil {
+				return err
+			}
+		}
+		if r.TargetKind == "application" {
+			if err := s.checkApplicationAssessment(r); err != nil {
 				return err
 			}
 		}
@@ -203,6 +216,10 @@ func (s *Store) AssessOutcome(request protocol.OutcomeAssessRequest) (protocol.W
 			return err
 		}
 		record.Verification.EvidenceIDs, record.UtilityEvidenceIDs = []string{}, []string{}
+		var utilityCount any
+		if r.TargetKind == "application" && r.Utility != "unknown" {
+			utilityCount = int64(len(r.UtilityEvidenceIDs))
+		}
 		payload, err := protocol.CanonicalLearningJSON(record)
 		if err != nil {
 			return err
@@ -210,11 +227,12 @@ func (s *Store) AssessOutcome(request protocol.OutcomeAssessRequest) (protocol.W
 		_, err = s.query(`CREATE (:LearningOutcome {id:$id,scope:$scope,target_kind:$kind,target_id:$target,execution_id:$execution,
 supersedes_assessment_id:$previous,result:$result,verification_kind:$verification,
 verification_evidence_ids:coalesce(CAST($evidence AS STRING[]), CAST([] AS STRING[])),
-utility:$utility,utility_evidence_ids:coalesce(CAST($utilityIDs AS STRING[]), CAST([] AS STRING[])),payload:$payload,recorded_at:$at});`, map[string]any{
+utility:$utility,utility_evidence_ids:coalesce(CAST($utilityIDs AS STRING[]), CAST([] AS STRING[])),
+original_utility_evidence_count:$utilityCount,payload:$payload,recorded_at:$at});`, map[string]any{
 			"id": id, "scope": r.Scope, "kind": r.TargetKind, "target": r.TargetID, "execution": r.ExecutionID,
 			"previous": stringParameter(r.SupersedesAssessmentID), "result": r.Result, "verification": r.Verification.Kind,
 			"evidence": evidenceParameter(r.Verification.EvidenceIDs), "utility": r.Utility, "utilityIDs": evidenceParameter(r.UtilityEvidenceIDs),
-			"payload": string(payload), "at": time.Now().UTC().Format(time.RFC3339Nano),
+			"utilityCount": utilityCount, "payload": string(payload), "at": time.Now().UTC().Format(time.RFC3339Nano),
 		})
 		return err
 	})

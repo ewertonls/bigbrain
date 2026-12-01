@@ -217,3 +217,13 @@ func TestUnrecognizedCapabilityFailsClosed(t *testing.T) {
 	}}}
 	requireCode(t, client.Call(t.Context(), "new-feature-v1", nil, nil), "UNSUPPORTED_CAPABILITY")
 }
+
+func TestApplicationOutcomeRequiresApplicationSupport(t *testing.T) {
+	client := &Client{status: protocol.StatusResult{Capabilities: &protocol.Capabilities{
+		Write: []string{"outcome-assess-v1"},
+	}}}
+	report := protocol.OutcomeAssessRequest{TargetKind: "application"}
+	for _, req := range []any{report, &report} {
+		requireCode(t, client.Call(t.Context(), "outcome-assess-v1", req, nil), "UNSUPPORTED_CAPABILITY")
+	}
+}

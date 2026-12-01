@@ -571,6 +571,51 @@ bigbrain --json --db "$db" knowledge read --project demo --id "$family" --revisi
 
 The first acceptance creates revision 1 and records the grant used. Read the candidate's history to inspect a rejection, dispute or request for a narrower claim. Knowledge reads return the reviewed conditions, verification recipe and current support status. An exact replay keeps its original receipt after a policy change.
 
+### Record use of an exact revision
+
+Continue with the qualified `family` from the preceding example. A second packaging task exercises the reviewed check on a small native executable built with `cc`. Save a stable decision ID before sending the application. Each new transition gets a fresh write key and names its predecessor.
+
+```sh
+jq '.key="target-start" | .task_id="package-2" | .host_session_id="session-2" |
+  .started_at="2026-11-02T10:00:00Z" | .evidence_ids=[]' "$work/start.json" > "$work/target.json"
+target=$(bigbrain --json --db "$db" experience start --project demo \
+  --database-id "$database_id" --request "$work/target.json" | jq -er '.result.id')
+jq --arg id "$target" '.key="target-attempt" | .experience_id=$id |
+  .approach="Relocate the demo executable and check its output" | .evidence_ids=[]' \
+  "$work/try.json" > "$work/target-attempt.json"
+used_attempt=$(bigbrain --json --db "$db" experience attempt --project demo \
+  --request "$work/target-attempt.json" | jq -er '.result.id')
+jq -n --arg target "$target" --arg attempt "$used_attempt" --arg family "$family" '{
+  scope:"project:demo",key:"apply-1",application_id:"package-2-decision-1",previous_event_id:null,
+  experience_id:$target,attempt_id:$attempt,knowledge_id:$family,knowledge_revision:1,
+  state:"applied",context_fingerprint:"demo-package-2",deviation:null,
+  transition_reason:"Ran the reviewed relocation check",recorded_at:"2026-11-02T10:01:00Z"
+}' > "$work/applied.json"
+bigbrain --json --db "$db" application record --project demo \
+  --database-id "$database_id" --request "$work/applied.json"
+mkdir "$work/package"
+printf '#include <stdio.h>\nint main(void) { return puts("ready") < 0; }\n' | cc -x c - -o "$work/package/tool"
+mv "$work/package" "$work/installed"
+"$work/installed/tool" > "$work/launch.log" && test "$(cat "$work/launch.log")" = ready || exit 1
+jq --arg log "$work/launch.log" --arg attempt "$used_attempt" '.key="target-check" | .text="Relocated tool printed ready." |
+  .evidence_group_id=$attempt | .observed_at="2026-11-02T10:01:00Z" |
+  .source=$log | .check_receipt.execution_id="target-run" | .check_receipt.artifact_ref=$log' \
+  "$work/check.json" > "$work/target-check.json"
+proof=$(bigbrain --json --db "$db" evidence record --project demo \
+  --request "$work/target-check.json" | jq -er '.result.id')
+jq --arg proof "$proof" '.key="target-result" | .target_kind="application" |
+  .target_id="package-2-decision-1" | .execution_id="target-run" |
+  .result="success" | .observed_at="2026-11-02T10:02:00Z" | .verification.evidence_ids=[$proof]' \
+  "$work/outcome.json" > "$work/target-result.json"
+bigbrain --json --db "$db" application outcome --project demo \
+  --database-id "$database_id" --request "$work/target-result.json"
+bigbrain --json --db "$db" experience read --project demo --id "$target" |
+  jq -e '.result | {uses:[.applications[] | select(.current and .state=="applied")],
+    results:[.assessments[] | select(.effective) | {result,independently_verified,effective_utility}]}'
+```
+
+For a check captured after application, the runner sets its evidence group to the attempt ID returned by BigBrain. This binds the new observation to the attempt. The target run verifies the launch. Utility stays `unknown` until an assessor supplies a rationale and evidence for how using that revision helped or hurt the attempt. To record exposure first, save a `seen` request, then pass its returned event ID as `previous_event_id` on the `applied` or `skipped` request. An episode read lists each event and marks the current one for each stable decision. Count current applied decisions per episode and exact revision. Use `application read --project demo --id package-2-decision-1` for a single decision or `--event ID` for an individual receipt, including when the episode history is truncated. A retry uses the original file, scope, database and key.
+
 ## Publish a lesson and apply it in another project
 
 Review the proposal in its project's history. Supply the exact text and

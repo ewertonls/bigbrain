@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
 const episodeAttempts = "MATCH (a:LearningAttempt {scope:$scope,experience_id:$id}) "
+const episodeApplications = "MATCH (app:LearningApplication {scope:$scope,experience_id:$id}) "
+const episodeApplicationEvents = episodeApplications + "MATCH (ev:LearningApplicationEvent {scope:$scope}) WHERE ev.application_id=app.application_id "
 
 // The owning episode of an attempt assessment is derived from its scoped
 // attempt. Never use the subset of attempt rows admitted to a briefing.
@@ -17,6 +20,9 @@ const episodeOutcomes = `MATCH (o:LearningOutcome {scope:$scope})
 WHERE (o.target_kind='experience' AND o.target_id=$id)
    OR (o.target_kind='attempt' AND EXISTS {
      MATCH (a:LearningAttempt {scope:$scope,experience_id:$id}) WHERE a.id=o.target_id
+   })
+   OR (o.target_kind='application' AND EXISTS {
+     MATCH (app:LearningApplication {scope:$scope,experience_id:$id}) WHERE app.application_id=o.target_id
    }) `
 
 func storedEvidenceIDs(value any) ([]string, error) {
@@ -77,7 +83,7 @@ func (h *episodeHistory) append(dst *[]json.RawMessage, record any, evidence []s
 	return true, nil
 }
 
-func (s *Store) loadEpisodeHistory(r protocol.ExperienceReadRequest, result *protocol.ExperienceReadResult) error {
+func (s *Store) loadEpisodeHistory(r protocol.ExperienceReadRequest, result *protocol.ExperienceReadResult, forBundle bool) error {
 	var base bytes.Buffer
 	if err := protocol.Encode(&base, result, nil); err != nil {
 		return err
@@ -108,9 +114,17 @@ ORDER BY CAST(a.recorded_at AS TIMESTAMP_NS),a.id`, params, func(row []any) (boo
 	}); err != nil {
 		return err
 	}
+	assessedApplications := map[string]bool{}
 	if !result.Truncated {
-		err := s.scanEpisodeRows(episodeOutcomes+`RETURN o.payload,o.verification_evidence_ids,o.utility_evidence_ids,
-NOT EXISTS { MATCH (next:LearningOutcome {scope:$scope}) WHERE next.supersedes_assessment_id=o.id } AS effective
+		const effective = "NOT EXISTS { MATCH (next:LearningOutcome {scope:$scope}) WHERE next.supersedes_assessment_id=o.id }"
+		query := episodeOutcomes
+		effectiveColumn := effective
+		if forBundle {
+			// Previous judgments cannot consume the material snapshot's budget.
+			query += " WITH o WHERE " + effective + " "
+			effectiveColumn = "true"
+		}
+		err := s.scanEpisodeRows(query+`RETURN o.payload,o.verification_evidence_ids,o.utility_evidence_ids,`+effectiveColumn+` AS effective
 ORDER BY CAST(o.recorded_at AS TIMESTAMP_NS),o.id`, params, func(row []any) (bool, error) {
 			var o protocol.OutcomeReadRecord
 			payload, ok := row[0].(string)
@@ -120,6 +134,9 @@ ORDER BY CAST(o.recorded_at AS TIMESTAMP_NS),o.id`, params, func(row []any) (boo
 			}
 			if err := json.Unmarshal([]byte(payload), &o.OutcomeRecord); err != nil {
 				return false, err
+			}
+			if o.Scope != r.Scope {
+				return false, errors.New("invalid assessment ownership")
 			}
 			var err error
 			o.Verification.EvidenceIDs, err = storedEvidenceIDs(row[1])
@@ -137,14 +154,73 @@ ORDER BY CAST(o.recorded_at AS TIMESTAMP_NS),o.id`, params, func(row []any) (boo
 					return false, err
 				}
 			}
+			if o.TargetKind == "application" {
+				o.EffectiveUtility = "unknown"
+				if effective && o.Utility != "unknown" && len(o.UtilityEvidenceIDs) > 0 {
+					supported, err := s.currentUtilitySupported(o)
+					if err != nil {
+						return false, err
+					}
+					if supported {
+						o.EffectiveUtility = o.Utility
+					}
+				}
+				if forBundle && effective {
+					assessedApplications[o.TargetID] = true
+				}
+			}
 			return h.append(&result.Assessments, o, append(slices.Clone(o.Verification.EvidenceIDs), o.UtilityEvidenceIDs...))
 		})
 		if err != nil {
 			return err
 		}
 	}
+	if !result.Truncated && (!forBundle || len(assessedApplications) > 0) {
+		query := episodeApplicationEvents
+		if forBundle {
+			// Incidental exposures do not consume space in the material snapshot.
+			query += " AND ev.id=app.current_event_id AND app.application_id IN CAST($assessed AS STRING[]) "
+			params["assessed"] = slices.Sorted(maps.Keys(assessedApplications))
+		}
+		err := s.scanEpisodeRows(query+`RETURN ev.payload, ev.id=app.current_event_id AS current
+ORDER BY CAST(ev.recorded_at AS TIMESTAMP_NS),ev.previous_event_id IS NOT NULL,ev.id`, params, func(row []any) (bool, error) {
+			var event protocol.ApplicationReadRecord
+			payload, ok := row[0].(string)
+			current, valid := row[1].(bool)
+			if !ok || !valid {
+				return false, errors.New("invalid stored application event")
+			}
+			if err := json.Unmarshal([]byte(payload), &event.ApplicationRecord); err != nil {
+				return false, err
+			}
+			if event.Scope != r.Scope || event.ExperienceID != r.ID {
+				return false, errors.New("invalid application event ownership")
+			}
+			event.Current = current
+			if forBundle {
+				delete(assessedApplications, event.ApplicationID)
+			}
+			return h.append(&result.Applications, event, nil)
+		})
+		if err != nil {
+			return err
+		}
+		if forBundle && len(assessedApplications) > 0 {
+			result.Truncated = true
+		}
+	}
 	slices.Sort(result.EvidenceIDs)
 	return nil
+}
+
+// Only application assessments carry a v12 source count. After DETACH the
+// surviving IDs alone cannot distinguish a complete from a partial proof.
+func (s *Store) currentUtilitySupported(o protocol.OutcomeReadRecord) (bool, error) {
+	rows, err := s.query(`MATCH (o:LearningOutcome {scope:$scope,id:$id,target_kind:'application'}) RETURN o.original_utility_evidence_count;`, map[string]any{"scope": o.Scope, "id": o.ID})
+	if err != nil || len(rows) != 1 || rows[0][0] != int64(len(o.UtilityEvidenceIDs)) {
+		return false, err
+	}
+	return s.applicationUtilitySupported(o.Scope, o.TargetID, o.UtilityEvidenceIDs)
 }
 
 func (s *Store) scanEpisodeRows(query string, params map[string]any, admit func([]any) (bool, error)) error {

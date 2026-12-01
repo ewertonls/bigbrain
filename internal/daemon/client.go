@@ -109,6 +109,21 @@ func (c *Client) Call(ctx context.Context, op string, request, result any) error
 	if strings.HasSuffix(op, "-v1") && !supportsLearning(c.status.Capabilities, op) {
 		return protocol.NewError("UNSUPPORTED_CAPABILITY", fmt.Sprintf("Operation %s is unavailable. Upgrade BigBrain and restart the selected daemon. Retry with the saved request and key.", op))
 	}
+	// Earlier daemons advertised assessment of experiences and attempts only.
+	if op == "outcome-assess-v1" && !supportsLearning(c.status.Capabilities, "application-record-v1") {
+		var kind string
+		switch r := request.(type) {
+		case *protocol.OutcomeAssessRequest:
+			if r != nil {
+				kind = r.TargetKind
+			}
+		case protocol.OutcomeAssessRequest:
+			kind = r.TargetKind
+		}
+		if kind == "application" {
+			return protocol.NewError("UNSUPPORTED_CAPABILITY", "Application assessments require application-record-v1. Upgrade BigBrain and restart the selected daemon. Retry with the saved request and key.")
+		}
+	}
 	var body io.Reader
 	if request != nil {
 		data, err := json.Marshal(request)

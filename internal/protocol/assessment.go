@@ -63,12 +63,13 @@ type OutcomeRecord struct {
 	UtilityRationale       *string      `json:"utility_rationale"`
 }
 
-// Effective and IndependentlyVerified are read-time conclusions. Neither is
-// part of the original assessment or its retry identity.
+// Read-time conclusions stay separate from the original assessment and its
+// retry identity. EffectiveUtility is reported only for application targets.
 type OutcomeReadRecord struct {
 	OutcomeRecord
-	Effective             bool `json:"effective"`
-	IndependentlyVerified bool `json:"independently_verified"`
+	Effective             bool   `json:"effective"`
+	IndependentlyVerified bool   `json:"independently_verified"`
+	EffectiveUtility      string `json:"effective_utility,omitempty"`
 }
 
 func (r AttemptRecordRequest) Validate() error {
@@ -127,8 +128,8 @@ func (r OutcomeAssessRequest) Canonical() (OutcomeAssessRequest, error) {
 	if err := validateProjectScope(r.Scope); err != nil {
 		return r, err
 	}
-	if r.TargetKind != "experience" && r.TargetKind != "attempt" {
-		return r, NewError("INVALID_REQUEST", "Choose an experience or attempt as the assessment target.")
+	if r.TargetKind != "experience" && r.TargetKind != "attempt" && r.TargetKind != "application" {
+		return r, NewError("INVALID_REQUEST", "Choose an experience, attempt or application as the assessment target.")
 	}
 	if !validText(r.Key, 256) || !validText(r.TargetID, 256) || !validText(r.ExecutionID, 256) ||
 		r.SupersedesAssessmentID != nil && !validText(*r.SupersedesAssessmentID, 256) {
@@ -139,8 +140,17 @@ func (r OutcomeAssessRequest) Canonical() (OutcomeAssessRequest, error) {
 	default:
 		return r, NewError("INVALID_REQUEST", "Choose success, failure, partial, unknown or blocked for the observed result.")
 	}
-	if r.Utility != "unknown" {
-		return r, NewError("INVALID_REQUEST", "Experience and attempt assessments require unknown application utility.")
+	switch r.Utility {
+	case "unknown":
+	case "helpful", "harmful", "neutral":
+		if r.TargetKind != "application" {
+			return r, NewError("INVALID_REQUEST", "Experience and attempt assessments require unknown application utility.")
+		}
+		if r.UtilityAssessor == nil || r.UtilityRationale == nil || len(r.UtilityEvidenceIDs) == 0 {
+			return r, NewError("INVALID_REQUEST", "Assessed application utility requires its own assessor, rationale and supporting evidence.")
+		}
+	default:
+		return r, NewError("INVALID_REQUEST", "Choose helpful, harmful, neutral or unknown for application utility.")
 	}
 	if r.UtilityAssessor != nil && !validText(*r.UtilityAssessor, 256) ||
 		r.UtilityRationale != nil && (!validLearningText(*r.UtilityRationale) || utf8.RuneCountInString(*r.UtilityRationale) > 4000) {

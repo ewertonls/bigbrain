@@ -9,7 +9,7 @@ import (
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
 
-func verifyAssistedQualification(c cli, candidate, snapshot, source string) {
+func verifyAssistedQualification(c cli, faultBinary, candidate, snapshot, source string) {
 	r := protocol.KnowledgeQualifyRequest{
 		Key: "qualify", Scope: "project:A", ProposalID: candidate, SourceSnapshot: snapshot,
 		Decision: "accept", Rationale: "The recovered run directly checked the packaged resource.",
@@ -33,6 +33,7 @@ func verifyAssistedQualification(c cli, candidate, snapshot, source string) {
 	exact := decode[protocol.KnowledgeReadResult](c.run(append(read, "--revision", "1")...))
 	require(bytes.Equal(exact.Review, knowledge.Review), "explicit revision returned a different review")
 	expectError(c.run("knowledge", "read", "--project", "B", "--include-global", "--id", family), "NOT_FOUND")
+	verifyApplications(c, faultBinary, family)
 	check(os.WriteFile(policy, []byte(`{"policy_version":"revoked","grants":[]}`), 0600))
 	replay := write(c, args...)
 	require(replay.ID == family && replay.Replayed, "revoking a grant lost its prior committed receipt")
