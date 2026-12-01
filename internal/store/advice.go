@@ -151,12 +151,15 @@ func (s *Store) gateAdvice(r protocol.TaskAdviceRequest, k protocol.KnowledgeRea
 		item.Reasons = []string{"CONTEXT_MISMATCH"}
 		return false, nil
 	}
-	ids, partial, err := s.adviceConflicts(v, r.Context, r.IncludeGlobal, limit)
+	pairs, partial, err := s.adviceConflicts(v, r.Context, r.IncludeGlobal, limit)
 	if err != nil {
 		return false, err
 	}
-	if partial || len(ids) > 0 {
-		item.ConflictIDs = ids
+	if partial || len(pairs) > 0 {
+		item.Conflicts = pairs
+		for _, pair := range pairs {
+			item.ConflictIDs = append(item.ConflictIDs, pair.ReviewID)
+		}
 		item.Reasons = []string{"CONFLICT_UNRESOLVED"}
 		if partial {
 			item.Reasons = append(item.Reasons, "CANDIDATE_BUDGET_EXHAUSTED")

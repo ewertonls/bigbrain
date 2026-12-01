@@ -32,7 +32,12 @@ func reconcileConflictFixture(t *testing.T, db *Store, scope, tag, left, right, 
 
 func requireAdviceConflicts(t *testing.T, db *Store, rev protocol.KnowledgeRevision, includeGlobal bool, budget int, exhausted bool, ids ...string) {
 	t.Helper()
-	got, more, err := db.adviceConflicts(rev, protocol.TaskContext{"language": "go"}, includeGlobal, budget)
+	pairs, more, err := db.adviceConflicts(rev, protocol.TaskContext{"language": "go"}, includeGlobal, budget)
+	var got []string
+	for _, p := range pairs {
+		got = append(got, p.ReviewID)
+	}
+	got = slices.Compact(got)
 	slices.Sort(ids)
 	if err != nil || more != exhausted || !slices.Equal(got, ids) {
 		t.Fatalf("family %s with budget %d returned conflicts %v, exhausted=%v, err=%v; want %v, exhausted=%v", rev.KnowledgeID, budget, got, more, err, ids, exhausted)
@@ -96,7 +101,7 @@ func TestAdviceConflictExpandsAcrossQualifiedFamilies(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids, more, err := q.db.adviceConflicts(first, nil, false, 8)
-	if err != nil || more || !slices.Contains(ids, surviving) {
+	if err != nil || more || !slices.ContainsFunc(ids, func(p protocol.AdviceConflict) bool { return p.ReviewID == surviving }) {
 		t.Fatalf("retained support dispute: %v, %v", ids, err)
 	}
 }
@@ -124,4 +129,18 @@ func TestAdviceConflictBudgetOnlyIncludesVisibleRelevantPairs(t *testing.T) {
 	requireAdviceConflicts(t, q.db, rev, false, 2, true)
 	requireAdviceConflicts(t, q.db, rev, false, 3, false)
 	requireAdviceConflicts(t, q.db, rev, true, 4, false, cross)
+}
+
+func TestAdviceWithholdsIncompleteImportedReviewAsAUnit(t *testing.T) {
+	q := newQualificationFixture(t, nil)
+	rev := acceptConflictFixture(t, q, q.review)
+	counter := candidateEvidenceForTest(t, q.db, "Counterexample", "tool_result")
+	extra := candidateEvidenceForTest(t, q.db, "Second counterexample", "tool_result")
+	id := reconcileConflictFixture(t, q.db, rev.Scope, "ambiguous", q.source, counter, "supersedes", "supporting", false)
+	spikeQuery(t, q.db, `MATCH (r:Memory {id:$review}),(e:Memory {id:$extra}) CREATE (r)-[:Evidence {kind:'contrary_claim',scope:$scope}]->(e);`, map[string]any{"review": id, "extra": extra, "scope": rev.Scope})
+	requireAdviceConflicts(t, q.db, rev, false, 1, true)
+	pairs, more, err := q.db.adviceConflicts(rev, nil, false, 2)
+	if err != nil || more || len(pairs) != 2 || pairs[0].SupportingID != q.source || pairs[1].SupportingID != q.source || pairs[0].ContraryID == pairs[1].ContraryID {
+		t.Fatalf("incomplete ambiguous review: %+v %v %v", pairs, more, err)
+	}
 }

@@ -2,7 +2,7 @@
 kadai: task
 id: "BB-0080"
 title: "Render bounded advice and actionable reasons to abstain"
-status: "todo"
+status: "done"
 parent: BB-0061
 depends_on: [BB-0078, BB-0040]
 ---
@@ -41,3 +41,21 @@ Existing checks to extend · [plugin_test.go](../../cmd/bigbrain/plugin_test.go)
 [Design scenarios E07, E08, E19](../../docs/intelligence/evals/SCENARIOS.json). [Briefing and byte budget](../../docs/intelligence/implementation/RETRIEVAL-AND-APPLICABILITY.md#byte-budget-behavior) · [Feature contracts](../../docs/intelligence/product/FEATURES.md).
 
 [CLI and review workflow](../../docs/intelligence/implementation/INTEGRATION-AND-UX.md#4-task-briefing-flow).
+
+<!-- kadai:log:start -->
+
+## Log
+
+### 2026-11-30T23:01:39-03:00
+
+BB-0078 already preserves full conditions and a 12-byte minimum. This slice adds per-item text/source caps, an actionable next check, complete visible reconciliation endpoints, measurable omissions and coverage status; native CLI checks must compare actual bytes and unchanged emission/usage state.
+
+### 2026-11-30T23:04:16-03:00
+
+Native protocol/store race x3 and go vet passed. Tested exactly 1,200 bytes of action and verification, 350-byte Unicode source cap, one byte below an indivisible conflict, and INCOMPLETE versus completed search. The renderer reserves space for visible omission reasons and returns their minimum byte count. E2E checks compare plain bytes against JSON and the prior activity/recall receipts.
+
+### 2026-11-30T23:05:08-03:00
+
+Final review covered malformed multi-claim imports truncated by the conflict scan; the entire partial review is withheld. Native exact fit, one byte short, impossible skeleton, unchanged real recall/activity receipts, Blink Portuguese paraphrase, make test test-experience test-integration, vet and focused protocol/store race x3 passed on macOS arm64.
+
+<!-- kadai:log:end -->

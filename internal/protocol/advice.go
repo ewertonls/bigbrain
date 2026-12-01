@@ -10,11 +10,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
 	MaxAdviceContentBytes = 8192
 	MaxAdviceItems        = 5
+	maxAdviceTextBytes    = 1200
+	maxAdviceSourceBytes  = 350
 )
 
 type TaskAdviceRequest struct {
@@ -45,23 +48,33 @@ func (r TaskAdviceRequest) Validate() error {
 	return err
 }
 
+type AdviceConflict struct {
+	ReviewID     string `json:"review_id"`
+	SupportingID string `json:"supporting_id"`
+	ContraryID   string `json:"contrary_id"`
+}
+
 type AdviceItem struct {
-	KnowledgeID        string      `json:"knowledge_id"`
-	Revision           int64       `json:"revision"`
-	Scope              string      `json:"scope"`
-	KnowledgeKind      string      `json:"knowledge_kind"`
-	Statement          string      `json:"statement,omitempty"`
-	ApprovedSource     string      `json:"approved_source,omitempty"`
-	AppliesWhen        Condition   `json:"applies_when,omitzero"`
-	ExcludedWhen       []Condition `json:"excluded_when,omitzero"`
-	VerificationRecipe []string    `json:"verification_recipe,omitempty"`
-	Disposition        string      `json:"disposition"`
-	Reasons            []string    `json:"reasons"`
-	MissingFields      []string    `json:"missing_fields,omitempty"`
-	ConflictIDs        []string    `json:"conflict_ids,omitempty"`
+	KnowledgeID        string           `json:"knowledge_id"`
+	Revision           int64            `json:"revision"`
+	Scope              string           `json:"scope"`
+	KnowledgeKind      string           `json:"knowledge_kind"`
+	Statement          string           `json:"statement,omitempty"`
+	ApprovedSource     string           `json:"approved_source,omitempty"`
+	AppliesWhen        Condition        `json:"applies_when,omitzero"`
+	ExcludedWhen       []Condition      `json:"excluded_when,omitzero"`
+	VerificationRecipe []string         `json:"verification_recipe,omitempty"`
+	Disposition        string           `json:"disposition"`
+	Reasons            []string         `json:"reasons"`
+	MissingFields      []string         `json:"missing_fields,omitempty"`
+	ConflictIDs        []string         `json:"conflict_ids,omitempty"`
+	Conflicts          []AdviceConflict `json:"conflicts,omitempty"`
+	NextCheck          string           `json:"next_check,omitempty"`
 }
 
 type TaskAdviceResult struct {
+	CoverageState      string       `json:"coverage_state"`
+	OmittedItems       int          `json:"omitted_items"`
 	Items              []AdviceItem `json:"items"`
 	Content            string       `json:"content"`
 	ContentBytes       int          `json:"content_bytes"`
@@ -120,25 +133,119 @@ func BuildTaskAdvice(r TaskAdviceRequest, items []AdviceItem, reasons []string) 
 	if !adviceValuesFit(MaxLearningResponseBytes, reasons) {
 		return out, errors.New("advice reasons exceed the response limit")
 	}
+	for _, reason := range reasons {
+		if !validText(reason, 256) || strings.ContainsAny(reason, "\r\n") {
+			return out, errors.New("invalid advice reason code")
+		}
+	}
+	out.Reasons = sortedAdviceValues(reasons)
+	hasVisible := slices.ContainsFunc(items, func(it AdviceItem) bool { return it.Scope == r.Scope || r.IncludeGlobal && it.Scope == "global" })
+	if !hasVisible && len(out.Reasons) == 0 {
+		out.Reasons = []string{"NO_APPLICABLE_KNOWLEDGE"}
+	}
+	// First reserve the known reasons. If any visible unit does not fit,
+	// reserve the omission reason as well and refill with complete units.
+	for {
+		note := ""
+		if len(out.Reasons) > 0 {
+			note = "\nReasons: " + strings.Join(out.Reasons, ", ")
+		}
+		if r.MaxContentBytes < len(minimum)+len(note) {
+			// The compact empty skeleton already describes a completed no-match.
+			if len(out.Reasons) == 1 && out.Reasons[0] == "NO_APPLICABLE_KNOWLEDGE" {
+				note = ""
+			} else {
+				return TaskAdviceResult{}, NewError("BUDGET_TOO_SMALL", fmt.Sprintf("The minimum briefing with its reasons needs %d UTF-8 bytes.", len(minimum)+len(note)))
+			}
+		}
+		packed, err := packAdviceItems(r, items, r.MaxContentBytes-len(note))
+		if err != nil {
+			return TaskAdviceResult{}, err
+		}
+		out.Items, out.Content, out.OmittedItems = packed.Items, packed.Content, packed.OmittedItems
+		if len(packed.Reasons) > 0 {
+			combined := sortedAdviceValues(append(slices.Clone(out.Reasons), packed.Reasons...))
+			if !slices.Equal(combined, out.Reasons) {
+				out.Reasons = combined
+				continue
+			}
+		}
+		if out.Content == "" {
+			out.Content = minimum
+		}
+		out.Content += note
+		break
+	}
+	switch {
+	case slices.Contains(out.Reasons, "CANDIDATE_BUDGET_EXHAUSTED"):
+		out.CoverageState = "INCOMPLETE"
+	case slices.Contains(out.Reasons, "NO_APPLICABLE_KNOWLEDGE"):
+		out.CoverageState = "NO_APPLICABLE"
+	default:
+		out.CoverageState = "MATCHED"
+	}
+	out.ContentBytes = len(out.Content)
+	var err error
+	out.ContextFingerprint, err = adviceFingerprint(r, out.Items)
+	if err != nil {
+		return TaskAdviceResult{}, err
+	}
+	// Both the projected items and diagnostics now fit a bounded text packet.
+	var frame bytes.Buffer
+	if err := Encode(&frame, out, nil); err != nil {
+		return TaskAdviceResult{}, err
+	}
+	if frame.Len() > MaxLearningResponseBytes {
+		return TaskAdviceResult{}, errors.New("advice response exceeds its encoded limit")
+	}
+	return out, nil
+}
+
+func packAdviceItems(r TaskAdviceRequest, items []AdviceItem, limit int) (TaskAdviceResult, error) {
+	var out TaskAdviceResult
 	out.Items = []AdviceItem{}
-	out.Reasons = slices.Clone(reasons)
-	omitted := false
+	omit := func(item AdviceItem) {
+		out.OmittedItems++
+		if out.OmittedItems == 1 {
+			out.Reasons = append(out.Reasons, "BUDGET_EXCLUDED")
+		}
+		if slices.Contains(item.Reasons, "CONFLICT_UNRESOLVED") && !slices.Contains(out.Reasons, "CONFLICT_UNRESOLVED") {
+			out.Reasons = append(out.Reasons, "CONFLICT_UNRESOLVED")
+		}
+	}
 	for _, item := range items {
 		if item.Scope != r.Scope && !(r.IncludeGlobal && item.Scope == "global") {
 			continue
 		}
 		if len(out.Items) == r.MaxItems {
-			omitted = true
-			break
+			omit(item)
+			continue
 		}
 		if item.Disposition != "recommended" && item.KnowledgeKind != "lesson" && item.KnowledgeKind != "warning" {
 			item.KnowledgeKind = "unknown"
 		}
-		remaining := r.MaxContentBytes - len(out.Content)
+		if item.Disposition == "recommended" {
+			textBytes := len(item.Statement)
+			for _, step := range item.VerificationRecipe {
+				textBytes += len(step)
+			}
+			if textBytes > maxAdviceTextBytes {
+				omit(item)
+				continue
+			}
+			if len(item.ApprovedSource) > maxAdviceSourceBytes {
+				n := maxAdviceSourceBytes - len("…")
+				for !utf8.RuneStart(item.ApprovedSource[n]) {
+					n--
+				}
+				item.ApprovedSource = item.ApprovedSource[:n] + "…"
+			}
+		}
+		remaining := limit - len(out.Content)
 		if !adviceValuesFit(remaining, []string{item.Scope, item.KnowledgeID, item.KnowledgeKind, item.Disposition},
 			item.Reasons, item.MissingFields, item.ConflictIDs) ||
 			item.Disposition == "recommended" && !adviceValuesFit(remaining, []string{item.Statement, item.ApprovedSource}, item.VerificationRecipe) {
-			omitted = true
+			omit(item)
 			continue
 		}
 		item.Reasons = sortedAdviceValues(item.Reasons)
@@ -149,66 +256,18 @@ func BuildTaskAdvice(r TaskAdviceRequest, items []AdviceItem, reasons []string) 
 			return TaskAdviceResult{}, err
 		}
 		if block == "" {
-			omitted = true
+			omit(item)
 			continue
 		}
 		if out.Content != "" {
 			block = "\n\n" + block
 		}
-		if len(out.Content)+len(block) > r.MaxContentBytes {
-			omitted = true
+		if len(out.Content)+len(block) > limit {
+			omit(item)
 			continue
 		}
 		out.Items = append(out.Items, item)
 		out.Content += block
-	}
-	if omitted {
-		out.Reasons = append(out.Reasons, "BUDGET_EXCLUDED")
-	}
-	if out.Content == "" {
-		out.Content = minimum
-		if len(out.Reasons) == 0 {
-			out.Reasons = []string{"NO_APPLICABLE_KNOWLEDGE"}
-		}
-	}
-	out.Reasons = sortedAdviceValues(out.Reasons)
-	if len(out.Reasons) > 0 && adviceValuesFit(r.MaxContentBytes-len(out.Content), out.Reasons) {
-		note := "\nReasons: " + strings.Join(out.Reasons, ", ")
-		if len(out.Content)+len(note) <= r.MaxContentBytes {
-			out.Content += note
-		}
-	}
-	out.ContentBytes = len(out.Content)
-	var err error
-	out.ContextFingerprint, err = adviceFingerprint(r, out.Items)
-	if err != nil {
-		return TaskAdviceResult{}, err
-	}
-	// Items have already fit inside a rendered block. Top-level reason codes
-	// are separate diagnostics and need not fit in the human-readable text.
-	// Size the remaining JSON array before allocating the complete envelope.
-	frameResult := out
-	frameResult.Reasons = []string{}
-	var frame bytes.Buffer
-	if err := Encode(&frame, frameResult, nil); err != nil {
-		return TaskAdviceResult{}, err
-	}
-	encodedBytes := frame.Len()
-	for i, reason := range out.Reasons {
-		if !validText(reason, 256) {
-			return TaskAdviceResult{}, errors.New("invalid advice reason code")
-		}
-		b, err := json.Marshal(reason)
-		if err != nil {
-			return TaskAdviceResult{}, err
-		}
-		encodedBytes += len(b)
-		if i > 0 {
-			encodedBytes++
-		}
-	}
-	if encodedBytes > MaxLearningResponseBytes {
-		return TaskAdviceResult{}, errors.New("advice response exceeds its encoded limit")
 	}
 	return out, nil
 }
@@ -220,6 +279,7 @@ func adviceFingerprint(r TaskAdviceRequest, items []AdviceItem) (string, error) 
 		Scope, KnowledgeID, Disposition     string
 		Revision                            int64
 		Reasons, MissingFields, ConflictIDs []string
+		Conflicts                           []AdviceConflict `json:",omitempty"`
 	}
 	selected := make([]selection, 0, len(items))
 	for _, item := range items {
@@ -227,7 +287,7 @@ func adviceFingerprint(r TaskAdviceRequest, items []AdviceItem) (string, error) 
 			return reason == "RETRIEVAL_FALLBACK" || reason == "CANDIDATE_BUDGET_EXHAUSTED" || reason == "BUDGET_EXCLUDED"
 		})
 		selected = append(selected, selection{item.Scope, item.KnowledgeID, item.Disposition, item.Revision,
-			reasons, item.MissingFields, item.ConflictIDs})
+			reasons, item.MissingFields, item.ConflictIDs, item.Conflicts})
 	}
 	slices.SortFunc(selected, func(a, b selection) int {
 		return cmp.Or(cmp.Compare(a.Scope, b.Scope), cmp.Compare(a.KnowledgeID, b.KnowledgeID), cmp.Compare(a.Revision, b.Revision))
@@ -303,7 +363,7 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&b, "\n%s\nApplies when: %s\nExcluded when: %s\nVerify: %s\nSource: %q",
+		fmt.Fprintf(&b, "\n%q\nApplies when: %s\nExcluded when: %s\nVerify: %s\nSource: %q",
 			item.Statement, applies, excluded, checks, item.ApprovedSource)
 	case "conditional", "withheld":
 		// Deliver the gap or conflict without copying imperative source text
@@ -319,8 +379,27 @@ func renderAdviceItem(item *AdviceItem, context TaskContext, budget int) (string
 	if len(item.MissingFields) != 0 {
 		fmt.Fprintf(&b, "\nMissing context: %s", strings.Join(item.MissingFields, ", "))
 	}
-	if len(item.ConflictIDs) != 0 {
+	if len(item.Conflicts) > 0 {
+		for _, pair := range item.Conflicts {
+			fmt.Fprintf(&b, "\nReview %q: supporting %q, contrary %q", pair.ReviewID, pair.SupportingID, pair.ContraryID)
+		}
+	} else if len(item.ConflictIDs) > 0 {
 		fmt.Fprintf(&b, "\nConflicts: %s", strings.Join(item.ConflictIDs, ", "))
+	}
+	switch {
+	case len(item.MissingFields) > 0:
+		item.NextCheck = "Verify the missing task facts and request advice again."
+	case slices.Contains(item.Reasons, "CONFLICT_UNRESOLVED"):
+		item.NextCheck = "Inspect the visible review and resolve the competing claims before using this revision."
+	case slices.Contains(item.Reasons, "EVIDENCE_STALE"):
+		item.NextCheck = "Review the current source evidence before using this revision."
+	case slices.Contains(item.Reasons, "CONTEXT_MISMATCH"):
+		item.NextCheck = "Check the target against this revision’s conditions."
+	case slices.Contains(item.Reasons, "LEGACY_UNQUALIFIED"):
+		item.NextCheck = "Obtain an attributed review of the evidence and conditions."
+	}
+	if item.NextCheck != "" {
+		fmt.Fprintf(&b, "\nNext check: %s", item.NextCheck)
 	}
 	return b.String(), nil
 }

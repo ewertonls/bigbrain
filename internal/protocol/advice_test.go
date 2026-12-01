@@ -235,3 +235,47 @@ func TestAdviceBoundsLargeConditionAndEncodedReasonArray(t *testing.T) {
 		t.Fatal("accepted a success envelope exceeding one MiB after JSON escaping")
 	}
 }
+
+func TestAdviceBudgetPreservesHazardsSourcesAndConflictPairs(t *testing.T) {
+	r, hazard := adviceFixture(), reviewedAdvice()
+	hazard.VerificationRecipe = []string{"確認🚀"}
+	hazard.Statement = strings.Repeat("x", 1200-len(hazard.VerificationRecipe[0])-len("não 🚫")) + "não 🚫"
+	hazard.ApprovedSource = strings.Repeat("源", 140)
+	build := func(item AdviceItem) TaskAdviceResult {
+		t.Helper()
+		got, err := BuildTaskAdvice(r, []AdviceItem{item}, nil)
+		if err != nil || got.ContentBytes != len(got.Content) || got.ContentBytes > r.MaxContentBytes || !utf8.ValidString(got.Content) {
+			t.Fatalf("invalid packet at %d bytes: %+v %v", r.MaxContentBytes, got, err)
+		}
+		return got
+	}
+	exact := build(hazard)
+	if len(exact.Items) != 1 || !strings.Contains(exact.Content, "não 🚫") || !strings.Contains(exact.Content, "darwin") || exact.Items[0].ApprovedSource != strings.Repeat("源", 115)+"…" {
+		t.Fatalf("lost multibyte hazard, exclusion or attribution: %+v", exact)
+	}
+	hazard.Statement += "!"
+	if got := build(hazard); got.OmittedItems != 1 || len(got.Items) != 0 || !strings.Contains(got.Content, "BUDGET_EXCLUDED") {
+		t.Fatalf("1,201 content bytes reached the packet: %+v", got)
+	}
+	item := reviewedAdvice()
+	item.Disposition = "withheld"
+	item.Reasons = []string{"CONFLICT_UNRESOLVED"}
+	item.Conflicts = []AdviceConflict{{ReviewID: "review", SupportingID: "esquerda", ContraryID: "反対"}}
+	item.ConflictIDs = []string{"review"}
+	full := build(item)
+	r.MaxContentBytes = full.ContentBytes
+	fit := build(item)
+	if len(fit.Items) != 1 || fit.Content != full.Content || fit.Items[0].NextCheck == "" || !strings.Contains(fit.Content, "esquerda") || !strings.Contains(fit.Content, "反対") {
+		t.Fatal("pair or check did not survive exact fit")
+	}
+	r.MaxContentBytes--
+	short := build(item)
+	if len(short.Items) != 0 || short.OmittedItems != 1 || strings.Contains(short.Content, "esquerda") || strings.Contains(short.Content, "反対") || !strings.Contains(short.Content, "CONFLICT_UNRESOLVED") || !strings.Contains(short.Content, "BUDGET_EXCLUDED") {
+		t.Fatalf("partial or unexplained pair: %+v", short)
+	}
+	r.MaxContentBytes = MaxAdviceContentBytes
+	gap, err := BuildTaskAdvice(r, nil, []string{"CANDIDATE_BUDGET_EXHAUSTED"})
+	if err != nil || gap.CoverageState != "INCOMPLETE" || slices.Contains(gap.Reasons, "NO_APPLICABLE_KNOWLEDGE") {
+		t.Fatalf("incomplete search: %+v %v", gap, err)
+	}
+}

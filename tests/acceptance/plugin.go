@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ewertonls/bigbrain/internal/protocol"
 	"golang.org/x/sys/unix"
 )
 
@@ -103,6 +104,26 @@ func verifyReviewedHandoff(c cli) {
 		require(!bytes.Contains(data, []byte(private)), "activity retained private content")
 	}
 
+	// Freeze the last real emission. Repeated advice reads must leave both the
+	// session receipt and the project activity sequence byte-identical.
+	recalls, err := filepath.Glob(filepath.Join(c.db+"-state", "recall-*.json"))
+	check(err)
+	require(len(recalls) > 0, "missing recall state before advice")
+	state := map[string][]byte{}
+	for _, path := range append(recalls, files[0]) {
+		state[path], err = os.ReadFile(path)
+		check(err)
+	}
+	briefing := protocol.TaskAdviceRequest{Scope: "project:A", TaskID: "review", Goal: "Inspect transport", Context: protocol.TaskContext{}, ContextOrigins: map[string]protocol.ContextOrigin{}, MaxContentBytes: 8192, MaxItems: 5}
+	taskFile := saveLearningRequest(c.db+"-briefing.json", briefing)
+	for range 2 {
+		decode[protocol.TaskAdviceResult](c.run("advise", "--project", "A", "--task", taskFile))
+	}
+	for path, before := range state {
+		after, err := os.ReadFile(path)
+		check(err)
+		require(bytes.Equal(before, after), "advice changed prior emission state")
+	}
 	// Delay startup on either side of its delivery decision in a new session.
 	path := files[0]
 	startup := func() string { return hook("deadline-session", "SessionStart", "startup") }

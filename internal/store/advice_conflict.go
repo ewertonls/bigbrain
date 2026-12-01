@@ -12,7 +12,7 @@ import (
 // reached through its proposal, its required sources, or the contrary
 // observations recorded with the proposal. These identities are independent
 // of the ranked page that led to this revision.
-func (s *Store) adviceConflicts(rev protocol.KnowledgeRevision, _ protocol.TaskContext, includeGlobal bool, limit int) ([]string, bool, error) {
+func (s *Store) adviceConflicts(rev protocol.KnowledgeRevision, _ protocol.TaskContext, includeGlobal bool, limit int) ([]protocol.AdviceConflict, bool, error) {
 	params := map[string]any{"scope": rev.Scope, "family": rev.KnowledgeID, "ordinal": rev.Revision}
 	rows, err := s.query(`MATCH (v:LearningRevision {scope:$scope,knowledge_id:$family,revision:$ordinal})
 OPTIONAL MATCH (approval:LearningReview {scope:$scope,decision:'accept'}) WHERE approval.id=v.id
@@ -71,33 +71,36 @@ RETURN DISTINCT r.id,r.review_outcome,r.review_superseding_side,a.id,b.id ORDER 
 		return nil, false, err
 	}
 	exhausted := len(rows) > budget
-	conflicts := map[string]bool{}
-	lastID := ""
-	for _, row := range rows[:min(len(rows), budget)] {
+	var conflicts []protocol.AdviceConflict
+	// A partial multi-claim review cannot be presented as a complete pair.
+	var cutReview any
+	if exhausted && budget > 0 && rows[budget-1][0] == rows[budget][0] {
+		cutReview = rows[budget][0]
+	}
+	for i, row := range rows[:min(len(rows), budget)] {
 		id, ok := row[0].(string)
 		if !ok {
 			return nil, false, errors.New("invalid advice reconciliation identity")
 		}
-		// Additional endpoint pairs in a malformed review are ambiguous.
-		if id == lastID || row[1] != "supersedes" {
-			// Existing different_contexts prose has no checkable disjoint
-			// predicates. Treat it as unresolved in this selector.
-			conflicts[id] = true
-		} else {
+		// Additional endpoint pairs and untyped context splits are ambiguous.
+		if id == cutReview {
+			continue
+		}
+		multiple := i > 0 && rows[i-1][0] == id || i+1 < len(rows) && rows[i+1][0] == id
+		unresolved := multiple || row[1] != "supersedes"
+		if !unresolved {
 			switch row[2] {
 			case "supporting":
-				if positive[row[4].(string)] {
-					conflicts[id] = true
-				}
+				unresolved = positive[row[4].(string)]
 			case "contrary":
-				if positive[row[3].(string)] {
-					conflicts[id] = true
-				}
+				unresolved = positive[row[3].(string)]
 			default:
-				conflicts[id] = true
+				unresolved = true
 			}
 		}
-		lastID = id
+		if unresolved {
+			conflicts = append(conflicts, protocol.AdviceConflict{ReviewID: id, SupportingID: row[3].(string), ContraryID: row[4].(string)})
+		}
 	}
-	return slices.Sorted(maps.Keys(conflicts)), exhausted, nil
+	return conflicts, exhausted, nil
 }

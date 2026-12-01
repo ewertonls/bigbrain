@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
 	"os/exec"
 	"slices"
+	"strings"
 
 	"github.com/ewertonls/bigbrain/internal/protocol"
 )
@@ -45,7 +48,7 @@ func verifyAdviceSelection(c cli, family, candidate string) {
 	expectError(c.run("advise", "--project", "B", "--task", path), "INVALID_SCOPE")
 	missing := readFixtureAdvice(c, "")
 	assertNoDirectAdvice(missing, "CONTEXT_MISSING")
-	require(len(missing.Items) == 1 && slices.Contains(missing.Items[0].MissingFields, "target.os"), "missing prerequisite was lost: %+v", missing)
+	require(len(missing.Items) == 1 && missing.Items[0].NextCheck != "" && strings.Contains(missing.Content, missing.Items[0].NextCheck) && slices.Contains(missing.Items[0].MissingFields, "target.os"), "missing prerequisite was lost: %+v", missing)
 	wrong := readFixtureAdvice(c, "macos")
 	for _, item := range wrong.Items {
 		require(item.Disposition != "recommended", "incompatible target received a recommendation")
@@ -64,5 +67,36 @@ func verifyAdviceSelection(c cli, family, candidate string) {
 		"--rationale", "The runtime exposes a different result", "--author", "release-review", "--source", "Target fixture").ID
 	conflict := readFixtureAdvice(c, "linux")
 	assertNoDirectAdvice(conflict, "CONFLICT_UNRESOLVED")
+	pair := protocol.AdviceConflict{ReviewID: dispute, SupportingID: candidate, ContraryID: counter}
+	require(len(conflict.Items) == 1 && slices.Equal(conflict.Items[0].Conflicts, []protocol.AdviceConflict{pair}), "incomplete visible pair: %+v", conflict)
+	verifyBriefingBoundary(c, conflict, pair)
 	write(c, "invalidate", "--project", "A", "--key", "withdraw-dispute", "--id", dispute, "--reason", "Runtime test targeted another build", "--source", "Release reviewer")
+}
+
+func verifyBriefingBoundary(c cli, complete protocol.TaskAdviceResult, pair protocol.AdviceConflict) {
+	path := c.db + "-advice.json"
+	raw, err := os.ReadFile(path)
+	check(err)
+	var task protocol.TaskAdviceRequest
+	check(json.Unmarshal(raw, &task))
+	args := []string{"advise", "--project", "A", "--task", path}
+	for _, size := range []int{complete.ContentBytes, complete.ContentBytes - 1, 1} {
+		task.MaxContentBytes = size
+		saveLearningRequest(path, task)
+		call := c.run(args...)
+		if size == 1 {
+			msg := expectError(call, "BUDGET_TOO_SMALL")
+			require(strings.Contains(msg, "12 UTF-8 bytes"), "missing minimum: %s", msg)
+			continue
+		}
+		got := decode[protocol.TaskAdviceResult](call)
+		plain, err := exec.Command(c.bin, append([]string{"--db", c.db}, args...)...).Output()
+		check(err)
+		require(string(plain) == got.Content && len(plain) == got.ContentBytes && len(plain) <= size, "plain and JSON differ at %d bytes", size)
+		if size == complete.ContentBytes {
+			require(got.Content == complete.Content && strings.Contains(got.Content, pair.SupportingID) && strings.Contains(got.Content, pair.ContraryID), "conflict exact fit lost a claim")
+		} else {
+			require(got.OmittedItems == 1 && len(got.Items) == 0 && !strings.Contains(got.Content, pair.SupportingID) && !strings.Contains(got.Content, pair.ContraryID) && strings.Contains(got.Content, "CONFLICT_UNRESOLVED") && strings.Contains(got.Content, "BUDGET_EXCLUDED"), "partial conflict at one byte short: %+v", got)
+		}
+	}
 }

@@ -584,10 +584,10 @@ jq -n '{
 }' > "$work/task.json"
 bigbrain --db "$db" advise --project demo --task "$work/task.json"
 bigbrain --json --db "$db" advise --project demo --task "$work/task.json" > "$work/advice.json"
-jq -e '.result | {items:[.items[] | {knowledge_id,revision,disposition}],reasons,context_fingerprint}' "$work/advice.json"
+jq -e '.result | {items:[.items[] | {knowledge_id,revision,disposition,next_check}],coverage_state,omitted_items,content_bytes,reasons,context_fingerprint}' "$work/advice.json"
 ```
 
-A recommended item identifies the reviewed revision, the conditions that fit the task and a check to run. Missing facts can yield a conditional check. A dispute or missing source can withhold the guidance. A read leaves the application history untouched. Keep the returned context fingerprint with any subsequent decision to apply that revision.
+A recommended item identifies the reviewed revision, the conditions that fit the task and a check to run. Missing facts can yield a conditional check. A dispute or missing source can withhold the guidance. The plain output is the JSON result’s `content`, measured in UTF-8 bytes. When a visible conflict exceeds the budget, the briefing omits the complete pair and reports why. A read leaves the application history untouched. Keep the returned context fingerprint with any subsequent decision to apply that revision.
 
 ### Record use of an exact revision
 
