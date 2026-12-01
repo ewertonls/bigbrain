@@ -51,17 +51,25 @@ func (s *Store) reviewConflicts(rev protocol.KnowledgeRevision, request protocol
 	}
 	exhausted := len(pairs) > budget
 	counts := make(map[string]int, len(pairs))
+	partialReviews := map[string]bool{}
+	if exhausted {
+		partialReviews[pairs[budget].ReviewID] = true
+	}
 	for _, pair := range pairs {
 		counts[pair.ReviewID]++
+		if pair.exact {
+			supporting := protocol.KnowledgeBase{KnowledgeID: pair.SupportingID, ExpectedRevision: pair.SupportingRevision}
+			contrary := protocol.KnowledgeBase{KnowledgeID: pair.ContraryID, ExpectedRevision: pair.ContraryRevision}
+			if supporting.Validate() != nil || contrary.Validate() != nil || supporting.KnowledgeID == contrary.KnowledgeID {
+				partialReviews[pair.ReviewID] = true
+				incomplete = true
+			}
+		}
 	}
 	var conflicts []protocol.AdviceConflict
 	for _, pair := range pairs[:min(len(pairs), budget)] {
-		// Never report an incomplete multi-claim review as a resolved pair.
-		if exhausted && pairs[budget].ReviewID == pair.ReviewID {
-			continue
-		}
-		if pair.exact && (pair.SupportingID == "" || pair.ContraryID == "" || pair.SupportingRevision < 1 || pair.ContraryRevision < 1 || pair.SupportingID == pair.ContraryID) {
-			incomplete = true
+		// Never render only the valid half of a truncated or damaged review.
+		if partialReviews[pair.ReviewID] {
 			continue
 		}
 		if counts[pair.ReviewID] == 1 {

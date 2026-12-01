@@ -58,4 +58,8 @@ Independent review reproduced two write-path regressions: task-free edits treate
 
 Completed on macOS arm64, Go 1.27.4 and LadybugDB 0.17.0. make test test-learning test-experience test-integration passed; make test-learning also passed after final review. Scoped material now includes both local evidence sets and redacts a public endpoint from a private-only bundle while binding the local review. A stale preview is rejected and an active dispute prevents publication; an attributed split allows edits with both original revisions inspectable. Tests cover both named successors, overlap/missing facts, invalid ordinals, out-of-page counterparts, combined budget, warm index deletion, rollback, tombstones, restart and B packet equality. Focused store race tests ×3, go vet and contract examples passed. Native README and v14/v15 matrix: absent capability refused, original raw reconciliation history byte-identical and original receipt replayed, old binary refused upgraded file, new write replayed. Regression tests reproduce and close both independent review findings.
 
+### 2026-11-30T23:44:40-03:00
+
+Follow-up for malformed imported reviews: when one multi-endpoint review contains a damaged revision reference, withhold the complete group. Native store race checks also cover invalid IDs, duplicate families and incomplete ordinals.
+
 <!-- kadai:log:end -->

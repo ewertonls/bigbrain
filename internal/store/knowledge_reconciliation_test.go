@@ -272,4 +272,15 @@ func TestMalformedRevisionConflictDoesNotBreakAdvice(t *testing.T) {
 			t.Fatalf("malformed endpoint provoked advice or a partial pair: %+v, %v", packet, err)
 		}
 	}
+	// A second, damaged contrary endpoint belongs to the same review.
+	// Withholding the valid pair alone would omit part of that decision.
+	spikeQuery(t, q.db, `MATCH (v:LearningRevision {id:'counterpart'}), (m:Memory {scope:$scope,memory_type:'reconciliation'})
+SET v.knowledge_id='counterpart',v.revision=1
+CREATE (bad:LearningRevision {scope:$scope,id:'broken-endpoint',knowledge_id:'broken-family'}),
+(m)-[:LearningClaim {scope:$scope,side:'contrary'}]->(bad);`, map[string]any{"scope": q.review.Scope})
+	packet, err := q.db.TaskAdvice(adviceRequest("amethyst"))
+	if err != nil || len(packet.Items) != 1 || packet.Items[0].Disposition != "withheld" ||
+		len(packet.Items[0].Conflicts) != 0 || len(packet.Items[0].ConflictIDs) != 0 {
+		t.Fatalf("partial review escaped as a complete pair: %+v, %v", packet, err)
+	}
 }
